@@ -2,7 +2,7 @@
  * 腾讯数据源自检（开发用）
  * 用法：node tools/test-tencent.mjs
  */
-import { fetchQuotes, parseFull, parseBrief, normalizeCodes, classifyKind } from '../lib/tencent.js';
+import { fetchQuotes, parseFull, parseBrief, normalizeCodes, classifyKind, fetchKline, fetchMinute } from '../lib/tencent.js';
 
 let pass = 0, fail = 0;
 const check = (name, cond, extra = '') => {
@@ -83,6 +83,62 @@ check('brief 保留涨停判定', brief.atLimitUp === false && String(brief.burs
 console.log('\n【8】名称是中文且未乱码');
 check('茅台名称正确', moutai.name === '贵州茅台', moutai.name);
 check('指数名称正确', index.name === '上证指数', index.name);
+
+console.log('\n【9】K 线 / 分时的主机回退');
+// 用假 fetch 模拟「一台被拦、一台正常」。为什么一定要有这个套件：
+// 2026-10-20 17:44 腾讯 web.ifzq 的 fqkline 返回 501 拦截页，当时代码只有这一台主机，
+// 于是 K 线、/analysis、自选均价全部挂掉而报价照常 —— 故障是静默的，只能靠断言守。
+{
+  const realFetch = globalThis.fetch;
+  const KLINE_JSON = JSON.stringify({
+    code: 0,
+    data: { sh600519: { qfqday: [['2026-10-19', '1', '1.1', '1.2', '0.9', '100'], ['2026-10-20', '1.1', '1.2', '1.3', '1.0', '200']], qt: { sh600519: ['', 'STUB'] } } },
+  });
+  const calls = [];
+  const stub = (statusFor) => {
+    globalThis.fetch = async (url) => {
+      const u = String(url);
+      calls.push(u.slice(8, 60));
+      const s = statusFor(u);
+      if (s !== 200) return new Response('<html>waf</html>', { status: s });
+      return new Response(KLINE_JSON, { status: 200 });
+    };
+  };
+
+  // ① 第一台（proxy）被拦 → 自动换第二台（web.ifzq），必须成功
+  calls.length = 0;
+  stub((u) => (u.includes('proxy.finance') ? 501 : 200));
+  let kl = null;
+  try { kl = await fetchKline('sh600519', { period: 'day', limit: 2 }); } catch (err) { kl = { err: err.message }; }
+  check('单台被拦时另一台顶上，K 线照常返回', kl?.candles?.length === 2, JSON.stringify(kl).slice(0, 120));
+  check('回退顺序：先 proxy 后 web.ifzq', calls.length === 2 && calls[0].includes('proxy.finance'),
+    calls.join(' → '));
+
+  // ② 两台都拦 → 抛错，且错误里两台的原因都在（否则「K 线没了」无法排查）
+  calls.length = 0;
+  stub(() => 501);
+  let err = null;
+  try { await fetchKline('sh600519', { period: 'day' }); } catch (e) { err = e.message; }
+  check('两台都被拦时抛出可定位的错误',
+    !!err && err.includes('proxy.finance.qq.com') && err.includes('web.ifzq.gtimg.cn'),
+    err ?? '(没有抛错)');
+
+  // ③ 分时同源同风险，也得有第二台
+  calls.length = 0;
+  globalThis.fetch = async (url) => {
+    const u = String(url);
+    calls.push(u.slice(8, 60));
+    return new Response(JSON.stringify({
+      code: 0,
+      data: { sh600519: { data: { date: '20261020', data: ['0930 1.00 100 100', '0931 1.02 200 302'] }, qt: { sh600519: ['', '贵州茅台', '', '1.02', '1.00'] } } },
+    }), { status: 200 });
+  };
+  const mi = await fetchMinute('sh600519');
+  check('分时能解析（分钟量与均价）', mi.points.length === 2 && mi.prevClose === 1.0,
+    `${mi.points.length} 点 / 昨收 ${mi.prevClose}`);
+
+  globalThis.fetch = realFetch;
+}
 
 console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);
 process.exitCode = fail === 0 ? 0 : 1;

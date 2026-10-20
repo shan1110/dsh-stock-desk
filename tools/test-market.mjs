@@ -206,9 +206,13 @@ expectData('涨停板块榜 10 个，且全部能下钻到成分股',
   (rank?.limit ?? []).map((x) => x.name + (x.drillCode || '(不可下钻)')).join(','));
 expectData('整页拿到板块涨停分布', (dash.parts.sectorHeat?.length ?? 0) > 0, dash.parts.sectorHeat?.[0]?.name);
 check('轮询间隔 > 0', dash.pollMs > 0, `${dash.pollMs}ms`);
-// 四个源：腾讯行情、同花顺涨停池、同花顺板块（网页，与 dataapi 失败模式不同故分开计）、东方财富
-check('健康度快照齐全（4 个源）', dash.sources.length === 4,
+// 五个源：腾讯行情（报价）、腾讯 K 线（与报价分属不同域名，故分开计）、
+// 同花顺涨停池、同花顺板块（网页，与 dataapi 失败模式不同故分开计）、东方财富
+check('健康度快照齐全（5 个源）', dash.sources.length === 5,
   dash.sources.map((h) => `${h.name}:${h.healthy ? '正常' : '异常'}`).join(' '));
+check('K 线的健康度与报价分开计（K 线被拦不能连带熔断报价）',
+  dash.sources.some((h) => h.name === '腾讯K线') && dash.sources.some((h) => h.name === '腾讯行情'),
+  dash.sources.map((h) => h.name).join(' / '));
 check('指数清单有 6 个', INDEX_CODES.length === 6);
 
 console.log('\n【8】单源挂掉时其余分块仍可用（模拟：请求一个非法代码）');
@@ -385,6 +389,37 @@ check('配置路径已解析', info.path.endsWith('config.json'));
   check('所属板块：深市代码按入参还原成 sz 前缀', Boolean(got.sz002739), JSON.stringify(Object.keys(got)));
   const guess = parseStockSectors({ diff: [{ f12: '000712', f13: 0, f100: '证券', f102: '广东板块', f103: '-' }] }, []);
   check('所属板块：入参没给代码时按市场号兜底（0 → sz）', Boolean(guess.sz000712), JSON.stringify(Object.keys(guess)));
+}
+
+console.log('\n【10】熔断不串源：K 线全挂时报价仍然可用');
+// 复现的是 2026-10-20 傍晚的连带故障：web.ifzq 的 fqkline 被 WAF 拦，报价（qt.gtimg.cn）
+// 同一时刻是好的，但两者共用「腾讯行情」一个计数器 → 3 次 K 线失败后 /quote 也开始报
+// 「连续失败 3 次」。这条断言就是为了让这种串源不会再悄悄发生。
+{
+  const realFetch = globalThis.fetch;
+  const m2 = createMarket();
+  globalThis.fetch = async (url, init) => {
+    const u = String(url);
+    // K 线两台主机都模拟被拦；报价放行，走真实网络
+    if (u.includes('fqkline')) return new Response('<html>waf 501</html>', { status: 501 });
+    return realFetch(url, init);
+  };
+  try {
+    for (const c of ['sz002739', 'sh600519', 'sz300750']) {
+      await m2.kline(c, { period: 'day', limit: 5 }).catch(() => {});
+    }
+    const h = Object.fromEntries(m2.health().map((s) => [s.name, s]));
+    check('K 线连续失败后自己的熔断器已打开', h['腾讯K线']?.healthy === false,
+      `failures=${h['腾讯K线']?.failures}`);
+    check('报价的熔断器不受影响（0 次失败仍可用）',
+      h['腾讯行情']?.healthy === true && h['腾讯行情']?.failures === 0,
+      `healthy=${h['腾讯行情']?.healthy} failures=${h['腾讯行情']?.failures}`);
+    const q = await m2.quotes(['sh600519']);
+    check('K 线熔断后报价仍能取到数据', q.items.length === 1 && !(q.items[0].code ?? '').startsWith('missing'),
+      JSON.stringify(q.missing));
+  } finally {
+    globalThis.fetch = realFetch;
+  }
 }
 
 console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);process.exitCode = fail === 0 ? 0 : 1;
