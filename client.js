@@ -196,6 +196,8 @@ window.__ModuleLoader__.load({
       narrSkipped: "有 {n} 句含数字或引用了表里没有的编号，已略过",
       narrWhyT: "为什么",
       narrAdvT: "五问",
+      narrGateHead: "报表层判定",
+      narrDowngraded: "模型原本写得更乐观，已按报表层下调",
       advBuy: "能不能买",
       advAdd: "能不能加仓",
       advSell: "该不该卖",
@@ -584,6 +586,8 @@ window.__ModuleLoader__.load({
       narrSkipped: "{n} line(s) skipped: they contained digits or ids absent from the table",
       narrWhyT: "Why",
       narrAdvT: "Five questions",
+      narrGateHead: "Statement-level gate",
+      narrDowngraded: "model was more optimistic; lowered to match the statements",
       advBuy: "Buy at this price?",
       advAdd: "Add to it?",
       advSell: "Sell or hold?",
@@ -1032,6 +1036,11 @@ window.__ModuleLoader__.load({
 .skd-adv-v-muted { opacity: .75; }
 .skd-adv-v-info { color: var(--dsw-alias-brand-primary); border-color: var(--dsw-alias-brand-primary); }
 .skd-adv-t { font-size: 12px; line-height: 1.65; margin-top: 2px; color: var(--dsw-alias-label-primary); }
+/* 报表层判定那一行：虚线分隔，让它看起来像「脚注」而不是第六问 */
+.skd-adv-gate { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 8px;
+  padding-top: 6px; border-top: 1px dashed var(--dsw-alias-border-l1);
+  font-size: 11px; color: var(--dsw-alias-label-secondary); }
+.skd-adv-gate-n { opacity: .9; }
 .skd-ana-tbl { width: 100%; border-collapse: collapse; font-size: 11px; font-variant-numeric: tabular-nums; }
 .skd-ana-tbl th { text-align: right; font-weight: 500; color: var(--dsw-alias-label-secondary); padding: 2px 4px; }
 .skd-ana-tbl th:first-child { text-align: left; }
@@ -2975,7 +2984,14 @@ window.__ModuleLoader__.load({
                       h("div", { className: "skd-adv-hd" },
                         h("span", { className: "skd-adv-q" }, ADV_NAME(a.q)),
                         h("span", { className: `skd-adv-v ${advTone(a.verdict)}` }, a.verdict)),
-                      h("div", { className: "skd-adv-t" }, a.text)))) : null,
+                      h("div", { className: "skd-adv-t" }, a.text))),
+                    // 「能不能买」的档位是代码按财报判的，不是模型说的 —— 用户看到「不行」时
+                    // 需要知道这是谁判的。模型原写得更乐观时已被下调，也必须说出来，
+                    // 否则读起来像是模型自己前后矛盾。
+                    st.data?.buyGate ? h("div", { className: "skd-adv-gate", "data-tone": st.data.buyGate.tone ?? "" },
+                      h("span", null, T("narrGateHead")),
+                      h("span", { className: `skd-adv-v ${advTone(st.data.buyGate.verdict)}` }, st.data.buyGate.verdict),
+                      st.data.downgraded ? h("span", { className: "skd-adv-gate-n" }, T("narrDowngraded")) : null) : null) : null,
                   n.why.length ? h("div", { className: "skd-narr-g" },
                     h("div", { className: "skd-narr-gt" }, T("narrWhyT")),
                     ...n.why.map((s, i) => h("div", { className: "skd-narr-li", key: `w${i}` }, s))) : null,

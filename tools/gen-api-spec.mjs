@@ -146,9 +146,12 @@ const rows = PLAN.map(([method, path, decision, why]) => {
 
 const planned = rows.filter((r) => r.decision !== '不接' && r.decision !== '待验');
 const totalQuota = planned.reduce((a, r) => a + r.mult, 0);
-const money = (mult) => ((mult * 12.9) / 5000).toFixed(4);
-/** ¥12.9 体验包（5000 次）能点几次 */
-const clicks = (q) => (q > 0 ? Math.floor(5000 / q) : 0);
+/** 用户实际买的包：¥28.9 / 10000 次 = 0.00289 元/额度（另有过 ¥12.9/5000 的体验包，单价 0.00258） */
+const UNIT = 28.9 / 10000;
+const PACK = 10000;
+const money = (mult) => (mult * UNIT).toFixed(4);
+/** 一包 10000 次能点几次 */
+const clicks = (q) => (q > 0 ? Math.floor(PACK / q) : 0);
 
 /** 成本汇总：按「用到哪些决策」累加，全部由上面的 rows 算出来，不手填 */
 const sumOf = (decisions) => rows.filter((r) => decisions.includes(r.decision)).reduce((a, r) => a + r.mult, 0);
@@ -209,12 +212,12 @@ md.push('# 接口明细：行情台要接的每一个接口（路径 / 方法 / 
 md.push('生成时间：2026-10-21 21:45。**字段名与中文解释全部出自官方 `openapi.json`**，不是我抄的：');
 md.push('`npm pack @investoday/investoday-api` → `package/data/openapi.json`；等级与倍率出自文档索引（openapi 不含计价）。');
 md.push('重新生成：`node tools/gen-api-spec.mjs <openapi.json> docs/接口明细-今日投资.md docs/接口明细-今日投资.html`', '');
-md.push('价格口径：一次调用扣 `倍率` 次额度。按 ¥12.9 / 5000 次折算，1 次额度 ≈ 0.00258 元。');
+md.push('价格口径：一次调用扣 `倍率` 次额度。按 ¥28.9 / 10000 次折算，1 次额度 ≈ 0.00289 元。');
 md.push('**缓存**：同一只票 6 小时内重复点不重复扣。', '');
 md.push('价格从哪儿来的（可核对）：');
 md.push('1. **倍率**：文档索引里每个接口都标着 `API等级 L2(x2)` 这类字样，`(x2)` 就是该接口的倍率；');
 md.push('2. **档位**：L1×1 / L2×2 / L3×5 / L4×10 / L5×10（定价页 §计费规则）；');
-md.push('3. **单价**：¥12.9 体验包 5000 次（3 个月、每人限购一次）→ 0.00258 元/次；¥45 基础包 5000 次/1 年同理。', '');
+md.push('3. **单价**：¥28.9 包 10000 次 → 0.00289 元/次（本人已购）；早先的 ¥12.9 体验包 5000 次单价 0.00258，但每人限购一次。', '');
 md.push('## 1. 总表', '');
 md.push('| # | 接口 | 决策 | 等级 | 倍率 | 单次额度 | 单次约 ¥ | 取什么 |');
 md.push('| --- | --- | --- | --- | --- | --- | --- | --- |');
@@ -222,7 +225,7 @@ rows.forEach((r, i) => {
   md.push(`| ${i + 1} | \`${r.method} ${r.path}\` | ${r.decision} | L${r.level} | ×${r.mult} | ${r.mult} | ${money(r.mult)} | ${r.why} |`);
 });
 md.push('');
-md.push(`「必接 + 已接 + 可选」全跑一次 = **${totalQuota} 次额度**（约 ¥${((totalQuota * 12.9) / 5000).toFixed(3)}）；`
+md.push(`「必接 + 已接 + 可选」全跑一次 = **${totalQuota} 次额度**（约 ¥${(totalQuota * UNIT).toFixed(3)}）；`
   + `去掉「可选」的三表与龙虎榜与全行业横截面是 **${TIERS[1][1]}** 次，只跑必接是 **${TIERS[0][1]}** 次。`, '');
 
 md.push('## 2. 逐个接口明细', '');
@@ -243,17 +246,17 @@ for (const r of rows) {
   md.push('');
 }
 md.push('## 3. 成本：从「只跑必接」到「全都跑一遍」', '');
-md.push('| 组合 | 额度/次点击 | 每次约 ¥ | ¥12.9 包可点 | 说明 |');
+md.push('| 组合 | 额度/次点击 | 每次约 ¥ | 10000 次包可点 | 说明 |');
 md.push('| --- | --- | --- | --- | --- |');
 for (const [label, q, note] of TIERS) {
-  md.push(`| ${label} | **${q}** | ¥${((q * 12.9) / 5000).toFixed(3)} | ${clicks(q)} 次 | ${note} |`);
+  md.push(`| ${label} | **${q}** | ¥${(q * UNIT).toFixed(3)} | ${clicks(q)} 次 | ${note} |`);
 }
 md.push('');
 md.push('单只票再加两样（边际成本）：', '');
 md.push('| 加项 | 额度 | 为什么 |', '| --- | --- | --- |');
 for (const [label, q, why] of EXTRAS) md.push(`| ${label} | +${q} | ${why} |`);
 md.push('');
-md.push('换算口径：¥12.9 / 5000 次 = 0.00258 元/额度。一天看 3 只票的话，'
+md.push('换算口径：¥28.9 / 10000 次 = 0.00289 元/额度。一天看 3 只票的话，'
   + `「必接+已接+可选」(${TIERS[2][1]} 次/只 × 3 只 = ${TIERS[2][1] * 3} 次/天) 能撑 ${Math.floor(clicks(TIERS[2][1]) / 3)} 个交易日。`, '');
 
 md.push('## 4. 盘中能不能分析：能，但要分清「此刻」和「昨天收盘」', '');
@@ -361,22 +364,22 @@ const html = `<!doctype html>
 </style></head><body><div class="wrap">
 <h1>接口明细 · 今日投资 → 行情台</h1>
 <div class="meta">字段名与中文解释全部来自官方 <code>openapi.json</code>（<code>@investoday/investoday-api@1.9.66</code>）；等级与倍率来自文档索引。<br>
-价格按 ¥12.9 / 5000 次折算，1 次额度 ≈ ¥0.00258；同一只票 6 小时内重复点不重复扣。</div>
+价格按 ¥28.9 / 10000 次折算，1 次额度 ≈ ¥0.00289；同一只票 6 小时内重复点不重复扣。</div>
 <div class="grid">
   <div class="kpi"><b>${rows.length}</b><span>候选接口</span></div>
   <div class="kpi"><b>${totalQuota}</b><span>全跑一次额度</span></div>
-  <div class="kpi"><b>¥${((totalQuota * 12.9) / 5000).toFixed(3)}</b><span>全跑一次成本</span></div>
-  <div class="kpi"><b>${Math.floor(5000 / totalQuota)}</b><span>¥12.9 包可点次数</span></div>
+  <div class="kpi"><b>¥${(totalQuota * UNIT).toFixed(3)}</b><span>全跑一次成本</span></div>
+  <div class="kpi"><b>${Math.floor(PACK / totalQuota)}</b><span>10000 次包可点次数</span></div>
 </div>
 <input type="search" id="q" placeholder="筛接口或字段，例如 排名 / margin / 增速">
 <table id="tot"><thead><tr><th>接口</th><th>决策</th><th class="num">等级</th><th class="num">倍率</th><th class="num">额度</th><th class="num">¥/次</th><th>取什么</th></tr></thead><tbody>
 ${rows.map((r) => `<!-- ${esc(r.path)} -->
 <tr><td><code>${esc(r.method)} ${esc(r.path)}</code></td><td>${badge(r.decision)}</td><td class="num">L${r.level}</td><td class="num">×${r.mult}</td><td class="num">${r.mult}</td><td class="num">${money(r.mult)}</td><td>${esc(r.why)}</td></tr>`).join('\n')}
 </tbody></table>
-<div class="note">「必接 + 已接 + 可选」= ${totalQuota} 次/点击（¥${((totalQuota * 12.9) / 5000).toFixed(3)}）；去掉可选的三表与龙虎榜与全行业横截面是 ${TIERS[1][1]} 次，只跑必接是 ${TIERS[0][1]} 次。</div>
+<div class="note">「必接 + 已接 + 可选」= ${totalQuota} 次/点击（¥${(totalQuota * UNIT).toFixed(3)}）；去掉可选的三表与龙虎榜与全行业横截面是 ${TIERS[1][1]} 次，只跑必接是 ${TIERS[0][1]} 次。</div>
 <h2 style="font-size:16px;margin:26px 0 8px">成本：从「只跑必接」到「全都跑一遍」</h2>
-<table><thead><tr><th>组合</th><th class="num">额度/次</th><th class="num">每次约 ¥</th><th class="num">¥12.9 包可点</th><th>说明</th></tr></thead><tbody>
-${TIERS.map(([label, q, note]) => `<tr><td><b>${esc(label)}</b></td><td class="num">${q}</td><td class="num">¥${((q * 12.9) / 5000).toFixed(3)}</td><td class="num">${clicks(q)}</td><td>${esc(note)}</td></tr>`).join('')}
+<table><thead><tr><th>组合</th><th class="num">额度/次</th><th class="num">每次约 ¥</th><th class="num">10000 次包可点</th><th>说明</th></tr></thead><tbody>
+${TIERS.map(([label, q, note]) => `<tr><td><b>${esc(label)}</b></td><td class="num">${q}</td><td class="num">¥${(q * UNIT).toFixed(3)}</td><td class="num">${clicks(q)}</td><td>${esc(note)}</td></tr>`).join('')}
 </tbody></table>
 <div class="note">加项：${EXTRAS.map(([l, q]) => `${esc(l)} +${q}`).join('；')}。</div>
 <h2 style="font-size:16px;margin:26px 0 8px">盘中能不能分析</h2>
