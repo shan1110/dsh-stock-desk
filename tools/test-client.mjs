@@ -2715,10 +2715,10 @@ if (globalThis.__mountLive) {
   check('离开时的视图状态放在模块作用域（放回 useState 就会被卸载重建复位）',
     /const viewMemo = \{[\s\S]{0,180}?\};/.test(SRC) && /scrollTop: 0/.test(SRC),
     `viewMemo=${/const viewMemo = \{/.test(SRC)}`);
-  const seeded = ['tab', 'sel', 'focusAna', 'idxPeek']
+  const seeded = ['tab', 'sel', 'focusAna', 'idxPeek', 'sort', 'watchPage', 'klinePeriod']
     .filter((k) => new RegExp(`React\\.useState\\(viewMemo\\.${k}\\)`).test(SRC));
-  check('标签页 / 选中的票 / 分析自动展开 / 指数展开 四项都从 viewMemo 起步',
-    seeded.length === 4, `起步项：${seeded.join(',') || '无'}`);
+  check('标签页/选中的票/分析展开/指数展开/排序/翻页/K线周期 七项都从 viewMemo 起步',
+    seeded.length === 7, `起步项：${seeded.join(',') || '无'}`);
   check('滚动位置在 onScroll 里实时记（.skd-page 自己就是滚动容器，卸载时已经读不到它）',
     /onScroll: \(e\) => \{ viewMemo\.scrollTop = e\.currentTarget\.scrollTop; \}/.test(SRC));
   check('滚动还原连试几帧（只设一次会停在顶部）',

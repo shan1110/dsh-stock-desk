@@ -24,6 +24,24 @@ window.__ModuleLoader__.load({
     /** 旧插件把自选股存在这个 localStorage 键下，迁移时读它 */
     const LEGACY_KEY = "stocking.config.v1";
 
+    /**
+     * 「离开行情台时看到哪儿」。
+     *
+     * 为什么不放在组件里：行情台是 main 槽位里的一个面板，用户点进会话再点回来时，
+     * 宿主把 DeskPage 整个卸载重建（不是 display:none 藏起来），useState 全部丢失 ——
+     * 标签页跳回「大盘」、选中的票没了、自选表排序复位、K 线退回分时、滚动回到顶部。
+     * 用户的原话是「从行情台点到我们的会话后，再回到行情台，他感觉就刷新了，
+     * 没有保持我离开时的样子」。
+     *
+     * 放在模块作用域：模块在插件生命周期内只加载一次，卸载重建动不到它。
+     * 故意不写 localStorage —— 这是「这台浏览器上刚才看到哪儿」，整页刷新后就该从大盘重新开始，
+     * 否则第二天打开还停在一只早已忘记为什么点开的票上。
+     */
+    const viewMemo = {
+      tab: "board", sel: null, focusAna: null, idxPeek: null, scrollTop: 0,
+      sort: { key: "held", dir: "desc" }, watchPage: 0, klinePeriod: "min",
+    };
+
     //#region 语言包
     const zh = {
       title: "行情台",
@@ -2413,8 +2431,10 @@ window.__ModuleLoader__.load({
        * 而不是「当初加进自选的先后顺序」。未持有的行保持自选顺序（sort 稳定），
        * 所以这个默认值不会把表打乱成随机次序。
        */
-      const [sort, setSort] = React.useState({ key: "held", dir: "desc" });
-      const [page, setPage] = React.useState(0);
+      const [sort, setSort] = React.useState(viewMemo.sort);
+      const [page, setPage] = React.useState(viewMemo.watchPage);
+      // 排序与翻页也要接上：用户按涨幅排好、翻到第三页，切去会话再回来不该回到「持有优先第一页」
+      React.useEffect(() => { viewMemo.sort = sort; viewMemo.watchPage = page; }, [sort, page]);
       /**
        * 周/月均价是后补的：日均价在实时报价里现成，这两个得按日 K 算，
        * 一次请求最多 50 只，所以整张自选表一次取完，翻页不用重取。
@@ -3342,7 +3362,9 @@ window.__ModuleLoader__.load({
      */
     function Kline({ code }) {
       // 默认分时而不是日K：点开一只股票，最常想知道的是「它今天走得怎么样」
-      const [period, setPeriod] = React.useState("min");
+      const [period, setPeriod] = React.useState(viewMemo.klinePeriod);
+      // 分时还是日/周/月线也要接上 —— 这是「我离开时看的是哪张图」里最容易察觉的一项
+      React.useEffect(() => { viewMemo.klinePeriod = period; }, [period]);
       const [st, setSt] = React.useState({ loading: true, err: null, candles: [], minute: null });
       const [hover, setHover] = React.useState(null);
       /**
@@ -4143,20 +4165,6 @@ window.__ModuleLoader__.load({
             saved ? T("saved") : T("save")),
           h("button", { className: "skd-btn", type: "button", onClick: onMigrate }, T("migrate"))));
     }
-
-    /**
-     * 「离开行情台时看到哪儿」。
-     *
-     * 为什么不放在组件里：行情台是 main 槽位里的一个面板，用户点进会话再点回来时，
-     * 宿主把 DeskPage 整个卸载重建（不是 display:none 藏起来），useState 全部丢失 ——
-     * 标签页跳回「大盘」、选中的票没了、滚动回到顶部。用户的原话是
-     *「从行情台点到我们的会话后，再回到行情台，他感觉就刷新了，没有保持我离开时的样子」。
-     *
-     * 放在模块作用域：模块在插件生命周期内只加载一次，卸载重建动不到它。
-     * 故意不写 localStorage —— 这是「这台浏览器上刚才看到哪儿」，关掉页面就该从大盘重新开始，
-     * 否则第二天打开还停在一只早就忘记为什么点开的票上。
-     */
-    const viewMemo = { tab: "board", sel: null, focusAna: null, idxPeek: null, scrollTop: 0 };
 
     function DeskPage() {
       const { phase, data, error } = useDesk();
