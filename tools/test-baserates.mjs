@@ -14,7 +14,7 @@ import { createMarket } from '../lib/market.js';
 import {
   CONDITIONS, HORIZONS, wilson, quantile, tier, buildContext, hitsAt, nonOverlap,
   forwardReturn, summarize, baselineStat, conditionStat, judge, buildTable,
-  todayHits, isContradictory, condName, positionStats, alignIndex, regimeStats,
+  todayHits, isContradictory, condName, positionStats, alignIndex, regimeStats, holdingProfile,
 } from '../lib/baserates.js';
 
 let pass = 0, fail = 0;
@@ -234,6 +234,32 @@ console.log('\n【13】当时大盘：指数按日期对齐后分档');
   check('中间档不做分档', regimeStats(candles, [], { kind: 'low' }) === null);
   const highT = regimeStats(candles, idx, { kind: 'high' });
   check('高位也有对应四格', highT.rows.every((r) => r.kind === 'high'), String(highT.rows.length));
+}
+
+console.log('\n【13.5】持有期画像：终点与途中回撤分开算');
+{
+  // 一路阴跌再拉起：这类序列的终点可能不错，但途中回撤必须明显为负。
+  // 如果实现里把「终点」和「路上」混成一个数，这一组断言会同时挂掉
+  const dip = series(400, (i) => (i < 300 ? 100 - i * 0.15 : 55 + (i - 300) * 0.9));
+  const hp = holdingProfile(dip, { kind: 'low' });
+  check('低位能算出持有期', hp !== null && hp.rows.length > 0, String(hp?.rows?.length));
+  check('编号形如 HOLD.low.5d', hp.rows.every((r) => /^HOLD\.low\.\d+d$/.test(r.id)), hp.rows[0].id);
+  check('持有期含 60 日（回答「拿一个季度」）', hp.rows.some((r) => r.horizon === 60),
+    JSON.stringify(hp.rows.map((r) => r.horizon)));
+  check('每行都给了终点中位与途中回撤', hp.rows.every((r) => r.median === null || typeof r.ddMedian === 'number'));
+  check('途中回撤不为正（回撤只能是跌）', hp.rows.every((r) => r.ddMedian === null || r.ddMedian <= 0),
+    JSON.stringify(hp.rows.map((r) => r.ddMedian?.toFixed(2))));
+  check('最差一成比中位更深', hp.rows.every((r) => r.ddWorstDecile === null || r.ddMedian === null
+    || r.ddWorstDecile <= r.ddMedian), JSON.stringify(hp.rows.map((r) => [r.ddMedian?.toFixed(1), r.ddWorstDecile?.toFixed(1)])));
+
+  // 单边上涨：途中回撤恒为 0。若实现拿「终点」冒充回撤，这里会变成正数
+  const up = series(400, (i) => 100 + i * 0.2);
+  const hpUp = holdingProfile(up, { kind: 'low' });
+  check('单边上涨时途中回撤是 0（不是正数、也不是终点收益）',
+    !hpUp || hpUp.rows.every((r) => r.ddMedian === null || Math.abs(r.ddMedian) < 1e-9),
+    JSON.stringify(hpUp?.rows?.map((r) => r.ddMedian)));
+
+  check('空输入不炸', holdingProfile([], { kind: 'low' }) === null);
 }
 
 console.log('\n【12】真实数据：sz002739（需要网络）');
