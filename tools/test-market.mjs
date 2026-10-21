@@ -422,4 +422,29 @@ console.log('\n【10】熔断不串源：K 线全挂时报价仍然可用');
   }
 }
 
+console.log('\n【11】不存在的代码不算数据源故障');
+// 用户敲错一个代码（或问一只刚上市还没 K 线的票）时，腾讯会正常回一份「没有这只票」的 JSON。
+// 这属于上游答得好好的，计进熔断的代价是：输错一次，整条 K 线链路停一分钟。
+// 复现方式就是拿一个不存在的代码连打几次，然后看熔断器计数有没有动。
+{
+  const m3 = createMarket();
+  for (let i = 0; i < 3; i += 1) {
+    await m3.kline('shzzzzzz', { period: 'day', limit: 5 }).catch(() => {});
+  }
+  const h = Object.fromEntries(m3.health().map((s) => [s.name, s]));
+  check('未知代码不增加 K 线熔断器的失败次数', h['腾讯K线']?.failures === 0,
+    `failures=${h['腾讯K线']?.failures} lastError=${String(h['腾讯K线']?.lastError).slice(0, 60)}`);
+  check('未知代码之后 K 线仍然可用（没被自己挡在门外）', h['腾讯K线']?.healthy === true);
+  // 真的画一次：熔断器没挂的话这里能拿到 200 根左右
+  const ok = await m3.kline('sh600519', { period: 'day', limit: 60 }).catch((e) => ({ error: e.message }));
+  check('未知代码之后正常代码还能取到日线', Array.isArray(ok?.candles) && ok.candles.length > 0,
+    ok?.error ?? `${ok?.candles?.length} 根`);
+  // 分钟线只有东财一个源，同一次错代码也会走到它 —— 两个源都要有这个标记，
+  // 否则修好腾讯、东财还是会被一次输错熔断
+  await m3.kline('zzzzzz', { period: '1m', limit: 5 }).catch(() => {});
+  const em = Object.fromEntries(m3.health().map((s) => [s.name, s]));
+  check('未知代码不增加东方财富的失败次数', em['东方财富']?.failures === 0,
+    `failures=${em['东方财富']?.failures} lastError=${String(em['东方财富']?.lastError).slice(0, 40)}`);
+}
+
 console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);process.exitCode = fail === 0 ? 0 : 1;
