@@ -209,7 +209,7 @@ const ids = allowedIds(A);
   const A3 = { levels: { items: [] }, rows: [{ id: 'C3.8w', cond: 'C3', period: 'week', horizon: 8, judge: 'neg', n: 25 }], baselines: [] };
   const l3 = idLabels(A3).get('C3.8w');
   check('形态名里的 MA20 也被翻掉', !/MA\d/.test(l3) && /二十天平均成本线/.test(l3), l3);
-  check('编号换出来的句子带判定（样本量留给模型按规则说）', /负边缘/.test(l3) && !/25 次/.test(l3), l3);
+  check('标签只留形态名与口径，不重复判定词', !/边缘/.test(l3) && !/25 次/.test(l3), l3);
   check('基准编号也能换成人话', /基准/.test(labels.get('BASE.1d')), labels.get('BASE.1d'));
   check('持仓编号有价：浮盈金额', /45/.test(labels.get('P.floatAmt')), labels.get('P.floatAmt'));
 
