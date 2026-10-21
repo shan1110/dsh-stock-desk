@@ -25,8 +25,8 @@ const api = JSON.parse(fs.readFileSync(openapiPath, 'utf8'));
 /** 本次要接的接口：method / path / 决策 / 理由 */
 const PLAN = [
   ['POST', '/stock/basic-info', '必接', '行业、主营、股本、上市板块 —— 异动归因与同行对比都要它'],
-  ['POST', '/stock/special-notices', '必接', 'ST／退市等一票否决项，最便宜的接口（×1）'],
-  ['POST', '/stock/holder-cnt', '已接', '股东户数，筹码集中还是分散'],
+  ['POST', '/stock/special-notices', '必接', 'stStatus 枚举整数（正常/ST/*ST/PT/退市整理）+ 摘帽日期，做一票否决门'],
+  ['POST', '/stock/holder-cnt', '已接', '股东户数环比 —— 筹码在集中还是在分散，但要配户均持股股数读'],
   ['POST', '/stock/val-indicators', '已接', '日频 PE/PB/PS/扣非 PE/股息率/总市值，用来自己算历史分位'],
   ['GET', '/stock/finance/valuation', '必接', 'PEG + 行业排名 + 历史行业排名 + 大师估值综合得分'],
   ['GET', '/stock/finance/valuation-hist', '必接', '上面那些指标的历史序列（年度/季度）'],
@@ -156,6 +156,45 @@ const TIERS = [
   ['以上 + 待验', sumOf(['必接', '已接', '可选', '待验']), '再加上同行对比（type/key 未验）'],
   ['连不接的也跑', sumOf(['必接', '已接', '可选', '待验', '不接']), '再把实时行情与指数实时算上（本站已有）'],
 ];
+/**
+ * 两个「看着可省、其实有讲究」的接口的取舍记录。
+ *
+ * 为什么单开一节而不是写进 PLAN 的理由列：理由列只放得下一句话，而这两条的判断
+ * 取决于「基率 / 边际成本 / 字段结构是否可替代」，删掉会让人下次又重问一遍。
+ */
+const DECISIONS = [
+  {
+    path: '/stock/special-notices',
+    title: '留着，但改用途：从「评级项」降为「一票否决门 + 摘帽线索」',
+    lines: [
+      '基率确实低：全市场每年新增风险警示 30~40 家，占比不到 1%，挑有盈利的中大盘更碰不着 —— 这个直觉是对的。',
+      '但边际成本不一样：它支持 `stockCodes` 数组批量，**一次调用就能覆盖整个自选股**，价格是 1 次调用 1 个额度（¥0.0026），'
+        + '在「只跑必接」的 34 次里占 2.9%。花钱的单位是「次/整个自选股」，不是「次/只」。',
+      '不可替代的是字段结构：`stStatus` 是枚举整数（1 正常 / 2 ST / 3 *ST / 4 PT / 6 退市整理 / 7 不适用），'
+        + '`listStatus` 里有 `7 撤销特别处理`，还有 `stCancelAnnounceDate`。公告接口只给标题文本，'
+        + '而「撤销退市风险警示」（利好）与「被实施退市风险警示」（利空）在字符串层面几乎一样，靠关键词匹配会把方向做反。',
+      '所以定位改成：① 一票否决门 —— 命中才写进事实表，没命中就一行「无特别处理」；② 近 90 天摘帽当正向事件线索，不当风险项。',
+      '若仍决定去掉：把上面 PLAN 里的决策改成「可选」即不跑，省 1 个额度，代码不用动。',
+    ],
+  },
+  {
+    path: '/stock/holder-cnt',
+    title: '有用，但现在只用了 15 个字段里的 1 个',
+    lines: [
+      '它反映的是**筹码在集中还是分散**：户数减少 = 每户平均拿得更多（有人在不计价格地收）；户数增加 = 散户在接。',
+      '三个限制必须一起说，否则这个数会被误读：① **落后指标** —— 随定期报告披露，拿到的最多是 3 个月前的持仓结构，'
+        + '等它出来行情往往已经走完；② 户数没有绝对标准，61 万户和 2 万户的票不能横向比，只能和自己历史比；'
+        + '③ 送转除权、限售解禁、指数调入调出、可转债转股都会让户数跳变，那不是真实的筹码变化。',
+      '所以只能配股价位置读：低位户数↓ = 吸筹；高位户数↑ = 派发。单独一个「户数减少」不能买。',
+      '升级方案（下一版做）：`户均持股股数 = sharesFloat ÷ floatShareHolderCount`。分子是股数，不被股价影响，跨期可比；'
+        + '再叠加同期涨跌幅，能分出四种情况 —— 户数↓且股价↓ = 低位吸筹（最值得看）；户数↓且股价↑ = 筹码锁定；'
+        + '户数↑且股价↑ = 散户接盘（警惕）；户数↑且股价↓ = 套牢盘在扩大。`sharesFloat` 取自 `stock/basic-info`。',
+      '剩下 14 个字段暂不接：`legalPersonHolder` 写的是「法人股东（股）」、`executiveHolderRatio` 是百分比、'
+        + '`stateHolder` 是户数，单位口径混着来，且一次真实返回里这些字段是否真有值**未实测**。',
+    ],
+  },
+];
+
 /** 单只票「全档 + 新闻 + 营业部明细」这类加项的边际成本 */
 const EXTRAS = [
   ['个股新闻 news/entity-related', 10, '异动归因与消息解读要'],
@@ -260,6 +299,13 @@ md.push('- 失败调用是否扣额度：**未验证**（额度耗尽时全是 4
 md.push('- 同一只票重复调用不减免，只有本插件的 6 小时缓存能省。');
 md.push('');
 
+md.push('## 6. 两个接口的取舍', '');
+for (const d of DECISIONS) {
+  md.push(`### \`${d.path}\` —— ${d.title}`, '');
+  for (const line of d.lines) md.push(`- ${line}`);
+  md.push('');
+}
+
 fs.writeFileSync(process.argv[3] ?? 'docs/接口明细-今日投资.md', md.join('\n'), 'utf8');
 
 // ---------------- HTML ----------------
@@ -340,6 +386,9 @@ ${['实时', 'T-1', '季度', '事件', '低频'].map((tag) => {
 </tbody></table>
 <div class="note">盘中分三层：① 此刻的价格/位置/形态用本站（秒级、免费）；② 昨天的估值与资金用今日投资，但要按 <code>现价 ÷ 昨收</code> 折算成此刻的（PE 分母是 EPS，一天内不变，折算线性）；③ 财报与机构观点与盘中无关。<br>
 坑：6 小时缓存按日期缓存的是「昨天的事实」，折算必须发生在渲染那一刻；本站的 <code>partialDay</code>（盘中最后一根 K 线没走完）也要一起带上，否则形态与量比会失真。</div>
+<h2 style="font-size:16px;margin:26px 0 8px">两个接口的取舍</h2>
+${DECISIONS.map((d) => `<details><summary><code class="p">${esc(d.path)}</code><span class="t">${esc(d.title)}</span></summary>
+<div class="body"><ul style="margin:0;padding-left:18px">${d.lines.map((l) => `<li style="margin-bottom:6px">${esc(l).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')}</li>`).join('')}</ul></div></details>`).join('\n')}
 <h2 style="font-size:16px;margin:26px 0 8px">逐个接口：参数与返回字段</h2>
 ${rows.map((r) => `<details>
 <summary><code class="p">${esc(r.method)} ${esc(r.path)}</code>${badge(r.decision)}<span class="t">L${r.level} ×${r.mult} · ${r.fields.length} 字段</span></summary>

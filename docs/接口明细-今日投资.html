@@ -50,9 +50,9 @@
 <!-- /stock/basic-info -->
 <tr><td><code>POST /stock/basic-info</code></td><td><span class="b ok">必接</span></td><td class="num">L1</td><td class="num">×1</td><td class="num">1</td><td class="num">0.0026</td><td>行业、主营、股本、上市板块 —— 异动归因与同行对比都要它</td></tr>
 <!-- /stock/special-notices -->
-<tr><td><code>POST /stock/special-notices</code></td><td><span class="b ok">必接</span></td><td class="num">L1</td><td class="num">×1</td><td class="num">1</td><td class="num">0.0026</td><td>ST／退市等一票否决项，最便宜的接口（×1）</td></tr>
+<tr><td><code>POST /stock/special-notices</code></td><td><span class="b ok">必接</span></td><td class="num">L1</td><td class="num">×1</td><td class="num">1</td><td class="num">0.0026</td><td>stStatus 枚举整数（正常/ST/*ST/PT/退市整理）+ 摘帽日期，做一票否决门</td></tr>
 <!-- /stock/holder-cnt -->
-<tr><td><code>POST /stock/holder-cnt</code></td><td><span class="b done">已接</span></td><td class="num">L1</td><td class="num">×1</td><td class="num">1</td><td class="num">0.0026</td><td>股东户数，筹码集中还是分散</td></tr>
+<tr><td><code>POST /stock/holder-cnt</code></td><td><span class="b done">已接</span></td><td class="num">L1</td><td class="num">×1</td><td class="num">1</td><td class="num">0.0026</td><td>股东户数环比 —— 筹码在集中还是在分散，但要配户均持股股数读</td></tr>
 <!-- /stock/val-indicators -->
 <tr><td><code>POST /stock/val-indicators</code></td><td><span class="b done">已接</span></td><td class="num">L2</td><td class="num">×2</td><td class="num">2</td><td class="num">0.0052</td><td>日频 PE/PB/PS/扣非 PE/股息率/总市值，用来自己算历史分位</td></tr>
 <!-- /stock/finance/valuation -->
@@ -106,6 +106,11 @@
 </tbody></table>
 <div class="note">盘中分三层：① 此刻的价格/位置/形态用本站（秒级、免费）；② 昨天的估值与资金用今日投资，但要按 <code>现价 ÷ 昨收</code> 折算成此刻的（PE 分母是 EPS，一天内不变，折算线性）；③ 财报与机构观点与盘中无关。<br>
 坑：6 小时缓存按日期缓存的是「昨天的事实」，折算必须发生在渲染那一刻；本站的 <code>partialDay</code>（盘中最后一根 K 线没走完）也要一起带上，否则形态与量比会失真。</div>
+<h2 style="font-size:16px;margin:26px 0 8px">两个接口的取舍</h2>
+<details><summary><code class="p">/stock/special-notices</code><span class="t">留着，但改用途：从「评级项」降为「一票否决门 + 摘帽线索」</span></summary>
+<div class="body"><ul style="margin:0;padding-left:18px"><li style="margin-bottom:6px">基率确实低：全市场每年新增风险警示 30~40 家，占比不到 1%，挑有盈利的中大盘更碰不着 —— 这个直觉是对的。</li><li style="margin-bottom:6px">但边际成本不一样：它支持 <code>stockCodes</code> 数组批量，<b>一次调用就能覆盖整个自选股</b>，价格是 1 次调用 1 个额度（¥0.0026），在「只跑必接」的 34 次里占 2.9%。花钱的单位是「次/整个自选股」，不是「次/只」。</li><li style="margin-bottom:6px">不可替代的是字段结构：<code>stStatus</code> 是枚举整数（1 正常 / 2 ST / 3 *ST / 4 PT / 6 退市整理 / 7 不适用），<code>listStatus</code> 里有 <code>7 撤销特别处理</code>，还有 <code>stCancelAnnounceDate</code>。公告接口只给标题文本，而「撤销退市风险警示」（利好）与「被实施退市风险警示」（利空）在字符串层面几乎一样，靠关键词匹配会把方向做反。</li><li style="margin-bottom:6px">所以定位改成：① 一票否决门 —— 命中才写进事实表，没命中就一行「无特别处理」；② 近 90 天摘帽当正向事件线索，不当风险项。</li><li style="margin-bottom:6px">若仍决定去掉：把上面 PLAN 里的决策改成「可选」即不跑，省 1 个额度，代码不用动。</li></ul></div></details>
+<details><summary><code class="p">/stock/holder-cnt</code><span class="t">有用，但现在只用了 15 个字段里的 1 个</span></summary>
+<div class="body"><ul style="margin:0;padding-left:18px"><li style="margin-bottom:6px">它反映的是<b>筹码在集中还是分散</b>：户数减少 = 每户平均拿得更多（有人在不计价格地收）；户数增加 = 散户在接。</li><li style="margin-bottom:6px">三个限制必须一起说，否则这个数会被误读：① <b>落后指标</b> —— 随定期报告披露，拿到的最多是 3 个月前的持仓结构，等它出来行情往往已经走完；② 户数没有绝对标准，61 万户和 2 万户的票不能横向比，只能和自己历史比；③ 送转除权、限售解禁、指数调入调出、可转债转股都会让户数跳变，那不是真实的筹码变化。</li><li style="margin-bottom:6px">所以只能配股价位置读：低位户数↓ = 吸筹；高位户数↑ = 派发。单独一个「户数减少」不能买。</li><li style="margin-bottom:6px">升级方案（下一版做）：<code>户均持股股数 = sharesFloat ÷ floatShareHolderCount</code>。分子是股数，不被股价影响，跨期可比；再叠加同期涨跌幅，能分出四种情况 —— 户数↓且股价↓ = 低位吸筹（最值得看）；户数↓且股价↑ = 筹码锁定；户数↑且股价↑ = 散户接盘（警惕）；户数↑且股价↓ = 套牢盘在扩大。<code>sharesFloat</code> 取自 <code>stock/basic-info</code>。</li><li style="margin-bottom:6px">剩下 14 个字段暂不接：<code>legalPersonHolder</code> 写的是「法人股东（股）」、<code>executiveHolderRatio</code> 是百分比、<code>stateHolder</code> 是户数，单位口径混着来，且一次真实返回里这些字段是否真有值<b>未实测</b>。</li></ul></div></details>
 <h2 style="font-size:16px;margin:26px 0 8px">逐个接口：参数与返回字段</h2>
 <details>
 <summary><code class="p">POST /stock/basic-info</code><span class="b ok">必接</span><span class="t">L1 ×1 · 24 字段</span></summary>
@@ -117,14 +122,14 @@
 <details>
 <summary><code class="p">POST /stock/special-notices</code><span class="b ok">必接</span><span class="t">L1 ×1 · 14 字段</span></summary>
 <div class="body">
-<div class="row"><span>证券特别提示</span>·<span>ST／退市等一票否决项，最便宜的接口（×1）</span>·<span>约 ¥0.0026/次</span></div>
+<div class="row"><span>证券特别提示</span>·<span>stStatus 枚举整数（正常/ST/*ST/PT/退市整理）+ 摘帽日期，做一票否决门</span>·<span>约 ¥0.0026/次</span></div>
 <div style="font-size:12px;margin-bottom:8px"><b>参数</b>：<code>body.stockCode</code> string — 股票代码【与stockCodes组成多选一参数，必须且只能传递其中一个】；<code>body.stockCodes</code> string[] — 股票代码列表【与stockCode组成多选一参数，必须且只能传递其中一个】；<code>body.beginDate</code> string — 开始日期（格式yyyy-MM-dd）。 最小值:2020-01-01;；<code>body.endDate</code> string — 结束日期（格式yyyy-MM-dd）；<code>body.pageNum</code> integer — 页码。 最小值:1;；<code>body.pageSize</code> integer — 页长。 最小值:1; 最大值:500;</div>
 <div class="flds"><div class="f"><code>stockCode</code><span>股票代码</span></div><div class="f"><code>stockName</code><span>股票名称</span></div><div class="f"><code>publishDate</code><span>发布日期</span></div><div class="f"><code>changeDate</code><span>变更日期</span></div><div class="f"><code>endDate</code><span>截止日期</span></div><div class="f"><code>listStatus</code><span>上市状态</span></div><div class="f"><code>stStatus</code><span>特别处理状态</span></div><div class="f"><code>changeReason</code><span>变动原因</span></div><div class="f"><code>cancelDate</code><span>取消日期</span></div><div class="f"><code>cancelReason</code><span>取消原因</span></div><div class="f"><code>stCancelAnnounceDate</code><span>取消特别处理公告日期</span></div><div class="f"><code>pageNum</code><span>page number</span></div><div class="f"><code>pageSize</code><span>page size</span></div><div class="f"><code>totalCount</code><span>total count</span></div></div>
 </div></details>
 <details>
 <summary><code class="p">POST /stock/holder-cnt</code><span class="b done">已接</span><span class="t">L1 ×1 · 21 字段</span></summary>
 <div class="body">
-<div class="row"><span>上市公司股东户数</span>·<span>股东户数，筹码集中还是分散</span>·<span>约 ¥0.0026/次</span></div>
+<div class="row"><span>上市公司股东户数</span>·<span>股东户数环比 —— 筹码在集中还是在分散，但要配户均持股股数读</span>·<span>约 ¥0.0026/次</span></div>
 <div style="font-size:12px;margin-bottom:8px"><b>参数</b>：<code>body.stockCode</code> string — 股票代码【与stockCodes组成多选一参数，必须且只能传递其中一个】；<code>body.stockCodes</code> string[] — 股票代码列表【与stockCode组成多选一参数，必须且只能传递其中一个】；<code>body.beginDate</code> string — 开始日期(格式yyyy-MM-dd)。 最小值:2020-01-01;；<code>body.endDate</code> string — 结束日期(格式yyyy-MM-dd)；<code>body.pageNum</code> integer — 页码。 最小值:1;；<code>body.pageSize</code> integer — 页长。 最小值:1; 最大值:500;</div>
 <div class="flds"><div class="f"><code>stockCode</code><span>股票代码</span></div><div class="f"><code>stockName</code><span>股票名称</span></div><div class="f"><code>publishDate</code><span>发布日期</span></div><div class="f"><code>endDate</code><span>截止日期</span></div><div class="f"><code>source</code><span>信息来源</span></div><div class="f"><code>holderCount</code><span>股东户数（户）</span></div><div class="f"><code>stateHolder</code><span>国家股东户数（户）</span></div><div class="f"><code>legalPersonHolder</code><span>法人股东（股）</span></div><div class="f"><code>executiveHolderRatio</code><span>公司高管人员股东（%）</span></div><div class="f"><code>aShareHolderCount</code><span>A股股东户数(户)</span></div><div class="f"><code>bShareHolder</code><span>B股股东户数(户)</span></div><div class="f"><code>hShareHolder</code><span>H股股东户数(户)</span></div><div class="f"><code>sShareHolder</code><span>S股股东户数(户)</span></div><div class="f"><code>otherOverseasHolder</code><span>其他境外流通股股东户数(户)</span></div><div class="f"><code>floatAShareHolderCount</code><span>流通A股股东户数</span></div><div class="f"><code>floatShareHolderCount</code><span>流通股股东户数</span></div><div class="f"><code>nonFloatShareHolderCount</code><span>非流通股股东户数</span></div><div class="f"><code>restrictedShareHolderCount</code><span>受限流通股股东户数</span></div><div class="f"><code>pageNum</code><span>page number</span></div><div class="f"><code>pageSize</code><span>page size</span></div><div class="f"><code>totalCount</code><span>total count</span></div></div>
 </div></details>
