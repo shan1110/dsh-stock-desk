@@ -270,4 +270,86 @@ L4  report/stock-forecast-ratings 10、announcements 10、news 10、sentiment 10
    真要在聊天里用，再单独装、单独申请一把 key。
 
 **待用户确认两件事**（见对话）：「公司综合研究」的安装命令；新闻/舆情是否进默认档。
+
+## 9. 拿到全量 11 个 Skill 之后（2026-10-21 21:20）
+
+用户把 SkillHub 的完整清单贴了过来，11 个全部拿到（上一节少的那一个就是 `investoday-stock-research-interpretation`）。
+**这一节取代 §8.1 里「公司综合研究未找到」那句**。
+
+### 9.1 完整清单与各自实质
+
+| 中文名 | 包名 | 包内 | 核心接口 | 步骤 | 禁买卖点 |
+| --- | --- | --- | --- | --- | --- |
+| 公司综合研究 | `investoday-stock-research-interpretation` | **SKILL.md 26 KB** + HTML 报告模板 47 KB + Markdown 模板 11 KB + 合规边界 + 可视化标准 + 数据参考 18 KB | `basic-info`、`report/stock-forecast-ratings`、`research/sentiment`、**`report/vector-search`** | 9 步 | 否（但「评级/目标价只作机构口径展示」） |
+| 股票估值分析 | `investoday-stock-valuation-analysis` | SKILL.md 12 KB | `finance/valuation`、`valuation-hist`、`val-indicators`、`profit-ability`、`growth-ability`、`basic-info` | 5 步 | **是** |
+| 股票技术分析 | `investoday-stock-technical-analysis` | SKILL.md 13 KB | `stock-quote/realtime-merge`、`str-trend-ind`、`price-vol-ind` | 5 步 | **是** |
+| 个股财务分析 | `investoday-stock-financial-analysis` | SKILL.md 10 KB | `profit-ability`、`growth-ability`、三表、`financial-strength`、`basic-info` | 5 步 | 否 |
+| 个股异动分析 | `investoday-stock-anomaly-analysis` | SKILL.md 10 KB | `stock-quote/realtime-merge`、`index-quote/realtime`、`news/entity-related`、`research/sentiment`、`announcements`、`basic-info` | 5 步 | 否 |
+| 个股消息解读 | `investoday-stock-message-analysis` | SKILL.md 10 KB | `news/entity-related`、`research/sentiment`、`report/stock-forecast-ratings`、`stock-quote/realtime-merge`、`basic-info` | 5 步 | 否 |
+| 热点事件解码 | `investoday-hotspot-event-decoding` | SKILL.md 8 KB | `research/sentiment` | 4 步 | 否 |
+| 板块研报解读 | `investoday-sector-research-interpretation` | SKILL.md 7.7 KB | `research/sentiment`（板块/概念口径） | 4 步 | 否 |
+| 市场行情播报 | `investoday-stock-market-broadcast` | SKILL.md 8 KB | `market/change-ratio-status`、`index-quote/realtime` | 4 步 | 否 |
+| 基金综合诊断 | `investoday-fund-comprehensive-diagnosis` | SKILL.md 14.9 KB | 9 个 `fund/*`：基本信息、业绩归因、同类平均、现任经理、资产/股票持仓、持仓行业涨幅、费率、分红 | 6 步 | 否 |
+| 今日投资金融数据 | `investoday-finance-data` | **基础包 212 KB**：SKILL.md + 100 多份按域拆的接口文档 | 全部 294 个 | — | — |
+| （另）行业与产业链 | `investoday-industry-analysis` | SKILL.md 4.5 KB | 只给分层规则 | 5 步 | 否 |
+
+### 9.2 最重要的发现：`report/vector-search`（研报原文 RAG，L4×10）
+
+「公司综合研究」这份 26 KB 的 SKILL.md 是整套里唯一的**母技能**，它默认产出一份
+HTML 可视化报告（模板 47 KB），而它真正的弹药是两个 L4 接口：
+
+```
+POST /report/vector-search   参数 stockCode + query + topK
+   返回 reportId / pubDate / chunk（研报原文片段）/ page / blockStart / blockEnd
+POST /research/sentiment     参数 stockCode + beginTime/endTime
+   返回 核心内容 / 分析观点 / 投资机会 / 投资风险 / 情绪偏向 / 综合得分(-5~5) / 关键事由 / 关联度(1~6)
+```
+
+**这才是「像基金经理」缺的那一块**：我们前面接的全是数字（PE、资金流、目标价），
+而基金经理讲一只票时会说「研报里提到毛利率下滑主要是产品结构变化」——那句话在 `chunk` 里。
+而且一次调用返回 topK 段，**10 次额度换来的是一批原文片段，不是一段**。
+
+它自己给的边界也与我们一致：`评级、目标价、买入/推荐只可作为机构研报口径展示`。
+
+### 9.3 十一个 Skill 分成四条线，只有两条跟「单只 A 股」有关
+
+| 线 | Skill | 对「分析一只票」的作用 |
+| --- | --- | --- |
+| **个股数据线** | 估值、财务、技术、异动 | 直接补事实表：估值排名、ROE/增速/安全性、趋势量能、异动归因 |
+| **个股研报线** | 公司综合研究、消息解读、热点事件、板块研报 | 只用两个接口（`sentiment` + `vector-search`）就能覆盖四份技能的弹药 |
+| 市场线 | 市场行情播报 | 大盘播报；**本站涨跌家数/涨停池已覆盖，不接** |
+| 基金线 | 基金综合诊断 | 用户持有一只 ETF（`sz159558`），这条线以后做 ETF 页签时用；9 个 `fund/*` 多为 L1/L2 |
+
+### 9.4 成本重算（按「全档」= 数据线 + 研报线）
+
+```
+L1  basic-info 1 + holder-cnt 1 + special-notices 1                        = 3
+L2  finance/valuation 2、valuation-hist 2、profit-ability 2、growth-ability 2
+    financial-strength 2、industry-compare 2、三表 6、val-indicators 2
+    daily-fund-flows 2、margin-trades 2、dt-details 2                       = 26
+L4  forecast-ratings 10 + announcements 10 + sentiment 10 + vector-search 10 = 40
+                                                              合计 69 次/点击
+再加 news/entity-related 10（异动归因与消息解读要）                          = 79
+```
+
+四档给用户选：
+
+| 档 | 内容 | 额度/点击 | ¥12.9/5000 可点 |
+| --- | --- | --- | --- |
+| 现行 | 估值序列 + 资金流 + 股东户数 + 研报预测 + 公告 | 29 | 172 |
+| 数据档 | 现行 + 财务/排名/融资融券/龙虎榜/特别提示 − 估值序列 | 47 | 106 |
+| 全档 | 数据档 + 研报舆情 + 研报原文片段 | 69 | 72 |
+| 全档+新闻 | 全档 + 个股新闻 | 79 | 63 |
+
+### 9.5 额度还没到，先把「验证」这一步做成一键
+
+`tools/probe-investoday.mjs`：干跑只算账，加 `--yes` 才发请求。
+12 个待接接口一次跑完 **38 次额度**，逐个打印第一行的真实字段与取值，专门用来核三件事：
+
+1. 单位（ROE 是 8.2 还是 0.082）
+2. 量纲（市值是元还是亿）
+3. **方向**（`f2250Rk` 这种「排名【0-100】」越高是越贵还是越便宜）
+
+跑完再写解析代码 —— 反过来（先写代码后对数据）就是照文档猜口径，本项目最忌讳的那类错。
+额度一到，顺序是：`node tools/probe-investoday.mjs`（看清单）→ `--yes`（真打）→ 按实测写 `lib/investoday.js`。
 - 本文件所有接口字段均来自 `openapi.json`，但**没有用真实请求验证过任何新接口**（额度耗尽）。
