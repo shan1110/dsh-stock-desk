@@ -163,6 +163,21 @@ window.__ModuleLoader__.load({
       intradayNote: "历史上那些次数不受影响（它们都是走完的 K 线）。但两处会变：①「今天命中什么形态」收盘前可能变，因为量还没走完 ② 量比按已成交量算，上午会明显偏低。结论请以收盘后为准。",
       anaWinCol: "涨的概率",
       anaNCol: "样本次数",
+      // ---- 模型解读（P3）。措辞刻意与「计算」区分：这一块是模型写的，不是算出来的
+      narrTitle: "模型解读",
+      narrBadge: "模型生成 · 非计算",
+      narrHint: "由模型把上面那些数字翻译成人话。结论、位置、概率都来自代码，这一段只解释它们，不参与判断。",
+      narrMake: "生成解读",
+      narrRetry: "重新生成",
+      narrLoading: "正在生成…（十几秒）",
+      narrNoModel: "当前 profile 没有配置默认模型，无法生成",
+      narrFailed: "生成失败",
+      narrEmpty: "模型这次没给出可用的内容，可以重试",
+      narrSkipped: "有 {n} 句含数字或引用了表里没有的编号，已略过",
+      narrWhyT: "为什么",
+      narrObsT: "接下来看什么",
+      narrGlossT: "术语",
+      narrMeta: "用时 {s}s · {m}",
       anaCICol: "浮动范围",
       anaBaseCol: "随便哪天买",
       hintAnaWin: "这个形态出现过之后，往上走的那几次占多少。单看它没用，要和右二列「随便哪天买」比。",
@@ -524,6 +539,21 @@ window.__ModuleLoader__.load({
       intradayNote: "Historical counts are unaffected (those bars are complete). Two things still move: the pattern that hits today may change before the close because volume is incomplete, and the volume ratio is understated in the morning. Treat the verdict as final only after the close.",
       anaWinCol: "Chance up",
       anaNCol: "Samples",
+      // ---- model narration (P3). Wording keeps it apart from anything computed
+      narrTitle: "Model read",
+      narrBadge: "Model-written · not computed",
+      narrHint: "A model translating the numbers above into plain words. Verdicts, levels and odds all come from code; this section only explains them.",
+      narrMake: "Generate",
+      narrRetry: "Regenerate",
+      narrLoading: "Generating… (about ten seconds)",
+      narrNoModel: "No default model is configured in this profile",
+      narrFailed: "Failed",
+      narrEmpty: "The model returned nothing usable this time; try again",
+      narrSkipped: "{n} line(s) skipped: they contained digits or ids absent from the table",
+      narrWhyT: "Why",
+      narrObsT: "What to watch",
+      narrGlossT: "Terms",
+      narrMeta: "{s}s · {m}",
       anaCICol: "Range",
       anaBaseCol: "Random day",
       hintAnaWin: "How often it went up after this pattern. Meaningless unless compared with the Random day column.",
@@ -935,6 +965,19 @@ window.__ModuleLoader__.load({
 .skd-ana-gname { flex: none; min-width: 88px; }
 .skd-ana-gwhy { color: var(--dsw-alias-label-secondary); }.skd-ana-line { font-size: 12px; color: var(--dsw-alias-label-secondary); margin-top: 6px; }
 .skd-ana-sec { margin-top: 10px; }
+/* 模型解读：整块用虚线边框圈起来，视觉上把「模型写的」与「代码算的」隔开 */
+.skd-narr { border: 1px dashed var(--dsw-alias-border-l1); border-radius: 6px; padding: 6px 8px; }
+.skd-narr-hd { display: flex; align-items: center; gap: 6px; }
+.skd-narr-sp { flex: 1; }
+.skd-narr-badge { font-size: 10px; padding: 1px 5px; border-radius: 3px; color: var(--dsw-alias-label-secondary); border: 1px solid var(--dsw-alias-border-l1); }
+.skd-narr-body { margin-top: 4px; }
+.skd-narr-sum { font-size: 13px; line-height: 1.6; margin-top: 2px; }
+.skd-narr-g { margin-top: 6px; }
+.skd-narr-gt { font-size: 11px; color: var(--dsw-alias-label-secondary); }
+.skd-narr-li { font-size: 12px; line-height: 1.65; color: var(--dsw-alias-label-primary); padding-left: 10px; position: relative; }
+.skd-narr-li::before { content: "·"; position: absolute; left: 2px; color: var(--dsw-alias-label-secondary); }
+.skd-narr-term { font-weight: 600; }
+.skd-narr-cav { margin-top: 6px; }
 .skd-ana-tbl { width: 100%; border-collapse: collapse; font-size: 11px; font-variant-numeric: tabular-nums; }
 .skd-ana-tbl th { text-align: right; font-weight: 500; color: var(--dsw-alias-label-secondary); padding: 2px 4px; }
 .skd-ana-tbl th:first-child { text-align: left; }
@@ -2761,6 +2804,84 @@ window.__ModuleLoader__.load({
      *
      * 数据只请求一次（/analysis），三层都是同一份 payload 的不同切面。
      */
+    /**
+     * 模型解读（P3）。
+     *
+     * 为什么单开一块而不是塞进结论行：这一段的每一句都是模型写的，出错的概率与
+     * 代码算出来的结论不在一个量级上。混在一起显示，用户没法区分哪句可以质疑。
+     * 所以带一个「模型生成 · 非计算」的标签，并且永远排在代码结论之后。
+     *
+     * 三种降级，对应三种用户动作：
+     *   · 本机没有模型 → 按钮置灰 + 说明为什么，不要让用户点了才报错
+     *   · 这次失败 → 留在原地给「重新生成」，不清空已经看到的代码结论
+     *   · 内容为空 → 说「没给出可用的内容」，而不是显示一个空壳
+     */
+    function NarrBlock({ code }) {
+      const [cap, setCap] = React.useState(null);
+      const [st, setSt] = React.useState({ phase: "idle", data: null, err: null });
+
+      // 能力探测只做一次：它回答的是「这台机器有没有配模型」，与看哪只票无关
+      React.useEffect(() => {
+        let alive = true;
+        api("/narrate")
+          .then((d) => { if (alive) setCap(d); })
+          .catch(() => { if (alive) setCap({ available: false }); });
+        return () => { alive = false; };
+      }, []);
+
+      // 换股票要作废旧内容：留着上一只的解读比什么都不显示更危险
+      React.useEffect(() => { setSt({ phase: "idle", data: null, err: null }); }, [code]);
+
+      const make = () => {
+        setSt({ phase: "loading", data: null, err: null });
+        // 90 秒：实测一次生成 6~14 秒，但模型排队时可能更久；行情那 15 秒的默认值会把正常的慢请求判成失败
+        api("/narrate", { code }, 90_000)
+          .then((d) => setSt({ phase: "ok", data: d, err: null }))
+          .catch((e) => setSt({ phase: "err", data: null, err: e?.message ?? String(e) }));
+      };
+
+      const n = st.data?.narration;
+      const canMake = cap?.available !== false;
+
+      const btn = h("button", {
+        className: "skd-btn", "data-xs": "1", type: "button",
+        disabled: !canMake || st.phase === "loading",
+        onClick: make,
+      }, st.phase === "ok" ? T("narrRetry") : T("narrMake"));
+
+      // 结果：术语表按「用户可能不懂」给，条数不定，所以整块没内容就不渲染
+      const body = st.phase === "loading" ? h("div", { className: "skd-meta" }, T("narrLoading"))
+        : st.phase === "err" ? h("div", { className: "skd-meta" }, `${T("narrFailed")}：${st.err}`)
+          : st.phase !== "ok" ? (canMake ? null : h("div", { className: "skd-meta" }, T("narrNoModel")))
+            : !n ? h("div", { className: "skd-meta" }, T("narrEmpty"))
+              : h("div", { className: "skd-narr-body" },
+                  n.summary ? h("div", { className: "skd-narr-sum" }, n.summary) : null,
+                  n.why.length ? h("div", { className: "skd-narr-g" },
+                    h("div", { className: "skd-narr-gt" }, T("narrWhyT")),
+                    ...n.why.map((s, i) => h("div", { className: "skd-narr-li", key: `w${i}` }, s))) : null,
+                  n.observations.length ? h("div", { className: "skd-narr-g" },
+                    h("div", { className: "skd-narr-gt" }, T("narrObsT")),
+                    ...n.observations.map((s, i) => h("div", { className: "skd-narr-li", key: `o${i}` }, s))) : null,
+                  Object.keys(n.glossary ?? {}).length ? h("div", { className: "skd-narr-g" },
+                    h("div", { className: "skd-narr-gt" }, T("narrGlossT")),
+                    ...Object.entries(n.glossary).map(([k, v], i) => h("div", { className: "skd-narr-li", key: `g${i}` },
+                      h("span", { className: "skd-narr-term" }, k), `　${v}`))) : null,
+                  n.caveat ? h("div", { className: "skd-meta skd-narr-cav" }, n.caveat) : null,
+                  st.data.dropped > 0 ? h("div", { className: "skd-meta" }, T("narrSkipped").replace("{n}", String(st.data.dropped))) : null,
+                  h("div", { className: "skd-meta" },
+                    T("narrMeta").replace("{s}", String(Math.round((st.data.ms ?? 0) / 100) / 10))
+                      .replace("{m}", `${st.data.route?.provider ?? ""}/${st.data.route?.model ?? ""}`)));
+
+      return h("div", { className: "skd-ana-sec skd-narr" },
+        h("div", { className: "skd-narr-hd" },
+          h("span", { className: "skd-d-gt" }, T("narrTitle")),
+          n ? h("span", { className: "skd-narr-badge" }, T("narrBadge")) : null,
+          h(Hint, { text: T("narrHint") }),
+          h("span", { className: "skd-narr-sp" }),
+          btn),
+        body);
+    }
+
     function CanAdd({ code, autoOpen }) {
       const [st, setSt] = React.useState({ loading: true, err: null, data: null });
       const [open, setOpen] = React.useState(Boolean(autoOpen));
@@ -2981,7 +3102,10 @@ window.__ModuleLoader__.load({
           ? h("div", { className: "skd-meta" }, `${T("anaFail")}：${st.err}`)
           : !d
             ? h("div", { className: "skd-meta" }, T("anaShort"))
-            : h("div", null, intraday, holdBlock, patternBlock, unlock, path, gates, hist, lv,
+            : h("div", null, intraday, holdBlock, patternBlock, unlock, path,
+              // 解读排在「代码算出来的」全部结论之后：先看结论，再看人话解释，
+              // 顺序反了会让模型那句话看起来像是结论本身
+              h(NarrBlock, { code }), gates, hist, lv,
               raw ? h("div", { className: "skd-meta skd-ana-why" }, T("anaWhy")) : null);
 
       const btns = [];

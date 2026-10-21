@@ -51,6 +51,11 @@ export function apply(ctx) {
     // 可选依赖：问得到就顺带回一句「客户端半边有没有接进启动图」，
     // 问不到（宿主没这个服务）不影响任何正事，所以用 get 而不是写进 inject
     clientModules: ctx.get('clientModules'),
+    // P3 解读那两个同理：没配模型的 profile 上按钮置灰，页面其余部分照常可用。
+    // 写进 inject 的话，缺 llm 的 profile 整个插件都不激活 —— 为一个可选功能
+    // 把整页看盘拖下水，是本末倒置。
+    llm: ctx.get('llm'),
+    modelSelection: ctx.get('agentDefaultModel'),
   }), 'dsh-stock-desk.routes');
   ctx.effect(() => registerStockTools(ctx, market, store), 'dsh-stock-desk.tools');
 }
