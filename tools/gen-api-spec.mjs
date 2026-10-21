@@ -1,0 +1,262 @@
+/**
+ * 生成《接口明细》文档（Markdown + 单文件 HTML 两份）。
+ *
+ * 为什么用脚本生成而不是手写：字段清单动辄五六十个（估值接口光是 f2250 系列就 40 多个），
+ * 手抄一定会漏、会串行。这份文档的唯一价值是「字段名与它自己的中文解释一字不差」，
+ * 所以必须从官方 openapi.json 直接出。
+ *
+ * 用法（openapi.json 来自 npm 包 @investoday/investoday-api，不在本仓库里）：
+ *   npm pack @investoday/investoday-api && tar -xzf investoday-api-*.tgz
+ *   node tools/gen-api-spec.mjs <openapi.json> <输出 .md> <输出 .html>
+ *
+ * @author cai shan
+ * @date 2026-10-21 21:45
+ */
+
+import fs from 'node:fs';
+
+const openapiPath = process.argv[2];
+if (!openapiPath) {
+  console.error('用法: node tools/gen-api-spec.mjs <openapi.json> [out.md] [out.html]');
+  process.exit(1);
+}
+const api = JSON.parse(fs.readFileSync(openapiPath, 'utf8'));
+
+/** 本次要接的接口：method / path / 决策 / 理由 */
+const PLAN = [
+  ['POST', '/stock/basic-info', '必接', '行业、主营、股本、上市板块 —— 异动归因与同行对比都要它'],
+  ['POST', '/stock/special-notices', '必接', 'ST／退市等一票否决项，最便宜的接口（×1）'],
+  ['POST', '/stock/holder-cnt', '已接', '股东户数，筹码集中还是分散'],
+  ['POST', '/stock/val-indicators', '已接', '日频 PE/PB/PS/扣非 PE/股息率/总市值，用来自己算历史分位'],
+  ['GET', '/stock/finance/valuation', '必接', 'PEG + 行业排名 + 历史行业排名 + 大师估值综合得分'],
+  ['GET', '/stock/finance/valuation-hist', '必接', '上面那些指标的历史序列（年度/季度）'],
+  ['GET', '/stock/finance/profit-ability', '必接', 'ROE／毛利率／净利率 + 行业排名 + 盈利能力综合得分'],
+  ['GET', '/stock/finance/growth-ability', '必接', '三年 EPS／收入／自由现金流增速 + 排名 + 成长能力综合得分'],
+  ['GET', '/stock/finance/financial-strength', '必接', '利息保障倍数、现金负债率、股东权益比率 —— 财务安全性'],
+  ['GET', '/stock/finance/industry-compare', '待验', '同行里的当前排名与历史排名（type/key 枚举未验证）'],
+  ['POST', '/stock/income-statements', '可选', '利润表：营收、毛利、费用、净利（判断增长质量）'],
+  ['POST', '/stock/cash-flows', '可选', '现金流表：经营／投资／筹资净额（利润有没有现金支撑）'],
+  ['POST', '/stock/balance-sheets', '可选', '资产负债表：应收、存货、有息负债、商誉'],
+  ['POST', '/stock/daily-fund-flows', '已接', '主力／大单／超大单净流入与控盘比例'],
+  ['POST', '/stock/margin-trades', '必接', '个股融资融券：融资余额与买入偿还（杠杆盘在加还是在撤）'],
+  ['POST', '/stock/dt-details', '可选', '龙虎榜：谁在买谁在卖（异动归因的硬证据）'],
+  ['GET', '/report/stock-forecast-ratings', '已接', '研报预测：目标价、EPS／净利预测、评级与前次对比'],
+  ['POST', '/research/sentiment', '必接', '研报舆情：核心内容／观点／机会／风险／情绪分(-5~5)／关联度'],
+  ['POST', '/report/vector-search', '必接', '研报原文片段（RAG），一次返 topK 段 —— 本轮最大增量'],
+  ['GET', '/announcements', '已接', '公告标题 + 风险类型（解禁／减持／立案／质押…）'],
+  ['GET', '/stock-quote/realtime-merge', '不接', '实时行情 + 所属板块表现 —— 本站已有且更快（×5）'],
+  ['POST', '/index-quote/realtime', '不接', '指数实时行情 —— 本站已有（×5）'],
+];
+
+/** 等级与倍率：来自文档索引（openapi 不含计价信息） */
+const LEVEL = {
+  '/stock/basic-info': [1, 1], '/stock/special-notices': [1, 1], '/stock/holder-cnt': [1, 1],
+  '/stock/val-indicators': [2, 2], '/stock/finance/valuation': [2, 2], '/stock/finance/valuation-hist': [2, 2],
+  '/stock/finance/profit-ability': [2, 2], '/stock/finance/growth-ability': [2, 2],
+  '/stock/finance/financial-strength': [2, 2], '/stock/finance/industry-compare': [2, 2],
+  '/stock/income-statements': [2, 2], '/stock/cash-flows': [2, 2], '/stock/balance-sheets': [2, 2],
+  '/stock/daily-fund-flows': [2, 2], '/stock/margin-trades': [2, 2], '/stock/dt-details': [2, 2],
+  '/report/stock-forecast-ratings': [4, 10], '/research/sentiment': [4, 10],
+  '/report/vector-search': [4, 10], '/announcements': [4, 10],
+  '/stock-quote/realtime-merge': [3, 5], '/index-quote/realtime': [3, 5],
+};
+
+const resolve = (schema, seen = new Set()) => {
+  if (!schema || typeof schema !== 'object') return {};
+  let out = {};
+  if (schema.$ref && !seen.has(schema.$ref)) {
+    const nxt = new Set(seen).add(schema.$ref);
+    const ref = schema.$ref.slice(2).split('/').reduce((v, k) => (v ? v[k] : null), api) || {};
+    out = resolve(ref, nxt);
+  }
+  for (const it of schema.allOf ?? []) out = { ...out, ...resolve(it, seen) };
+  return { ...out, ...schema };
+};
+
+const typeOf = (s) => {
+  const r = resolve(s);
+  if (r.type) return r.type === 'array' ? `${resolve(r.items).type ?? 'object'}[]` : r.type;
+  if (r.properties) return 'object';
+  return '—';
+};
+const descOf = (s) => String(resolve(s).description ?? '').replace(/\s+/g, ' ').trim();
+
+const dataSchemaOf = (op) => {
+  const root = resolve(op.responses?.['200']?.content?.['application/json']?.schema ?? {});
+  const props = root.properties ?? {};
+  if (props.data) {
+    const d = resolve(props.data);
+    return d.items ? resolve(d.items) : d;
+  }
+  return root;
+};
+
+/** 把要写的东西先算成数据，Markdown 与 HTML 共用同一份，避免两份文档字段不一致 */
+const rows = PLAN.map(([method, path, decision, why]) => {
+  const op = api.paths[path]?.[method.toLowerCase()] ?? {};
+  const [lv, mult] = LEVEL[path] ?? ['?', 0];
+  const bodySchema = resolve(op.requestBody?.content?.['application/json']?.schema ?? {});
+  const requiredBody = bodySchema.required ?? [];
+  const params = [
+    ...(op.parameters ?? []).map((p) => ({
+      name: p.name, required: Boolean(p.required), type: typeOf(p.schema ?? p), desc: descOf(p.schema ?? p), where: 'query',
+    })),
+    ...Object.entries(bodySchema.properties ?? {}).map(([k, v]) => ({
+      name: k, required: requiredBody.includes(k), type: typeOf(v), desc: descOf(v), where: 'body',
+    })),
+  ];
+  const d = dataSchemaOf(op);
+  const fields = Object.entries(d.properties ?? {})
+    .filter(([k]) => !['code', 'message', 'responseSchema'].includes(k))
+    .map(([k, v]) => ({ name: k, type: typeOf(v), desc: descOf(v) || '—' }));
+  return { method, path, decision, why, level: lv, mult, params, fields, summary: op.summary ?? '—' };
+});
+
+const planned = rows.filter((r) => r.decision !== '不接' && r.decision !== '待验');
+const totalQuota = planned.reduce((a, r) => a + r.mult, 0);
+const money = (mult) => ((mult * 12.9) / 5000).toFixed(4);
+const decisionRank = { 必接: 0, 已接: 1, 可选: 2, 待验: 3, 不接: 4 };
+
+// ---------------- Markdown ----------------
+const md = [];
+md.push('# 接口明细：行情台要接的每一个接口（路径 / 方法 / 参数 / 返回字段 / 价格）', '');
+md.push('生成时间：2026-10-21 21:45。**字段名与中文解释全部出自官方 `openapi.json`**，不是我抄的：');
+md.push('`npm pack @investoday/investoday-api` → `package/data/openapi.json`；等级与倍率出自文档索引（openapi 不含计价）。');
+md.push('重新生成：`node tools/gen-api-spec.mjs <openapi.json> docs/接口明细-今日投资.md docs/接口明细-今日投资.html`', '');
+md.push('价格口径：一次调用扣 `倍率` 次额度。按 ¥12.9 / 5000 次折算，1 次额度 ≈ 0.00258 元。');
+md.push('**缓存**：同一只票 6 小时内重复点不重复扣。', '');
+md.push('价格从哪儿来的（可核对）：');
+md.push('1. **倍率**：文档索引里每个接口都标着 `API等级 L2(x2)` 这类字样，`(x2)` 就是该接口的倍率；');
+md.push('2. **档位**：L1×1 / L2×2 / L3×5 / L4×10 / L5×10（定价页 §计费规则）；');
+md.push('3. **单价**：¥12.9 体验包 5000 次（3 个月、每人限购一次）→ 0.00258 元/次；¥45 基础包 5000 次/1 年同理。', '');
+md.push('## 1. 总表', '');
+md.push('| # | 接口 | 决策 | 等级 | 倍率 | 单次额度 | 单次约 ¥ | 取什么 |');
+md.push('| --- | --- | --- | --- | --- | --- | --- | --- |');
+rows.forEach((r, i) => {
+  md.push(`| ${i + 1} | \`${r.method} ${r.path}\` | ${r.decision} | L${r.level} | ×${r.mult} | ${r.mult} | ${money(r.mult)} | ${r.why} |`);
+});
+md.push('');
+md.push(`「必接 + 已接 + 可选」全跑一次 = **${totalQuota} 次额度**（约 ¥${((totalQuota * 12.9) / 5000).toFixed(3)}）；`
+  + '再加上「待验」的同行对比（×2）是 ' + (totalQuota + 2) + ' 次。', '');
+
+md.push('## 2. 逐个接口明细', '');
+for (const r of rows) {
+  md.push(`### \`${r.method} ${r.path}\``, '');
+  md.push(`- 名字：${r.summary}`);
+  md.push(`- 决策：**${r.decision}** —— ${r.why}`);
+  md.push(`- 价格：L${r.level} ×${r.mult}，一次 ${r.mult} 次额度（约 ¥${money(r.mult)}）`);
+  if (r.params.length) {
+    md.push('- 参数：');
+    for (const p of r.params) {
+      md.push(`  - ${p.where === 'body' ? '`body.`' : ''}\`${p.name}\`${p.required ? '（必填）' : ''} ${p.type}${p.desc ? '：' + p.desc : ''}`);
+    }
+  }
+  md.push(`- 返回字段（${r.fields.length} 个）：`, '');
+  md.push('| 字段 | 类型 | 含义 |', '| --- | --- | --- |');
+  for (const f of r.fields) md.push(`| \`${f.name}\` | ${f.type} | ${f.desc} |`);
+  md.push('');
+}
+md.push('## 3. 计价规则（它自己的口径）', '');
+md.push('| 等级 | 倍率 | 本方案用了几个 |', '| --- | --- | --- |');
+for (const [lv, mult] of [[1, 1], [2, 2], [3, 5], [4, 10], [5, 10]]) {
+  const n = rows.filter((r) => r.level === lv).length;
+  md.push(`| L${lv} | ×${mult} | ${n} |`);
+}
+md.push('');
+md.push('- 额度按「次」计，不按返回条数计：一个接口一次返回 500 行和 1 行，价格一样。');
+md.push('- 失败调用是否扣额度：**未验证**（额度耗尽时全是 400，没有对照实验）。');
+md.push('- 同一只票重复调用不减免，只有本插件的 6 小时缓存能省。');
+md.push('');
+
+fs.writeFileSync(process.argv[3] ?? 'docs/接口明细-今日投资.md', md.join('\n'), 'utf8');
+
+// ---------------- HTML ----------------
+const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const badge = (d) => {
+  const tone = d === '必接' ? 'ok' : d === '已接' ? 'done' : d === '可选' ? 'opt' : d === '待验' ? 'warn' : 'off';
+  return `<span class="b ${tone}">${esc(d)}</span>`;
+};
+
+const html = `<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>接口明细 · 今日投资 → 行情台</title>
+<style>
+  :root{--bg:#fbfbfa;--fg:#1c1c1a;--dim:#6b6b66;--line:#e3e3df;--card:#fff;--ok:#1a7f4b;--warn:#a15c00;--off:#8a8a86;--acc:#2563eb}
+  @media (prefers-color-scheme:dark){:root{--bg:#141413;--fg:#ececea;--dim:#9a9a95;--line:#2c2c2a;--card:#1c1c1a;--ok:#4ade80;--warn:#fbbf24;--off:#8a8a86;--acc:#7aa2ff}}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.65 -apple-system,"Segoe UI",system-ui,"Microsoft YaHei",sans-serif}
+  .wrap{max-width:1180px;margin:0 auto;padding:28px 20px 80px}
+  h1{font-size:20px;margin:0 0 6px}
+  .meta{color:var(--dim);font-size:12px;margin-bottom:18px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:14px 0 22px}
+  .kpi{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+  .kpi b{display:block;font-size:19px;line-height:1.3}
+  .kpi span{color:var(--dim);font-size:11px}
+  table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+  th,td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{font-size:11px;color:var(--dim);font-weight:600;background:color-mix(in srgb,var(--card) 80%,var(--line))}
+  tr:last-child td{border-bottom:0}
+  td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+  code{font-family:ui-monospace,Consolas,monospace;font-size:12.5px}
+  .b{display:inline-block;padding:0 6px;border-radius:4px;font-size:11px;border:1px solid currentColor;white-space:nowrap}
+  .b.ok{color:var(--ok)}.b.done{color:var(--acc)}.b.opt{color:var(--dim)}.b.warn{color:var(--warn)}.b.off{color:var(--off);opacity:.8}
+  details{background:var(--card);border:1px solid var(--line);border-radius:10px;margin:10px 0;overflow:hidden}
+  details>summary{cursor:pointer;padding:10px 12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;list-style:none}
+  details>summary::-webkit-details-marker{display:none}
+  details>summary .p{font-family:ui-monospace,Consolas,monospace;font-size:12.5px}
+  details>summary .t{margin-left:auto;color:var(--dim);font-size:12px;white-space:nowrap}
+  .body{border-top:1px solid var(--line);padding:10px 12px}
+  .row{display:flex;gap:8px;font-size:12px;color:var(--dim);margin-bottom:8px;flex-wrap:wrap}
+  .flds{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:2px 16px;max-height:420px;overflow:auto;padding-right:6px}
+  .f{display:flex;gap:8px;border-bottom:1px dotted var(--line);padding:3px 0;font-size:12.5px}
+  .f code{color:var(--acc);min-width:120px;flex:none}
+  .f span{color:var(--dim)}
+  .note{font-size:12px;color:var(--dim);margin-top:10px}
+  input[type=search]{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--fg);margin:6px 0 14px}
+</style></head><body><div class="wrap">
+<h1>接口明细 · 今日投资 → 行情台</h1>
+<div class="meta">字段名与中文解释全部来自官方 <code>openapi.json</code>（<code>@investoday/investoday-api@1.9.66</code>）；等级与倍率来自文档索引。<br>
+价格按 ¥12.9 / 5000 次折算，1 次额度 ≈ ¥0.00258；同一只票 6 小时内重复点不重复扣。</div>
+<div class="grid">
+  <div class="kpi"><b>${rows.length}</b><span>候选接口</span></div>
+  <div class="kpi"><b>${totalQuota}</b><span>全跑一次额度</span></div>
+  <div class="kpi"><b>¥${((totalQuota * 12.9) / 5000).toFixed(3)}</b><span>全跑一次成本</span></div>
+  <div class="kpi"><b>${Math.floor(5000 / totalQuota)}</b><span>¥12.9 包可点次数</span></div>
+</div>
+<input type="search" id="q" placeholder="筛接口或字段，例如 排名 / margin / 增速">
+<table id="tot"><thead><tr><th>接口</th><th>决策</th><th class="num">等级</th><th class="num">倍率</th><th class="num">额度</th><th class="num">¥/次</th><th>取什么</th></tr></thead><tbody>
+${rows.map((r) => `<!-- ${esc(r.path)} -->
+<tr><td><code>${esc(r.method)} ${esc(r.path)}</code></td><td>${badge(r.decision)}</td><td class="num">L${r.level}</td><td class="num">×${r.mult}</td><td class="num">${r.mult}</td><td class="num">${money(r.mult)}</td><td>${esc(r.why)}</td></tr>`).join('\n')}
+</tbody></table>
+<div class="note">「必接 + 已接 + 可选」= ${totalQuota} 次/点击；再加「待验」的同行对比 ×2 是 ${totalQuota + 2} 次。</div>
+<h2 style="font-size:16px;margin:26px 0 8px">逐个接口：参数与返回字段</h2>
+${rows.map((r) => `<details>
+<summary><code class="p">${esc(r.method)} ${esc(r.path)}</code>${badge(r.decision)}<span class="t">L${r.level} ×${r.mult} · ${r.fields.length} 字段</span></summary>
+<div class="body">
+<div class="row"><span>${esc(r.summary)}</span>·<span>${esc(r.why)}</span>·<span>约 ¥${money(r.mult)}/次</span></div>
+${r.params.length ? `<div style="font-size:12px;margin-bottom:8px"><b>参数</b>：${r.params.map((p) => `<code>${p.where === 'body' ? 'body.' : ''}${esc(p.name)}</code>${p.required ? '*' : ''} ${esc(p.type)}${p.desc ? ' — ' + esc(p.desc) : ''}`).join('；')}</div>` : ''}
+<div class="flds">${r.fields.map((f) => `<div class="f"><code>${esc(f.name)}</code><span>${esc(f.desc)}</span></div>`).join('')}</div>
+</div></details>`).join('\n')}
+<div class="note">倍率：L1×1 / L2×2 / L3×5 / L4×10 / L5×10。额度按「次」计，不按返回行数计。<br>
+失败调用是否扣额度未验证；同一只票重复调用不减免，只有插件的 6 小时缓存能省。</div>
+</div>
+<script>
+  const q = document.getElementById('q');
+  q.addEventListener('input', () => {
+    const v = q.value.trim().toLowerCase();
+    for (const tr of document.querySelectorAll('#tot tbody tr')) {
+      tr.style.display = !v || tr.textContent.toLowerCase().includes(v) ? '' : 'none';
+    }
+    for (const d of document.querySelectorAll('details')) {
+      const hit = !v || d.textContent.toLowerCase().includes(v);
+      d.style.display = hit ? '' : 'none';
+      // 搜索命中的直接展开，省得再点一次
+      if (hit && v) d.open = true;
+    }
+  });
+</script>
+</body></html>`;
+
+fs.writeFileSync(process.argv[4] ?? 'docs/接口明细-今日投资.html', html, 'utf8');
+console.log(`已写出：${rows.length} 个接口，${totalQuota} 次/点击`);
