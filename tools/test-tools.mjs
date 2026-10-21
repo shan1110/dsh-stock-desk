@@ -164,6 +164,14 @@ check('单股分析含历史频率表与基准', /【历史形态频率】/.test
 check('单股分析含位置表', /【位置表】/.test(tAnalysis ?? '') && /S\.lo20|R\.ma20/.test(tAnalysis ?? ''));
 // 用户指出「没结合大盘环境、没看历史情况」：这两段必须在，缺了模型只能空口说
 check('单股分析含大盘环境', /【大盘环境】/.test(tAnalysis ?? '') && /上证指数/.test(tAnalysis ?? ''));
+// 量化引擎是可选件：装了就必须出现在事实表且标清「另一个引擎」，没装则必须只留一句「没跑通」
+{
+  const text = tAnalysis ?? '';
+  const hasSection = /【量化引擎】/.test(text);
+  const hasFail = /这一节没跑通/.test(text);
+  check('量化引擎：装了就给结论，没装就明说没跑通', hasSection && (hasFail || (/Q\.hit/.test(text) && /另一个引擎|那个引擎/.test(text))),
+    hasSection ? (hasFail ? '未跑通，已注明' : '有结论') : '整段缺失');
+}
 check('单股分析含位置历史 5 个持有期', /【位置历史】/.test(tAnalysis ?? '') && (tAnalysis ?? '').match(/POS\.(low|high)\.\d+d/g)?.length >= 10,
   String((tAnalysis ?? '').match(/POS\.(low|high)\.\d+d/g)?.length));
 // 「当时大盘」只在现价真落在低位档或高位档时才有：中间档做分档没有对应的现实处境

@@ -174,7 +174,9 @@
 - **结合你的持仓。** 事实表带【我的持仓】段（有没有持有、多少股、成本、浮动盈亏、当日盈亏、成本在支撑与压力之间的位置），解读会先说有没有这只票；没持有时明确写「没有仓位」，不会出现「你的成本」这种假设
 - **带上大盘环境。** 事实表带【大盘环境】段（上证指数当日涨跌、它在近 60 日与 250 日区间的什么位置、在二十日与六十日均线上方还是下方、本票近二十日跑赢还是跑输大盘几个百分点），解读里必须有一条讲大盘
 - **回答「历史上同样在最低价之后是什么行情」。** 事实表带【位置历史】段：按近 60 日区间位置把历史切成低位（≤10%）与高位（≥90%），各看第二天、一周、两周、三周、四周五个持有期的上涨比例、样本量、平均与中位涨跌，并给出基准与判定；判定是「无信号」时解读必须说「历史上没有明显优势」，不许说成大概率涨跌
-- **失败不连坐。** 没有配置默认模型时按钮置灰并说明原因；生成失败只影响这一块，上面的代码结论照常可用
+- **同一批低位日再按「当时大盘什么情况」分档。** 大盘当时也在弱势档与不算弱的两组分开统计，并给出命中日的大盘画像（位置中位、当日涨跌中位、弱档占比、缺数据条数）；只在现价确实落在低位/高位时出这一节，解读必须说清这次与历史那批可不可比
+- **调用第三方「多策略量化研究」引擎。** 装了那个 skill 时，分析一只票会同时跑它的单股诊断（`run_diagnose`），事实表加【量化引擎】段：RSI14、近 20/60 日涨跌、今天命中几个策略、趋势策略回测交易次数与胜率、它自己的综合判断与依据。**它与本站判定不同层**（它按规则命中打分，没有样本与区间），事实表写死「不许合并」，解读里两边不一致时并列说。没装则只写一句「这一节没跑通」，绝不影响其余分析
+- **失败不连坐。** 没有配置默认模型时按钮置灰并说明原因；生成失败只影响这一块，上面的代码结论照常可用；量化引擎超时/没装/报错只让那一段落空
 - 一次生成约 10~20 秒、输入约 2.3k token（上限 6000 输出，思考与正文共用）。这一步计费，所以是按钮触发，不是自动生成
 
 ### 常驻药丸
@@ -227,7 +229,7 @@
 | `limit_up_board` | 涨停与连板梯队、炸板池明细、板块涨停分布 |
 | `sector_rank` | 板块涨跌幅排行，含主力净流入与领涨股 |
 | `stock_kline` | 个股 / 指数 / ETF 的 K 线、区间统计与技术指标（均线 / ATR / 量比 / 区间位置） |
-| `stock_analysis` | 单只股票的事实表：技术指标、我的持仓、大盘环境、历史形态频率（含基准与 95% 区间）、位置历史（低位/高位之后 1/5/10/15/20 个交易日）、位置表、四条判定与参考位 |
+| `stock_analysis` | 单只股票的事实表：技术指标、我的持仓、大盘环境、历史形态频率（含基准与 95% 区间）、位置历史（低位/高位之后 1/5/10/15/20 个交易日）、位置表、量化引擎（装了 skill 时）、四条判定与参考位 |
 | `stock_watchlist` | 读取用户自选分组 |
 
 工具定义全部注册，但模型只在真正需要时才读取其 schema；7 个定义合计约 1.5 KB。
@@ -308,6 +310,28 @@ dsh plugin --profile <你的 profile> install .
 | `ui.density` | 表格行高：`comfortable` / `compact` |
 | `pill.indexCode` | 药丸显示的指数代码（药丸上左右滑动换的也是它） |
 | `pill.enabled` | 是否显示药丸（`false` 等同于点药丸上的 `×`） |
+| `analysis.trailMode` / `analysis.stopBase` | 移动止盈与止损的口径，见 `lib/levels.js` 头部注释 |
+| `quant.enabled` | 是否调用「多策略量化研究」引擎，默认 `true`；没装 skill 时会自动写成「这一节没跑通」 |
+| `quant.skillPath` | skill 目录，留空用默认 `~/.dsh/stock-desk/quant-skill` |
+| `quant.pythonPath` | python 解释器，留空用 PATH 上的 `python`（写死绝对路径换台机器就废） |
+| `quant.days` / `quant.timeoutMs` | 回测交易日数（默认 250）与子进程超时（默认 20 秒） |
+
+### 可选：接上「多策略量化研究」引擎
+
+单股分析可以顺带跑第三方 skill `multi-strategy-quant-research-pro` 的诊断。装法：
+
+```powershell
+# 1. 从 skill 市场下包（337 KB / 100 文件 / 纯标准库，不需要 pip 装东西）
+Invoke-WebRequest 'https://jindage.com/api/skills/stock-selecter-pro/package' -OutFile "$env:TEMP\qs.zip"
+# 2. 解压到插件默认找的位置
+Expand-Archive "$env:TEMP\qs.zip" -DestinationPath "$env:USERPROFILE\.dsh\stock-desk\quant-skill" -Force
+# 3. 自检（会真的起一次 python 子进程）
+node tools/test-quant.mjs
+```
+
+装好后打开任意个股，「模型解读」的事实表里会多出【量化引擎】段。
+**不装也完全不影响其余功能**：那一节会明确写「这一节没跑通：NOT_INSTALLED」。
+插件只调它公开的 `run_diagnose(code, days)`，不改它一行；它会往自己的 `scripts/` 下写缓存。
 
 宿主进程读不到 `DSH_PROFILE_DIR` / `DSH_PROFILE`（这两个变量只注入给子进程），
 Host 也没有服务提供 profile 目录，因此配置走 DSH 家目录这条兜底路径 ——
@@ -353,11 +377,13 @@ plugin_manager(set_plugin, target: "include:stock-desk", enabled: true)
 ## 测试
 
 ```powershell
-foreach ($t in @("test-tencent","test-sources","test-boards","test-market","test-tools","test-client","test-ocr")) {
+foreach ($t in @("test-tencent","test-sources","test-boards","test-market","test-tools","test-client","test-ocr","test-quant")) {
   node "tools\$t.mjs"
 }
 node "tools\test-contract.mjs"    # 需要 GUI 在 http://127.0.0.1:8820 运行
 ```
+
+`test-quant.mjs` 会起 python 子进程：没装 skill 时它只跑失败路径与配置校验，仍然全绿。
 
 全部套件应退出码 0。`test-contract.mjs` 直接请求运行中的 HTTP 路由，逐个核对客户端读取的字段路径。
 `test-ocr.mjs` 的纯函数部分在任何机器上都必须过；真实识别那段依赖本机中文 OCR 语言包，

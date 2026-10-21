@@ -249,6 +249,37 @@ const ids = allowedIds(A);
     ids4.has('POS.low.5d') && ids4.has('POS.high.20d') && ids4.has('MKT.chg') && ids4.has('MKT.rs20')
     && ids4.has('REG.low.weak.5d') && ids4.has('REG.low.calm.20d'),
     [...ids4].join(','));
+
+  // 量化引擎：另一套口径。标签必须带「另一个引擎」的身份，否则读者会以为那是本站的判定
+  const A5 = {
+    levels: { items: [] },
+    pos: { window: 60, edge: 10, rows: [] },
+    quant: {
+      date: '2026-10-21',
+      close: 42,
+      rsi14: 35.36,
+      ret20: -7.61,
+      ret60: -24.34,
+      maStructure: '非多头排列',
+      hits: [{ id: 'S04', name: '横盘调整', score: 0.6 }],
+      total: 23,
+      trendCount: 0,
+      trendRead: '无明显多头信号',
+      bt: { strategy: 'S09', trades: 0, winRate: 0, totalReturn: 0, error: null },
+      verdict: { label: '偏空（离场/规避）', reasons: ['趋势类策略通过 0 个'] },
+      disclaimer: '不构成投资建议',
+    },
+  };
+  const l5 = idLabels(A5);
+  check('量化引擎编号标出「另一个引擎」的身份', /另一个引擎/.test(l5.get('Q.rsi14') ?? '')
+    && /35\.4/.test(l5.get('Q.rsi14') ?? ''), l5.get('Q.rsi14'));
+  check('命中数说清「几个/共几个」', /1 个/.test(l5.get('Q.hit') ?? '') && /23 个/.test(l5.get('Q.hit') ?? ''),
+    l5.get('Q.hit'));
+  check('零交易时不说胜率是 0%，而说无从计算', /无从计算/.test(l5.get('Q.win') ?? ''), l5.get('Q.win'));
+  const ids5 = allowedIds(A5);
+  check('量化引擎编号进白名单', ['Q.rsi14', 'Q.ret20', 'Q.hit', 'Q.trades', 'Q.win'].every((k) => ids5.has(k)),
+    [...ids5].join(','));
+  check('没有量化引擎时不进白名单', !allowedIds({ levels: { items: [] }, pos: { window: 60, edge: 10, rows: [] } }).has('Q.rsi14'));
   // 解释一个正文里没出现过的词，用户只会觉得「又在堆术语」
   const g = explainTerms({
     summary: '价格在支撑附近站住',
