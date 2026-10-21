@@ -7,6 +7,7 @@
  */
 import {
   SYSTEM_PROMPT, buildPrompt, allowedIds, checkText, validateNarration, narrate,
+  explainTerms, idLabels, humanize, plainWords,
 } from '../lib/narrate.js';
 
 let pass = 0, fail = 0;
@@ -147,6 +148,92 @@ const ids = allowedIds(A);
   check('超时不会挂满 5 秒', Date.now() - t0 < 3000, `${Date.now() - t0}ms`);
 }
 
+// ------------------------------------------------ 术语兜底（用户：术语太多，对小白不友好）
+{
+  const n1 = validateNarration(JSON.stringify({
+    summary: '价格在均线下方缩量回踩，暂时没有加仓位',
+    why: ['现价在 R.ma20 下方'],
+    observations: [],
+    glossary: {},
+    caveat: '',
+  }), ids).narration;
+  // 模型漏解释的术语必须由程序补上，否则「术语太多」这条抱怨只会靠模型自觉
+  check('正文里出现但没解释的术语会被补进 glossary',
+    n1.glossary['均线'] && n1.glossary['缩量'] && n1.glossary['回踩'],
+    Object.keys(n1.glossary).join('/'));
+  check('补上的解释不含阿拉伯数字（不许突破数字闸）',
+    Object.values(n1.glossary).every((v) => !/[0-9０-９]/.test(v)));
+  check('补出来的每条都是真解释，不是术语本身', Object.values(n1.glossary).every((v) => v.length > 8));
+
+  const n2 = validateNarration(JSON.stringify({
+    summary: '价格在均线下方',
+    why: [],
+    observations: [],
+    glossary: { '均线': '我自己写的解释，模型版本优先' },
+    caveat: '',
+  }), ids).narration;
+  check('模型自己解释过的术语不被覆盖', n2.glossary['均线'] === '我自己写的解释，模型版本优先');
+
+  const n3 = validateNarration(JSON.stringify({
+    summary: '均线 ATR 量比 缩量 放量 回踩 支撑 压力 盈亏比 形态 胜率 样本',
+    why: [],
+    observations: [],
+    glossary: {},
+    caveat: '',
+  }), ids).narration;
+  check('术语条数有上限（否则一块解释比正文还长）', Object.keys(n3.glossary).length <= 6, String(Object.keys(n3.glossary).length));
+}
+
+// ------------------------------------------------ 编号换人话（小白看不懂 C1.1d）
+{
+  const A2 = {
+    levels: { items: [
+      { id: 'S.lo20', price: 7.86, side: 'support', note: '20 期最低' },
+      { id: 'R.ma20', price: 8.38, side: 'resistance', note: 'MA20' },
+      { id: 'S.atr2', price: 7.81, side: 'support', note: '2 倍 ATR 通道' },
+      { id: 'P.cost', price: 8.545, side: 'resistance', note: '你的成本' },
+    ] },
+    rows: [{ id: 'C2.1d', cond: 'C1', period: 'day', horizon: 1 }],
+    baselines: [{ id: 'BASE.1d', period: 'day', horizon: 1 }],
+    plan: { addWhy: ['edge'] },
+    position: { held: true, cost: 8.545, shares: 200, floatPct: -2.63, floatAmt: -45, todayPnl: 2, prevClose: 8.31 },
+  };
+  const labels = idLabels(A2);
+  check('位置编号换成「价格 + 它是什么」', labels.get('S.lo20') === '7.86 元 · 近二十个交易日的最低价', labels.get('S.lo20'));
+  check('成本那一格不再嵌套「（你的成本）」', labels.get('P.cost') === '8.545 元', labels.get('P.cost'));
+  // 术语气质最容易从这里漏回界面：位置表的 note 是程序串，原样塞进括号就是 MA20
+  check('note 里的 MA20 被翻成人话', labels.get('R.ma20') === '8.38 元 · 二十个交易日的平均成本', labels.get('R.ma20'));
+  check('note 里的 ATR 通道被翻成人话', /一天平均波动幅度的二倍位置/.test(labels.get('S.atr2') ?? ''), labels.get('S.atr2'));
+  check('频率编号换成形态名 + 口径', /放量突破/.test(labels.get('C2.1d')) && /一天/.test(labels.get('C2.1d')), labels.get('C2.1d'));
+  // C3 的形态名本身就叫「跌破 MA20」，换个编号就又把 MA20 漏回正文了
+  const A3 = { levels: { items: [] }, rows: [{ id: 'C3.8w', cond: 'C3', period: 'week', horizon: 8, judge: 'neg', n: 25 }], baselines: [] };
+  const l3 = idLabels(A3).get('C3.8w');
+  check('形态名里的 MA20 也被翻掉', !/MA\d/.test(l3) && /二十天平均成本线/.test(l3), l3);
+  check('编号换出来的句子带判定（样本量留给模型按规则说）', /负边缘/.test(l3) && !/25 次/.test(l3), l3);
+  check('基准编号也能换成人话', /基准/.test(labels.get('BASE.1d')), labels.get('BASE.1d'));
+  check('持仓编号有价：浮盈金额', /45/.test(labels.get('P.floatAmt')), labels.get('P.floatAmt'));
+
+  check('正文里的编号被换成数值', humanize('跌到 S.lo20 附近', labels) === '跌到 7.86 元 · 近二十个交易日的最低价 附近',
+    humanize('跌到 S.lo20 附近', labels));
+  check('不认识的编号原样保留（不会把普通词换坏）', humanize('这是普通一句话', labels) === '这是普通一句话');
+  check('程序词汇换成大白话', plainWords('判为负边缘，样本不足') === '判为历史上偏弱，样本太少', plainWords('判为负边缘，样本不足'));
+  check('形态边缘不与负边缘互相干扰', plainWords('形态边缘不成立') === '形态上的历史优势不成立', plainWords('形态边缘不成立'));
+  // 顺序陷阱：替换后一定出现数字，所以替换必须在「不许有裸数字」的校验之后
+  check('替换后的文本确实含数字（所以不能先替换再校验）', /[0-9]/.test(humanize('见 S.lo20', labels)));
+
+  const ids2 = allowedIds(A2);
+  check('有持仓时才能引用持仓编号', ids2.has('P.shares') && ids2.has('P.todayPnl') && ids2.has('P.floatAmt'));
+  check('没有持仓时不放持仓编号', !allowedIds({ ...A2, position: null }).has('P.shares'));
+}
+
+// ------------------------------------------------ 提示词：通俗与持仓
+{
+  check('系统提示词要求不用术语', SYSTEM_PROMPT.includes('不许裸用术语'));
+  check('系统提示词给了术语 -> 大白话的替换示例', SYSTEM_PROMPT.includes('最近二十天买入的平均成本'));
+  check('系统提示词要求结合持仓回答', SYSTEM_PROMPT.includes('【我的持仓】') && SYSTEM_PROMPT.includes('有没有持有'));
+  check('系统提示词禁止假装有仓位', SYSTEM_PROMPT.includes('不许写「你的成本」'));
+  check('输出骨架里也写了持仓要求', buildPrompt('表').includes('有持仓时必须点明'));
+}
+
 console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);
 process.exit(fail ? 1 : 0);
-
