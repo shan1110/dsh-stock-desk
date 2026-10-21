@@ -57,7 +57,7 @@ const SESSION = {
   '/stock/special-notices': ['事件', '公告后更新，盘中也可能新增'],
   '/stock/holder-cnt': ['季度', '随定期报告披露'],
   '/stock/val-indicators': ['盘后', '当日收盘后入库：16:37 取还是 10-20，17:35 取已是 10-21'],
-  '/stock/finance/valuation': ['T-1', 'TTM 指标，实测比 val-indicators 慢一天（f2250=58.722 正是 10-20 的值）'],
+  '/stock/finance/valuation': ['T-1', '实测入库比 val-indicators 更晚：17:35 还是前一日，18:30 已跟上'],
   '/stock/finance/valuation-hist': ['季度', '年度/季度快照'],
   '/stock/finance/profit-ability': ['季度', '按最近一期财报'],
   '/stock/finance/growth-ability': ['季度', '按最近一期财报'],
