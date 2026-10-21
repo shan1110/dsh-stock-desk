@@ -356,6 +356,30 @@ console.log(`\n【4.4a2】GET /analysis —— 「能不能加仓」块\n`);
   const bad = await get('/analysis?code=zzzzzz');
   check('/analysis 未知代码 4xx 而不是静默返回空表', bad.status >= 400, `status=${bad.status}`);
 }
+
+console.log(`\n【4.4a3】GET /narrate —— 模型解读的能力自述\n`);
+// 只验不花钱的那几条：自述结构、以及「有服务但没配模型」时 available 必须是 false。
+// 真调模型不进自检：一次十几秒且计费，属于人工验收（见 docs\P3-交接与实施计划.md 第 15 节）。
+{
+  const info = await get('/narrate');
+  const d = info.body?.data;
+  check('/narrate 自述返回 ok', info.status === 200 && d?.available !== undefined, `status=${info.status}`);
+  check('/narrate 自述带 route 或明确没有模型',
+    d?.route === null || (typeof d?.route?.provider === 'string' && typeof d?.route?.model === 'string'),
+    JSON.stringify(d?.route));
+  // 这条是界面的置灰依据：写错的话按钮会在没模型时也可点，点下去才报错
+  check('/narrate 的 available 与 hasLlm+route 一致',
+    d?.available === (d?.hasLlm === true && d?.route !== null && d?.route !== undefined),
+    JSON.stringify([d?.available, d?.hasLlm]));
+  // 缺 code 必须是 400（参数问题，改一下就能重试），不能是 502（那会让界面以为模型挂了）；
+  // 没配模型的环境上 503 也算对，那是能力问题不是参数问题
+  const missing = await fetch(`${BASE}/narrate`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
+    signal: AbortSignal.timeout(30000),
+  });
+  check('/narrate 缺 code 时是 400 或 503，不是 502', missing.status === 400 || missing.status === 503,
+    `status=${missing.status}`);
+}
 console.log(`\n【4.4b】GET /avg —— 自选表的周/月均价\n`);
 // 自选表把换手、成交额换成了三条均价。日均价走实时报价的 avgPrice，
 // 周/月走这个接口；它断了的话界面上那两列永远是「—」，而且不会有任何报错。
