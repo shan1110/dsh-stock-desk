@@ -189,6 +189,7 @@ window.__ModuleLoader__.load({
       narrIvQuota: " · 取数消耗 {n} 次额度",
       narrIvCached: " · 命中当日缓存，未消耗额度",
       narrIvNoKey: " · 未配置数据源 Key，基本面几节为空",
+      narrIvQuotaGone: " · 数据源额度已用完，基本面几节为空",
       anaCICol: "浮动范围",
       anaBaseCol: "随便哪天买",
       hintAnaWin: "这个形态出现过之后，往上走的那几次占多少。单看它没用，要和右二列「随便哪天买」比。",
@@ -576,6 +577,7 @@ window.__ModuleLoader__.load({
       narrIvQuota: " · {n} quota used",
       narrIvCached: " · cached today, no quota used",
       narrIvNoKey: " · no data-vendor key, fundamentals omitted",
+      narrIvQuotaGone: " · data-vendor quota exhausted, fundamentals omitted",
       anaCICol: "Range",
       anaBaseCol: "Random day",
       hintAnaWin: "How often it went up after this pattern. Meaningless unless compared with the Random day column.",
@@ -2972,8 +2974,9 @@ window.__ModuleLoader__.load({
                     // 这一屏里有一部分是按次计费的数据：把用量写在用时旁边，
                     // 用户才知道「再点一次要不要花钱」
                     + (st.data.iv?.noKey ? T("narrIvNoKey")
-                      : st.data.iv?.cached ? T("narrIvCached")
-                        : st.data.iv ? fill(T("narrIvQuota"), st.data.iv.quota) : "")));
+                      : st.data.iv?.quotaGone ? T("narrIvQuotaGone")
+                        : st.data.iv?.cached ? T("narrIvCached")
+                          : st.data.iv ? fill(T("narrIvQuota"), st.data.iv.quota) : "")));
 
       return h("div", { className: "skd-ana-sec skd-narr" },
         h("div", { className: "skd-narr-hd" },

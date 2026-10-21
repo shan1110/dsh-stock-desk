@@ -12,7 +12,7 @@
  * 4. 失败路径 —— 没 key / 错 key / 网络断，都必须返回失败对象而不是抛异常，
  *    因为调用点在 Promise.all 里，抛出去会让整份分析失败。
  */
-import { investodaySnapshot, slimSnapshot, pctRank, median, clearInvestodayCache } from '../lib/investoday.js';
+import { investodaySnapshot, slimSnapshot, pctRank, median, clearInvestodayCache, classifyError } from '../lib/investoday.js';
 import { validateNarration, ADVICE_VERDICT, ADVICE_ORDER } from '../lib/narrate.js';
 import { redactConfig, normalizeConfig, defaultConfig } from '../lib/store.js';
 
@@ -101,6 +101,12 @@ console.log('\n【3】瘦身：五个接口 → 事实表字段');
 
 console.log('\n【4】失败路径：返回对象，不抛异常');
 {
+  // 错误码映射：这是本模块唯一靠文案认的地方，实测值都在这儿钉住
+  check('额度用尽（HTTP 400 + 资源包文案）认成 QUOTA', classifyError(400, ' 您无可用的资源包，请前往个人中心购买后使用。 ') === 'QUOTA');
+  check('key 缺失/无效认成 AUTH', classifyError(40008, '认证参数apiKey不能为空') === 'AUTH');
+  check('方法或路径不对认成 ENDPOINT', classifyError(40001, '无效的接口') === 'ENDPOINT');
+  check('pageSize 超限认成 PARAM', classifyError(451, 'pageSize不能大于最大值') === 'PARAM');
+  check('其它业务码落到 API', classifyError(500, '服务器内部错误') === 'API');
   const noKey = await investodaySnapshot('sh601127', { apiKey: '' });
   check('没 key 直接返回 NO_KEY，不打上游', noKey.ok === false && noKey.code === 'NO_KEY', noKey.code);
   const badCode = await investodaySnapshot('sh000001', { apiKey: 'x' });
