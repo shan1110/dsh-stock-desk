@@ -14,6 +14,8 @@ node_modules/
 
 # 探针脚本的临时输出
 tools/.last-client.txt
+# 接口探针的原始返回（含真实个股数据，不进仓库）
+.probe/
 
 # 编辑器 / 系统
 .vscode/

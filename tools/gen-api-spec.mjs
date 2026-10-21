@@ -29,11 +29,11 @@ const PLAN = [
   ['POST', '/stock/holder-cnt', '已接', '股东户数环比 —— 筹码在集中还是在分散，但要配户均持股股数读'],
   ['POST', '/stock/val-indicators', '已接', '日频 PE/PB/PS/扣非 PE/股息率/总市值，用来自己算历史分位'],
   ['GET', '/stock/finance/valuation', '必接', 'PEG + 行业排名 + 历史行业排名 + 大师估值综合得分'],
-  ['GET', '/stock/finance/valuation-hist', '必接', '上面那些指标的历史序列（年度/季度）'],
+  ['GET', '/stock/finance/valuation-hist', '不接', '实测 type=2 返回负 PE、type=1 与 type=3 完全相同，val-indicators 的 2513 个交易日更好'],
   ['GET', '/stock/finance/profit-ability', '必接', 'ROE／毛利率／净利率 + 行业排名 + 盈利能力综合得分'],
   ['GET', '/stock/finance/growth-ability', '必接', '三年 EPS／收入／自由现金流增速 + 排名 + 成长能力综合得分'],
   ['GET', '/stock/finance/financial-strength', '必接', '利息保障倍数、现金负债率、股东权益比率 —— 财务安全性'],
-  ['GET', '/stock/finance/industry-compare', '待验', '同行里的当前排名与历史排名（type/key 枚举未验证）'],
+  ['GET', '/stock/finance/industry-compare', '可选', '实测返回整个同行列表（327 行），要自己算位次；type=indu1/2/3，key=f2030 这类字段码'],
   ['POST', '/stock/income-statements', '可选', '利润表：营收、毛利、费用、净利（判断增长质量）'],
   ['POST', '/stock/cash-flows', '可选', '现金流表：经营／投资／筹资净额（利润有没有现金支撑）'],
   ['POST', '/stock/balance-sheets', '可选', '资产负债表：应收、存货、有息负债、商誉'],
@@ -42,7 +42,8 @@ const PLAN = [
   ['POST', '/stock/dt-details', '可选', '龙虎榜：谁在买谁在卖（异动归因的硬证据）'],
   ['GET', '/report/stock-forecast-ratings', '已接', '研报预测：目标价、EPS／净利预测、评级与前次对比'],
   ['POST', '/research/sentiment', '必接', '研报舆情：核心内容／观点／机会／风险／情绪分(-5~5)／关联度'],
-  ['POST', '/report/vector-search', '必接', '研报原文片段（RAG），一次返 topK 段 —— 本轮最大增量'],
+  ['POST', '/stock/institutional-research', '必接', '机构调研问答原文 —— 唯一能拿到「管理层自己怎么解释业绩」的接口（实测 2004~4191 字）'],
+  ['POST', '/report/vector-search', '不接', '实测三种参数组合都返回 0 行，参数校验却通过 —— 索引侧问题，不是调用姿势'],
   ['GET', '/announcements', '已接', '公告标题 + 风险类型（解禁／减持／立案／质押…）'],
   ['GET', '/stock-quote/realtime-merge', '不接', '实时行情 + 所属板块表现 —— 本站已有且更快（×5）'],
   ['POST', '/index-quote/realtime', '不接', '指数实时行情 —— 本站已有（×5）'],
@@ -55,8 +56,8 @@ const SESSION = {
   '/stock/basic-info': ['低频', '上市即固定，盘中盘后一样'],
   '/stock/special-notices': ['事件', '公告后更新，盘中也可能新增'],
   '/stock/holder-cnt': ['季度', '随定期报告披露'],
-  '/stock/val-indicators': ['T-1', '收盘后才入库（实测 10-21 下午拿到的最新一条是 10-20）'],
-  '/stock/finance/valuation': ['T-1', 'TTM 指标，价格部分取上一交易日收盘'],
+  '/stock/val-indicators': ['盘后', '当日收盘后入库：16:37 取还是 10-20，17:35 取已是 10-21'],
+  '/stock/finance/valuation': ['T-1', 'TTM 指标，实测比 val-indicators 慢一天（f2250=58.722 正是 10-20 的值）'],
   '/stock/finance/valuation-hist': ['季度', '年度/季度快照'],
   '/stock/finance/profit-ability': ['季度', '按最近一期财报'],
   '/stock/finance/growth-ability': ['季度', '按最近一期财报'],
@@ -65,9 +66,10 @@ const SESSION = {
   '/stock/income-statements': ['季度', '按报告期'],
   '/stock/cash-flows': ['季度', '按报告期'],
   '/stock/balance-sheets': ['季度', '按报告期'],
-  '/stock/daily-fund-flows': ['T-1', '收盘后入库（实测同上）'],
-  '/stock/margin-trades': ['T-1', '交易所次日披露'],
-  '/stock/dt-details': ['T-1', '收盘后才公布'],
+  '/stock/daily-fund-flows': ['盘后', '与 val-indicators 同步：17:35 已有当日行'],
+  '/stock/margin-trades': ['T-1', '交易所次日披露，17:35 最好一条仍是前一日'],
+  '/stock/dt-details': ['事件', '事件型稀疏数据：601127 最近一条是 2024-06-25'],
+  '/stock/institutional-research': ['事件', '调研记录发布后新增'],
   '/report/stock-forecast-ratings': ['事件', '研报发布后新增'],
   '/research/sentiment': ['事件', '研报发布后新增'],
   '/report/vector-search': ['事件', '研报发布后新增'],
@@ -85,6 +87,7 @@ const LEVEL = {
   '/stock/income-statements': [2, 2], '/stock/cash-flows': [2, 2], '/stock/balance-sheets': [2, 2],
   '/stock/daily-fund-flows': [2, 2], '/stock/margin-trades': [2, 2], '/stock/dt-details': [2, 2],
   '/report/stock-forecast-ratings': [4, 10], '/research/sentiment': [4, 10],
+  '/stock/institutional-research': [2, 2],
   '/report/vector-search': [4, 10], '/announcements': [4, 10],
   '/stock-quote/realtime-merge': [3, 5], '/index-quote/realtime': [3, 5],
 };
@@ -150,11 +153,10 @@ const clicks = (q) => (q > 0 ? Math.floor(5000 / q) : 0);
 /** 成本汇总：按「用到哪些决策」累加，全部由上面的 rows 算出来，不手填 */
 const sumOf = (decisions) => rows.filter((r) => decisions.includes(r.decision)).reduce((a, r) => a + r.mult, 0);
 const TIERS = [
-  ['只跑必接', sumOf(['必接']), '估值/财务/排名/融资融券 + 研报舆情 + 研报原文'],
-  ['必接 + 已接', sumOf(['必接', '已接']), '再加上估值序列、资金流、股东户数、研报预测、公告'],
-  ['必接 + 已接 + 可选', sumOf(['必接', '已接', '可选']), '再加上三表与龙虎榜'],
-  ['以上 + 待验', sumOf(['必接', '已接', '可选', '待验']), '再加上同行对比（type/key 未验）'],
-  ['连不接的也跑', sumOf(['必接', '已接', '可选', '待验', '不接']), '再把实时行情与指数实时算上（本站已有）'],
+  ['只跑必接', sumOf(['必接']), '估值/财务强度/同行排名/融资融券 + 研报预测 + 舆情 + 机构调研'],
+  ['必接 + 已接', sumOf(['必接', '已接']), '再加上估值指标、资金流、股东户数、公告'],
+  ['必接 + 已接 + 可选', sumOf(['必接', '已接', '可选']), '再加上三表、龙虎榜、全行业横截面'],
+  ['连不接的也跑', sumOf(['必接', '已接', '可选', '待验', '不接']), '把实测确认拿不到数据的也打一遍（只为看清失败原因）'],
 ];
 /**
  * 两个「看着可省、其实有讲究」的接口的取舍记录。
@@ -197,8 +199,8 @@ const DECISIONS = [
 
 /** 单只票「全档 + 新闻 + 营业部明细」这类加项的边际成本 */
 const EXTRAS = [
-  ['个股新闻 news/entity-related', 10, '异动归因与消息解读要'],
-  ['龙虎榜营业部明细 stock/dt-broker-det', 2, '看「谁在买」要到营业部这一层'],
+  ['机构调研 stock/institutional-research', 2, '已算进「必接」—— 唯一能看管理层原话的接口'],
+  ['龙虎榜营业部明细 stock/dt-broker-det', 2, '可选，但实测有空营业部名与买卖金额混填，质量待查'],
 ];
 
 // ---------------- Markdown ----------------
@@ -221,7 +223,7 @@ rows.forEach((r, i) => {
 });
 md.push('');
 md.push(`「必接 + 已接 + 可选」全跑一次 = **${totalQuota} 次额度**（约 ¥${((totalQuota * 12.9) / 5000).toFixed(3)}）；`
-  + '再加上「待验」的同行对比（×2）是 ' + (totalQuota + 2) + ' 次。', '');
+  + `去掉「可选」的三表与龙虎榜与全行业横截面是 **${TIERS[1][1]}** 次，只跑必接是 **${TIERS[0][1]}** 次。`, '');
 
 md.push('## 2. 逐个接口明细', '');
 for (const r of rows) {
@@ -255,16 +257,21 @@ md.push('换算口径：¥12.9 / 5000 次 = 0.00258 元/额度。一天看 3 只
   + `「必接+已接+可选」(${TIERS[2][1]} 次/只 × 3 只 = ${TIERS[2][1] * 3} 次/天) 能撑 ${Math.floor(clicks(TIERS[2][1]) / 3)} 个交易日。`, '');
 
 md.push('## 4. 盘中能不能分析：能，但要分清「此刻」和「昨天收盘」', '');
-md.push('**今日投资这一整套里，没有一个是盘中实时的**（除了我们决定不接的那两个 ×5 的实时行情接口）。');
-md.push('实测依据：2026-10-21 16:37 取「估值指标」与「日资金流向」，返回的最新一条日期都是 **2026-10-20**。', '');
+md.push('**今日投资这一整套里，没有一个是盘中实时的。** 唯一的实时接口 `index-quote/realtime` 是给指数用的，'
+  + '个股实时本站已有更快更细的；`stock-quote/realtime-merge` 在本账号根本不存在（`code:40001 无效的接口`）。');
+md.push('实测依据（同一天取两次）：2026-10-21 **16:37** 取「估值指标」与「日资金流向」，最新一条都是 **2026-10-20**；');
+md.push('**17:35** 再取，最新一条已是 **2026-10-21**（`pe` 56.3216，与腾讯当时 TTM 一致）。');
+md.push('所以不是「永远 T-1」，而是**当日收盘后由批处理入库**，入库时点在 16:37 之后、17:35 之前。', '');
 md.push('| 时效 | 含义 | 接口 |');
 md.push('| --- | --- | --- |');
-for (const tag of ['实时', 'T-1', '季度', '事件', '低频']) {
-  const list = rows.filter((r) => r.sess === tag).map((r) => `\`${r.path}\``);
+for (const tag of ['实时', '盘后', 'T-1', '季度', '事件', '低频']) {
+  // 「不接」的路径不进这张矩阵：矩阵回答的是「接进来的这些，盘中各是什么时效」
+  const list = rows.filter((r) => r.sess === tag && r.decision !== '不接').map((r) => `\`${r.path}\``);
   if (!list.length) continue;
   const meaning = {
     实时: '盘中每秒在变（本站已有，不需要它）',
-    'T-1': '收盘后入库，盘中拿到的是**昨天**',
+    盘后: '当日收盘后入库（约 17 点后）；**盘中拿到的仍是上一个交易日**',
+    'T-1': '交易所次日披露，或比盘后接口再慢一天',
     季度: '随财报，与盘中无关',
     事件: '研报/公告发布后才新增',
     低频: '上市即固定',
@@ -283,9 +290,8 @@ md.push('**一个必须防的坑**：6 小时缓存是按「日期」而不是�
 md.push('');
 md.push('另一个坑来自本站：盘中最后那根 K 线还没走完（`partialDay`），形态命中与量比会失真，'
   + '现有事实表已经有这个标记；盘中出的结论要连同这个标记一起给，不能当成收盘结论。', '');
-md.push('**未验证的部分**：上面「T-1」的判断来自一次 16:37 的实测（收盘后两小时仍是昨天），'
-  + '盘中（9:30~15:00）**没有实测过**——额度已耗尽。若它其实在盘中会更新当日快照，那我们的折算公式会重复计算，'
-  + '接的时候必须先验一次：同一天 10:00 与 16:00 各取一次，看 `date` 字段是不是同一天。', '');
+md.push('**已实测确认的部分**：16:37 取是 10-20、17:35 取是 10-21，所以「盘后入库」这条已经坐实；'
+  + '但盘中 9:30~15:00 具体表现仍未单点实测。', '');
 
 md.push('## 5. 计价规则（它自己的口径）', '');
 md.push('| 等级 | 倍率 | 本方案用了几个 |', '| --- | --- | --- |');
@@ -367,7 +373,7 @@ const html = `<!doctype html>
 ${rows.map((r) => `<!-- ${esc(r.path)} -->
 <tr><td><code>${esc(r.method)} ${esc(r.path)}</code></td><td>${badge(r.decision)}</td><td class="num">L${r.level}</td><td class="num">×${r.mult}</td><td class="num">${r.mult}</td><td class="num">${money(r.mult)}</td><td>${esc(r.why)}</td></tr>`).join('\n')}
 </tbody></table>
-<div class="note">「必接 + 已接 + 可选」= ${totalQuota} 次/点击；再加「待验」的同行对比 ×2 是 ${totalQuota + 2} 次。</div>
+<div class="note">「必接 + 已接 + 可选」= ${totalQuota} 次/点击（¥${((totalQuota * 12.9) / 5000).toFixed(3)}）；去掉可选的三表与龙虎榜与全行业横截面是 ${TIERS[1][1]} 次，只跑必接是 ${TIERS[0][1]} 次。</div>
 <h2 style="font-size:16px;margin:26px 0 8px">成本：从「只跑必接」到「全都跑一遍」</h2>
 <table><thead><tr><th>组合</th><th class="num">额度/次</th><th class="num">每次约 ¥</th><th class="num">¥12.9 包可点</th><th>说明</th></tr></thead><tbody>
 ${TIERS.map(([label, q, note]) => `<tr><td><b>${esc(label)}</b></td><td class="num">${q}</td><td class="num">¥${((q * 12.9) / 5000).toFixed(3)}</td><td class="num">${clicks(q)}</td><td>${esc(note)}</td></tr>`).join('')}
@@ -375,12 +381,13 @@ ${TIERS.map(([label, q, note]) => `<tr><td><b>${esc(label)}</b></td><td class="n
 <div class="note">加项：${EXTRAS.map(([l, q]) => `${esc(l)} +${q}`).join('；')}。</div>
 <h2 style="font-size:16px;margin:26px 0 8px">盘中能不能分析</h2>
 <div class="note" style="margin:0 0 10px">今日投资这一整套里，除了我们决定不接的两个 ×5 实时行情接口，<b>没有一个是盘中实时的</b>。
-实测：2026-10-21 16:37 取估值与资金流，最新一条都是 2026-10-20。</div>
+实测（同一天两次）：16:37 取估值与资金流，最新一条都是 2026-10-20；17:35 再取，已是 2026-10-21。
+所以不是「永远昨天」，而是<b>当日收盘后由批处理入库</b>，入库时点在 16:37 之后、17:35 之前 —— 盘中拿到的仍是上一个交易日。</div>
 <table><thead><tr><th>时效</th><th>含义</th><th>接口</th></tr></thead><tbody>
-${['实时', 'T-1', '季度', '事件', '低频'].map((tag) => {
-  const list = rows.filter((r) => r.sess === tag);
+${['实时', '盘后', 'T-1', '季度', '事件', '低频'].map((tag) => {
+  const list = rows.filter((r) => r.sess === tag && r.decision !== '不接');
   if (!list.length) return '';
-  const meaning = { 实时: '盘中每秒在变（本站已有）', 'T-1': '收盘后入库，盘中拿到的是昨天', 季度: '随财报，与盘中无关', 事件: '研报/公告发布后新增', 低频: '上市即固定' }[tag];
+  const meaning = { 实时: '盘中每秒在变（本站已有）', 盘后: '当日收盘后入库（约 17 点后）；盘中拿到的仍是上一个交易日', 'T-1': '交易所次日披露，或比盘后接口再慢一天', 季度: '随财报，与盘中无关', 事件: '研报/公告发布后新增', 低频: '上市即固定' }[tag];
   return `<tr><td><b>${tag}</b></td><td>${esc(meaning)}</td><td>${list.map((r) => `<code>${esc(r.path)}</code>`).join(' ')}</td></tr>`;
 }).join('')}
 </tbody></table>
