@@ -333,6 +333,8 @@ plugin_manager(set_plugin, target: "include:stock-desk", enabled: true)
 的 `dsh.client` 声明。两种情况排查方向完全不同。
 
 开发期的约定与踩过的坑见 [开发与自检](docs/开发与自检.md)。
+下一阶段（P3 接模型）的断点、已验证事实与落点见 [P3 交接与实施计划](docs/P3-交接与实施计划.md)——
+换会话继续做之前先读这份，不要重新调研。
 
 ## 测试
 
