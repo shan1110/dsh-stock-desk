@@ -14,7 +14,7 @@
 import { createMarket } from '../lib/market.js';
 import {
   sma, smaSeries, trueRangeSeries, atr, positionInRange, recentLow, recentHigh,
-  returnsPct, volumeRatio, maAlignment, alignLabel, analyze, MA_PERIODS,
+  returnsPct, volumeRatio, maAlignment, alignLabel, analyze, MA_PERIODS, positionSeries,
 } from '../lib/indicators.js';
 
 let pass = 0, fail = 0;
@@ -158,6 +158,23 @@ try {
     `${a.align}  ${m.map(fmt).join(' / ')}`);
 } catch (err) {
   console.log(`  SKIP  取不到真实数据（${err.message}），合成数据部分仍有效`);
+}
+
+console.log('【位置序列】逐根区间位置');
+{
+  // 收盘从 100 一路跌到 21：最后一根就在这段区间的最低点附近，位置应当接近 0
+  const cs = Array.from({ length: 80 }, (_, i) => {
+    const c = 100 - i;
+    return K(`d${i}`, c, c + 0.5, c - 0.5, c);
+  });
+  const ps = positionSeries(cs, 60);
+  check('长度与 K 线一致', ps.length === cs.length, String(ps.length));
+  check('窗口未满的前 59 根是 null', ps.slice(0, 59).every((v) => v === null));
+  check('最后一根与 positionInRange 同一口径',
+    Math.abs(ps[79] - positionInRange(cs, 60)) < 1e-9, `${ps[79]}`);
+  // 一字板：整段没有波动，位置无定义，必须 null 而不是 0 或 50
+  const flat = Array.from({ length: 70 }, (_, i) => K(`f${i}`, 10, 10, 10, 10));
+  check('一字板返回 null，不硬塞 50', positionSeries(flat, 60).slice(59).every((v) => v === null));
 }
 
 console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);

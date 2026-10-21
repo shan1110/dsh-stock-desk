@@ -162,6 +162,10 @@ check('K 线含区间统计', /区间 .* → .*/.test(tKline ?? ''));
 check('单股分析含技术指标与排列', /排列 .+/.test(tAnalysis ?? ''), (tAnalysis ?? '').split('\n')[1]);
 check('单股分析含历史频率表与基准', /【历史形态频率】/.test(tAnalysis ?? '') && /基准：/.test(tAnalysis ?? ''));
 check('单股分析含位置表', /【位置表】/.test(tAnalysis ?? '') && /S\.lo20|R\.ma20/.test(tAnalysis ?? ''));
+// 用户指出「没结合大盘环境、没看历史情况」：这两段必须在，缺了模型只能空口说
+check('单股分析含大盘环境', /【大盘环境】/.test(tAnalysis ?? '') && /上证指数/.test(tAnalysis ?? ''));
+check('单股分析含位置历史 5 个持有期', /【位置历史】/.test(tAnalysis ?? '') && (tAnalysis ?? '').match(/POS\.(low|high)\.\d+d/g)?.length >= 10,
+  String((tAnalysis ?? '').match(/POS\.(low|high)\.\d+d/g)?.length));
 check('单股分析含四条判定', /【能不能加仓】/.test(tAnalysis ?? '') && /四条/.test(tAnalysis ?? ''));
 check('单股分析的四条判定逐条给了成立/不成立与原因',
   (tAnalysis ?? '').match(/\d\)\s+\S+\s*(成立|不成立)\s+\S/g)?.length === 4,

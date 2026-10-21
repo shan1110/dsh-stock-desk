@@ -213,6 +213,36 @@ const ids = allowedIds(A);
   check('基准编号也能换成人话', /基准/.test(labels.get('BASE.1d')), labels.get('BASE.1d'));
   check('持仓编号有价：浮盈金额', /45/.test(labels.get('P.floatAmt')), labels.get('P.floatAmt'));
 
+  // 位置历史与大盘：用户问的正是这两块，编号换不成人话这两块就白加了
+  const A4 = {
+    levels: { items: [] },
+    pos: { window: 60, edge: 10, rows: [
+      { id: 'POS.low.5d', kind: 'low', horizon: 5, upPct: 43, n: 51, avg: -0.36 },
+      { id: 'POS.high.20d', kind: 'high', horizon: 20, upPct: 44, n: 9, avg: 7.79 },
+    ] },
+    mkt: { chgPct: -0.6, pos60: 11.9, rs20: -3.7 },
+  };
+  const l4 = idLabels(A4);
+  check('位置历史编号带比例与样本，不再复读持有期',
+    /上涨的比例 43%/.test(l4.get('POS.low.5d') ?? '') && /51 次/.test(l4.get('POS.low.5d') ?? '')
+    && /-0\.36%/.test(l4.get('POS.low.5d') ?? '') && !/一周|第二天/.test(l4.get('POS.low.5d') ?? ''),
+    l4.get('POS.low.5d'));
+  check('高位用同一套格式', /44%/.test(l4.get('POS.high.20d') ?? ''), l4.get('POS.high.20d'));
+  check('大盘编号带当日涨跌', /0\.60%/.test(l4.get('MKT.chg') ?? ''), l4.get('MKT.chg'));
+  check('相对强弱编号说跑赢还是跑输', /跑输/.test(l4.get('MKT.rs20') ?? ''), l4.get('MKT.rs20'));
+  const ids4 = allowedIds(A4);
+  check('位置历史与大盘编号进白名单',
+    ids4.has('POS.low.5d') && ids4.has('POS.high.20d') && ids4.has('MKT.chg') && ids4.has('MKT.rs20'),
+    [...ids4].join(','));
+  // 解释一个正文里没出现过的词，用户只会觉得「又在堆术语」
+  const g = explainTerms({
+    summary: '价格在支撑附近站住',
+    why: [],
+    observations: [],
+    glossary: { 支撑: '跌到这里容易有人买', ATR通道: '按一天波动算出来的边界' },
+  });
+  check('glossary 只留正文真出现过的词', '支撑' in g && !('ATR通道' in g), JSON.stringify(Object.keys(g)));
+
   check('正文里的编号被换成数值', humanize('跌到 S.lo20 附近', labels) === '跌到 7.86 元 · 近二十个交易日的最低价 附近',
     humanize('跌到 S.lo20 附近', labels));
   check('不认识的编号原样保留（不会把普通词换坏）', humanize('这是普通一句话', labels) === '这是普通一句话');

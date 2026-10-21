@@ -14,7 +14,7 @@ import { createMarket } from '../lib/market.js';
 import {
   CONDITIONS, HORIZONS, wilson, quantile, tier, buildContext, hitsAt, nonOverlap,
   forwardReturn, summarize, baselineStat, conditionStat, judge, buildTable,
-  todayHits, isContradictory, condName,
+  todayHits, isContradictory, condName, positionStats,
 } from '../lib/baserates.js';
 
 let pass = 0, fail = 0;
@@ -186,6 +186,26 @@ console.log('\n【11】表结构：周期、持有期、口径切分');
   check('行 id 带周期后缀', t.rows.every((r) => /\.\d+[dw](\.A|\.B)?$/.test(r.id)), t.rows[0].id);
   check('行里带噪声地板', t.rows.every((r) => r.noisePp === null || typeof r.noisePp === 'number'));
   check('空输入不炸', buildTable({}).rows.length === 0);
+}
+
+console.log('\n【12】位置统计：把「在区间最低/最高」当条件');
+{
+  // 先涨后跌再涨的合成序列：低位之后的表现必须来自真实前向收益，不能是常数
+  const candles = series(300, (i) => 100 + Math.sin(i / 9) * 8 + (i > 200 ? -8 : 0));
+  const t = positionStats(candles);
+  check('低位、高位各 5 个持有期', t.rows.length === 10, String(t.rows.length));
+  check('持有期就是用户问的 1/5/10/15/20 日', JSON.stringify(t.horizons) === '[1,5,10,15,20]', JSON.stringify(t.horizons));
+  check('编号带方向与持有期', t.rows.every((r) => /^POS\.(low|high)\.\d+d$/.test(r.id)), t.rows[0].id);
+  check('每行都带基准与判定', t.rows.every((r) => typeof r.base?.upPct === 'number' && typeof r.judge === 'string'));
+  check('每行带平均涨跌（回答「什么行情」而不只是胜率）', t.rows.every((r) => r.avg === null || typeof r.avg === 'number'));
+  check('样本非重叠：候选数 ≥ 接受数', t.rows.every((r) => r.candidates >= r.n));
+  check('n<15 一律样本不足', t.rows.filter((r) => r.n > 0 && r.n < 15).every((r) => r.judge === 'unknown'));
+  // 位置条件必须与 positionInRange 同一个刻度：最后一根在最低 10% 内时，低位 1 日那一格
+  // 必然包含它之前那些同样的低位日，命中根数应当 > 0
+  check('低位确实命中过若干根', t.rows.find((r) => r.id === 'POS.low.1d').hitBars > 0,
+    String(t.rows.find((r) => r.id === 'POS.low.1d').hitBars));
+  check('窗口与分界是事先定死的', t.window === 60 && t.edge === 10, `${t.window}/${t.edge}`);
+  check('空输入不炸', positionStats([]).rows.every((r) => r.n === 0));
 }
 
 console.log('\n【12】真实数据：sz002739（需要网络）');
