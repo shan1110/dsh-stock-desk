@@ -2705,6 +2705,29 @@ if (globalThis.__mountLive) {
     bad.length === 0, bad.join(', '));
 }
 
+// ---- 面板离开再回来：视图状态要接上 -----------------------------------------
+// 用户的原话：「从行情台点到我们的会话后，再回到行情台，他感觉就刷新了，
+// 没有保持我离开时的样子」。行情台是 main 槽位里的一个面板，点进会话时宿主把
+// DeskPage 整个卸载重建（不是 display:none 藏起来），凡是放在 useState 里的
+// 视图状态都会复位。所以这些状态必须活在模块作用域，滚动位置必须逐帧还原 ——
+// 内容是自选表/详情/K 线一段段异步长出来的，挂载第一帧页面还很短，设一次留不住。
+{
+  check('离开时的视图状态放在模块作用域（放回 useState 就会被卸载重建复位）',
+    /const viewMemo = \{[\s\S]{0,180}?\};/.test(SRC) && /scrollTop: 0/.test(SRC),
+    `viewMemo=${/const viewMemo = \{/.test(SRC)}`);
+  const seeded = ['tab', 'sel', 'focusAna', 'idxPeek']
+    .filter((k) => new RegExp(`React\\.useState\\(viewMemo\\.${k}\\)`).test(SRC));
+  check('标签页 / 选中的票 / 分析自动展开 / 指数展开 四项都从 viewMemo 起步',
+    seeded.length === 4, `起步项：${seeded.join(',') || '无'}`);
+  check('滚动位置在 onScroll 里实时记（.skd-page 自己就是滚动容器，卸载时已经读不到它）',
+    /onScroll: \(e\) => \{ viewMemo\.scrollTop = e\.currentTarget\.scrollTop; \}/.test(SRC));
+  check('滚动还原连试几帧（只设一次会停在顶部）',
+    /const wantScroll = React\.useRef\(viewMemo\.scrollTop\)/.test(SRC)
+      && /requestAnimationFrame\(tick\)/.test(SRC));
+  check('还原的票不在自选里时按代码重取一次报价（picked 不进模块，存了就是一份冻结的旧价）',
+    /if \(!sel \|\| picked\) return undefined;/.test(SRC) && /encodeURIComponent\(sel\)/.test(SRC));
+}
+
 // ---- 结论 -----------------------------------------------------------------// ---- 价格提醒：只在交易时段弹 ------------------------------------------------
 // 用户的原话是「低价提醒，收盘后应该就别提醒了」。收盘后价格不再变，
 // 但记忆是空的（刚打开页面 / 刚加进自选）时，收盘价相对阈值会被判成一次刚发生的穿越，

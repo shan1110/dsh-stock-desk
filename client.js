@@ -4144,15 +4144,29 @@ window.__ModuleLoader__.load({
           h("button", { className: "skd-btn", type: "button", onClick: onMigrate }, T("migrate"))));
     }
 
+    /**
+     * 「离开行情台时看到哪儿」。
+     *
+     * 为什么不放在组件里：行情台是 main 槽位里的一个面板，用户点进会话再点回来时，
+     * 宿主把 DeskPage 整个卸载重建（不是 display:none 藏起来），useState 全部丢失 ——
+     * 标签页跳回「大盘」、选中的票没了、滚动回到顶部。用户的原话是
+     *「从行情台点到我们的会话后，再回到行情台，他感觉就刷新了，没有保持我离开时的样子」。
+     *
+     * 放在模块作用域：模块在插件生命周期内只加载一次，卸载重建动不到它。
+     * 故意不写 localStorage —— 这是「这台浏览器上刚才看到哪儿」，关掉页面就该从大盘重新开始，
+     * 否则第二天打开还停在一只早就忘记为什么点开的票上。
+     */
+    const viewMemo = { tab: "board", sel: null, focusAna: null, idxPeek: null, scrollTop: 0 };
+
     function DeskPage() {
       const { phase, data, error } = useDesk();
-      const [tab, setTab] = React.useState("board");
+      const [tab, setTab] = React.useState(viewMemo.tab);
       const [meta, setMeta] = React.useState(null);
       const [msg, setMsg] = React.useState("");
       // 图片识别面板开着没有。关掉就整个卸载，免得 document 上的粘贴监听一直挂着
       const [imgOpen, setImgOpen] = React.useState(false);
       // 只存代码，不存整条报价：存整条的话轮询刷新后明细会停在旧价格上，看起来像行情卡死了
-      const [sel, setSel] = React.useState(null);
+      const [sel, setSel] = React.useState(viewMemo.sel);
       /**
        * 临时拉回来的报价，给「点了不在自选里的股票」用。
        *
@@ -4170,9 +4184,9 @@ window.__ModuleLoader__.load({
        * 只用来决定详情面板底部那块要不要默认展开；点行本身不设它，
        * 所以「随手点一只看行情」不会被一整块分析表顶下去。
        */
-      const [focusAna, setFocusAna] = React.useState(null);
+      const [focusAna, setFocusAna] = React.useState(viewMemo.focusAna);
       // 指数条里展开了哪一只。指数不写进自选，所以它跟 sel/picked 是两条独立的展开路径
-      const [idxPeek, setIdxPeek] = React.useState(null);
+      const [idxPeek, setIdxPeek] = React.useState(viewMemo.idxPeek);
       const pickAny = async (code) => {
         if (!code) return;
         setSel(code);
@@ -4301,6 +4315,57 @@ window.__ModuleLoader__.load({
       // 而且这种错误只在整页真的渲染时才炸，纯函数自检发现不了。
       const selQ = (picked?.code === sel ? picked : null) ?? watchRows.find((x) => x.code === sel) ?? null;
 
+      /**
+       * 离开/回来时把「看到哪儿」接上。
+       *
+       * 滚动位置只能在 onScroll 里实时写：`.skd-page` 自己就是滚动容器（CSS `overflow-y:auto`），
+       * 等卸载时再读已经晚了，元素没了。
+       *
+       * 还原要连试几帧：内容（自选表、详情、K 线）是一段段异步长出来的，
+       * 挂载第一帧页面还很短，scrollTop 设了也留不住 —— 只设一次的话表现就是「回来还是顶部」。
+       */
+      const rootRef = React.useRef(null);
+      const wantScroll = React.useRef(viewMemo.scrollTop);
+      React.useEffect(() => {
+        viewMemo.tab = tab;
+        viewMemo.sel = sel;
+        viewMemo.focusAna = focusAna;
+        viewMemo.idxPeek = idxPeek;
+      }, [tab, sel, focusAna, idxPeek]);
+
+      React.useEffect(() => {
+        const el = rootRef.current;
+        if (!el || !wantScroll.current) return undefined;
+        let n = 0;
+        let raf = 0;
+        const tick = () => {
+          if (!el.isConnected) return;
+          el.scrollTop = wantScroll.current;
+          // 12 帧 ≈ 200ms；撑不到那么高就停在当前能滚到的最远处，不再空转
+          if (++n < 12 && Math.abs(el.scrollTop - wantScroll.current) > 1) raf = requestAnimationFrame(tick);
+        };
+        tick();
+        return () => cancelAnimationFrame(raf);
+      }, []);
+
+      /**
+       * 还原「离开时点开的是哪一只」。
+       *
+       * sel 按代码存在模块里，但 picked（不在自选里的票的临时报价）故意不存 ——
+       * 存下来就是一份冻结的旧价格，轮询永远更新不到它。所以这里按代码重取一次。
+       */
+      React.useEffect(() => {
+        if (!sel || picked) return undefined;
+        const codes = watchGroup?.items ?? [];
+        if (!codes.length) return undefined;      // 自选还没回来，此刻判断不了在不在里面
+        if (codes.includes(sel)) return undefined; // 在自选里，watchRows 自己会找到它
+        let alive = true;
+        api(`/quote?codes=${encodeURIComponent(sel)}`)
+          .then((r) => { if (alive) setPicked((r?.items ?? [])[0] ?? null); })
+          .catch(() => { /* 拉不到就留空详情，与 pickAny 的失败处理保持一致，不弹错 */ });
+        return () => { alive = false; };
+      }, [sel, picked, watchGroup?.items?.length]);
+
       // 电脑通知的权限状态。浏览器不支持时同步降级成 unsupported，按钮据此禁用并说明原因。
       /**
        * 逐行编辑状态。
@@ -4404,6 +4469,8 @@ window.__ModuleLoader__.load({
 
       return h("div", {
         className: "skd-root skd-page",
+        ref: rootRef,
+        onScroll: (e) => { viewMemo.scrollTop = e.currentTarget.scrollTop; },
         "data-scheme": scheme === "auto" ? "" : scheme,
         "data-density": density,
       },
