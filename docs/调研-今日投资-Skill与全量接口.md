@@ -170,4 +170,104 @@ A 有一个额外的坑：`investoday-api init` 会把 key 写进它自己的配
 - L5 那 15 个（综合得分/投资风险/发展前景）**没有验证过内容质量**，只有字段清单。
   字段看，`investment-risks` 返回的是研报里抽出来的宏观/竞争/经营/项目风险段落 + 研报引用 id，
   属于「别人的文字」，接进来必须标明来源、不能当本站判断。
+
+## 8. 七个业务 Skill 逐个拆（2026-10-21 21:10）
+
+用户给的清单：**个股异动分析、股票估值分析、股票技术分析、热点事件解码、个股财务分析、
+公司综合研究、个股消息解读**。他补了一句判断：**「我觉得这些 skill 都有用呀，对于我分析一只股票」**
+—— 这个判断是对的，而且比我上一轮凭标题挑接口的做法更有章法。下面是逐个拆开的事实。
+
+### 8.1 六个已拿到，命名规律固定
+
+包名规律：`investoday-<范围>-<主题>-analysis`，直链
+`/application/skill-store/packages/<包名>/latest/<包名>.zip`（无需 key、不花额度）。
+
+| 用户说的名字 | 包名 | zip | 包里 |
+| --- | --- | --- | --- |
+| 个股异动分析 | `investoday-stock-anomaly-analysis` | 4.3 KB | SKILL.md 10.3 KB |
+| 股票估值分析 | `investoday-stock-valuation-analysis` | 4.8 KB | SKILL.md 12.4 KB |
+| 股票技术分析 | `investoday-stock-technical-analysis` | 4.9 KB | SKILL.md 13.2 KB |
+| 热点事件解码 | `investoday-hotspot-event-decoding` | 3.6 KB | SKILL.md 8.0 KB |
+| 个股财务分析 | `investoday-stock-financial-analysis` | 4.0 KB | SKILL.md 10.0 KB |
+| 个股消息解读 | `investoday-stock-message-analysis` | 4.3 KB | SKILL.md 10.4 KB |
+| **公司综合研究** | **未找到** | — | 试了 2700+ 个命名组合（`company-*`/`listed-company-*`/`corporate-*`/`comprehensive-*`…）全 404 |
+
+「公司综合研究」的包名需要从 SkillHub 详情页的「复制提示词」里取（那行会带
+`investoday-api skill install <包名>`）。**不猜**：猜错的包名会装出一个 404，看起来像「Skill 不存在」。
+
+### 8.2 每个 Skill 实质是什么：接口清单 + 5 步框架 + 输出结构
+
+| Skill | 它要的接口 | 框架（5 步） | 有没有「禁止买卖点」 |
+| --- | --- | --- | --- |
+| 个股异动 | `stock/basic-info`、`stock-quote/realtime-merge`、`index-quote/realtime`、`news/entity-related`、`research/sentiment`、`announcements` | 定异动方向与强弱 → 大盘环境 → 板块共振 → 公司自身因素 → 主导归因 | **没有**（它允许给归因结论） |
+| 估值 | `stock/basic-info`、`finance/valuation`、`valuation-hist`、`val-indicators`、`profit-ability`、`growth-ability` | 定估值口径 → 当前环境 → 历史位置 → 与基本面匹配 → 综合 | **有**（严禁买卖点/目标价/止损） |
+| 技术 | `stock-quote/realtime-merge`、`str-trend-ind`、`price-vol-ind` | 市场状态 → 趋势 → 位置与波动 → 波动区间与风险边界 → 量能与资金 | **有**（严禁任何操作依据） |
+| 热点事件 | `research/sentiment` | 提炼事件主线 → 解释逻辑链 → 机会与风险方向 → 后续观察 | 没有（但结论只到「方向」） |
+| 财务 | `stock/basic-info`、`profit-ability`、`growth-ability`、`income-statements`、`cash-flows`、`balance-sheets`、`financial-strength` | 财务画像 → 赚钱能力 → 利润质量与现金流 → 成长持续性 → 财务安全性 | 没有 |
+| 消息解读 | `stock/basic-info`、`news/entity-related`、`research/sentiment`、`report/stock-forecast-ratings`、`stock-quote/realtime-merge` | 识别核心事件 → 情绪与影响层级 → 机构是否验证 → 市场是否响应 → 综合 | 没有 |
+| 行业产业链 | （只给分层规则，不列接口） | 产业链分层 → 上下游标的 → 行业空间 → 竞争结构 → 风险 | 没有 |
+
+**结论**：7 个 Skill 里 6 个是「提示词」；它们的真实价值是**告诉你该看哪些接口、按什么顺序看、
+以及一张阈值表**，而不是数据本身。
+
+### 8.3 可以直接抄的两张阈值表
+
+财务分析（原文，可判定）：
+
+| 条件 | 结论 |
+| --- | --- |
+| ROE > 15% 且 净利率 > 10% | 盈利能力较强 |
+| 营收增速 > 20% 且 净利润增速 > 20% | 高成长状态 |
+| 资产负债率 > 70% | 杠杆偏高 |
+| 利息保障倍数 < 2 | 偿债缓冲较弱、高风险 |
+
+估值分析：
+
+| 条件 | 结论 |
+| --- | --- |
+| PEG < 1 且 净利增速 > 20% | 成长数据强于估值倍数 |
+| PEG 1 ~ 1.5 | 成长与估值大体匹配 |
+| PEG > 2 | 市场预期要求偏高 |
+| PE/PB 历史分位 < 30% / 30~70% / > 70% | 历史较低 / 中枢 / 较高 |
+
+这两张表是本轮最实用的东西：它们全是可判定的数字条件，可以直接写进事实表当判定文字
+（「ROE 8.2%（低于 15%，谈不上强）」这种），不需要模型自由发挥。
+
+### 8.4 七个维度里，哪些本站已有、哪些只有它有
+
+| 维度 | 本站已有（免费、且更硬） | 只有它有 |
+| --- | --- | --- |
+| 异动归因 | 涨跌幅/振幅/量比、所属行业与概念板块当日涨跌、指数当日 | 个股相关新闻 30 天（公司维度 + 行业维度）、研报舆情 |
+| 估值 | PE/PB/PS 及其历史分位（自己算的 6 年序列） | **PEG**、行业排名【0-100】、历史行业排名、盈利/成长/估值综合得分 |
+| 技术 | 形态频率（非重叠样本 + Wilson 区间）、位置历史、持有期回撤、ATR、量比 | 它的观察清单（可抄，不必买） |
+| 财务 | 无 | 三表、ROE/毛利率/增速/利息保障倍数 + 行业排名 |
+| 消息 | 公告标题 + `riskType`（解禁/减持/立案…） | 新闻正文、研报舆情、评级变动 |
+| 热点事件 | 涨停池、板块榜（能看出「今天什么在涨」） | 研报舆情里的主题聚类 |
+
+### 8.5 成本：并集一次约 69~89 额度
+
+按「把 7 个维度都覆盖」算（去掉本站已有可替代的实时行情/技术指标/指数实时）：
+
+```
+L1  stock/basic-info 1 + holder-cnt 1 + special-notices 1                     = 3
+L2  finance/valuation 2、valuation-hist 2、profit-ability 2、growth-ability 2
+    financial-strength 2、industry-compare 2、三表 6、val-indicators 2
+    daily-fund-flows 2、margin-trades 2、dt-details 2                          = 26
+L4  report/stock-forecast-ratings 10、announcements 10、news 10、sentiment 10  = 40
+                                                              合计 69 次/点击
+```
+
+新闻与舆情那 20 次是最大的一块：**去掉它 49 次，加上它 69 次**。
+¥12.9/5000 次 → 49 档能点 102 次，69 档能点 72 次。
+
+### 8.6 所以怎么用它们：抄维度、抄阈值，不抄结论
+
+1. **把 7 个 Skill 的维度固化成本插件的一次输出**：异动归因 / 估值 / 技术 / 财务 / 消息 / 热点 /
+   行业，每节都只写「事实 + 阈值判定」，五问结论仍由我们自己的骨架出。
+2. **财务那 8 个接口（L2）优先接**：它是 7 个维度里本站唯一完全空白的，而且便宜（2 次/个）。
+3. **新闻与舆情做成开关**（默认关）：+20 次/点击，价值在「注意什么」与「异动归因」，但不该默认烧。
+4. **不装它的 Skill 包**：装了也只是拿到同一份提示词，还要额外维护 `investoday-api` CLI 与一份明文 key。
+   真要在聊天里用，再单独装、单独申请一把 key。
+
+**待用户确认两件事**（见对话）：「公司综合研究」的安装命令；新闻/舆情是否进默认档。
 - 本文件所有接口字段均来自 `openapi.json`，但**没有用真实请求验证过任何新接口**（额度耗尽）。
