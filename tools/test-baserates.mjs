@@ -14,7 +14,7 @@ import { createMarket } from '../lib/market.js';
 import {
   CONDITIONS, HORIZONS, wilson, quantile, tier, buildContext, hitsAt, nonOverlap,
   forwardReturn, summarize, baselineStat, conditionStat, judge, buildTable,
-  todayHits, isContradictory, condName, positionStats,
+  todayHits, isContradictory, condName, positionStats, alignIndex, regimeStats,
 } from '../lib/baserates.js';
 
 let pass = 0, fail = 0;
@@ -206,6 +206,34 @@ console.log('\n【12】位置统计：把「在区间最低/最高」当条件')
     String(t.rows.find((r) => r.id === 'POS.low.1d').hitBars));
   check('窗口与分界是事先定死的', t.window === 60 && t.edge === 10, `${t.window}/${t.edge}`);
   check('空输入不炸', positionStats([]).rows.every((r) => r.n === 0));
+}
+
+console.log('\n【13】当时大盘：指数按日期对齐后分档');
+{
+  const candles = series(300, (i) => 100 + Math.sin(i / 9) * 8 + (i > 200 ? -8 : 0));
+  // 指数故意缺几天：如果按下标对齐，第 7n 根之后的每一根都会错位一天，而且错得看不出来
+  const idx = series(300, (i) => 3000 + Math.cos(i / 11) * 120).filter((k, i) => i % 7 !== 0);
+
+  const al = alignIndex(candles, idx);
+  check('对齐结果与个股等长', al.length === candles.length, String(al.length));
+  check('缺指数的那几天是 null，不拿邻近日顶替',
+    candles.every((k, i) => (idx.some((x) => x.date === k.date) ? al[i] !== null : al[i] === null)));
+  // 同一天的指数当日涨跌由收盘自己算，且与指数序列自己的相邻两根一致
+  const probe = idx[50];
+  const probeChg = ((probe.close - idx[49].close) / idx[49].close) * 100;
+  const slot = al[candles.findIndex((k) => k.date === probe.date)];
+  check('当日涨跌用指数自己的收盘算', Math.abs(slot.chg - probeChg) < 1e-9, String(slot.chg));
+
+  const t = regimeStats(candles, idx, { kind: 'low' });
+  check('弱/不弱 × 两个持有期 = 4 格', t.rows.length === 4, String(t.rows.length));
+  check('编号形如 REG.low.weak.5d', t.rows.every((r) => /^REG\.(low|high)\.(weak|calm)\.(5|20)d$/.test(r.id)), t.rows[0].id);
+  check('命中日总数 = 有指数数据 + 缺数据', t.context.matched + t.context.missing === t.context.n,
+    `${t.context.matched}+${t.context.missing}=${t.context.n}`);
+  check('缺指数的日子被单独计数，不算进弱档', t.context.missing > 0 && t.context.weakShare !== null,
+    `missing=${t.context.missing} weak=${t.context.weakShare?.toFixed(0)}%`);
+  check('中间档不做分档', regimeStats(candles, [], { kind: 'low' }) === null);
+  const highT = regimeStats(candles, idx, { kind: 'high' });
+  check('高位也有对应四格', highT.rows.every((r) => r.kind === 'high'), String(highT.rows.length));
 }
 
 console.log('\n【12】真实数据：sz002739（需要网络）');

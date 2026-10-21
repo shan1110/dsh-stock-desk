@@ -221,6 +221,16 @@ const ids = allowedIds(A);
       { id: 'POS.high.20d', kind: 'high', horizon: 20, upPct: 44, n: 9, avg: 7.79 },
     ] },
     mkt: { chgPct: -0.6, pos60: 11.9, rs20: -3.7 },
+    regime: {
+      kind: 'low',
+      regimePos: 30,
+      horizons: [5, 20],
+      context: { n: 187, matched: 187, missing: 0, idxPosMedian: 44.2, idxChgMedian: 0, weakBars: 57, weakShare: 30.5 },
+      rows: [
+        { id: 'REG.low.weak.5d', kind: 'low', weak: true, horizon: 5, upPct: 56, n: 18, avg: 1.05 },
+        { id: 'REG.low.calm.20d', kind: 'low', weak: false, horizon: 20, upPct: 31, n: 13, avg: -0.95 },
+      ],
+    },
   };
   const l4 = idLabels(A4);
   check('位置历史编号带比例与样本，不再复读持有期',
@@ -230,9 +240,14 @@ const ids = allowedIds(A);
   check('高位用同一套格式', /44%/.test(l4.get('POS.high.20d') ?? ''), l4.get('POS.high.20d'));
   check('大盘编号带当日涨跌', /0\.60%/.test(l4.get('MKT.chg') ?? ''), l4.get('MKT.chg'));
   check('相对强弱编号说跑赢还是跑输', /跑输/.test(l4.get('MKT.rs20') ?? ''), l4.get('MKT.rs20'));
+  check('「当时大盘」两档标签能区分', /也在弱势档/.test(l4.get('REG.low.weak.5d') ?? '')
+    && /不算弱/.test(l4.get('REG.low.calm.20d') ?? '')
+    && /56%/.test(l4.get('REG.low.weak.5d') ?? '') && /18 次/.test(l4.get('REG.low.weak.5d') ?? ''),
+    l4.get('REG.low.weak.5d'));
   const ids4 = allowedIds(A4);
   check('位置历史与大盘编号进白名单',
-    ids4.has('POS.low.5d') && ids4.has('POS.high.20d') && ids4.has('MKT.chg') && ids4.has('MKT.rs20'),
+    ids4.has('POS.low.5d') && ids4.has('POS.high.20d') && ids4.has('MKT.chg') && ids4.has('MKT.rs20')
+    && ids4.has('REG.low.weak.5d') && ids4.has('REG.low.calm.20d'),
     [...ids4].join(','));
   // 解释一个正文里没出现过的词，用户只会觉得「又在堆术语」
   const g = explainTerms({

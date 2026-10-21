@@ -166,6 +166,13 @@ check('单股分析含位置表', /【位置表】/.test(tAnalysis ?? '') && /S\
 check('单股分析含大盘环境', /【大盘环境】/.test(tAnalysis ?? '') && /上证指数/.test(tAnalysis ?? ''));
 check('单股分析含位置历史 5 个持有期', /【位置历史】/.test(tAnalysis ?? '') && (tAnalysis ?? '').match(/POS\.(low|high)\.\d+d/g)?.length >= 10,
   String((tAnalysis ?? '').match(/POS\.(low|high)\.\d+d/g)?.length));
+// 「当时大盘」只在现价真落在低位档或高位档时才有：中间档做分档没有对应的现实处境
+{
+  const band = /属于(低位档|高位档)/.test(tAnalysis ?? '');
+  const hasReg = /当时大盘/.test(tAnalysis ?? '') && /REG\.(low|high)\.(weak|calm)\.\d+d/.test(tAnalysis ?? '');
+  check('落在低位/高位档时带「当时大盘」分档', band ? hasReg : true,
+    band ? '低位或高位档' : '中间档：按设计不出分档');
+}
 check('单股分析含四条判定', /【能不能加仓】/.test(tAnalysis ?? '') && /四条/.test(tAnalysis ?? ''));
 check('单股分析的四条判定逐条给了成立/不成立与原因',
   (tAnalysis ?? '').match(/\d\)\s+\S+\s*(成立|不成立)\s+\S/g)?.length === 4,
