@@ -258,6 +258,7 @@ check('代码池文件存在', readFileSync(join(ROOT, 'data', 'universe.json'),
 const { quoteDate, todayKey, nextRefreshSec, RefreshMeter, applyDraftEdit, QuoteDetail, QuoteTable, IndexStrip, fieldText, positionRows, rangeRatio, orderRatio, cashText, money, Holdings, MonitorBar, DeskBoundary,
   rowEditDraft, mergeEditDraft,
   pnlOf, sortQuotes, PAGE_SIZE, dir,
+  alertHit, alertsAllowed,
   BreadthBar, LimitGrid, BoardGrid, BoardDrill, Kline, klineChart, minuteChart, chartPick, chartYTicks, CH,
   DEFAULT_BARS, MIN_BARS, ZOOM_STEP, zoomWindow, panWindow,
   desk, DeskPage, DeskButton, Pill, SettingsTab, Settings, pillFlag, sectorHint,
@@ -2704,6 +2705,34 @@ if (globalThis.__mountLive) {
     bad.length === 0, bad.join(', '));
 }
 
-// ---- 结论 -----------------------------------------------------------------// ---- 结论 -----------------------------------------------------------------
+// ---- 结论 -----------------------------------------------------------------// ---- 价格提醒：只在交易时段弹 ------------------------------------------------
+// 用户的原话是「低价提醒，收盘后应该就别提醒了」。收盘后价格不再变，
+// 但记忆是空的（刚打开页面 / 刚加进自选）时，收盘价相对阈值会被判成一次刚发生的穿越，
+// 弹出几小时前的旧提醒。这两条纯函数就是那个判断，必须能机器验。
+console.log('\n【价格提醒】命中判定与交易时段门禁\n');
+{
+  check('低于低价算命中', alertHit({ low: 8 }, 7.99) === 'low', String(alertHit({ low: 8 }, 7.99)));
+  check('正好等于低价也算命中（用的是 <=，不是 <）', alertHit({ low: 8 }, 8) === 'low');
+  check('高于高价算命中', alertHit({ high: 9 }, 9.01) === 'high');
+  check('两侧都成立时低价优先（与原来的判定顺序一致）', alertHit({ low: 10, high: 9 }, 8) === 'low');
+  check('在两个阈值之间不命中', alertHit({ low: 8, high: 9 }, 8.5) === null);
+  check('没有配置这个提醒时返回 null', alertHit(null, 8) === null && alertHit(undefined, 8) === null);
+  check('价格缺失时返回 null（不许把 0 当成价格去比）',
+    alertHit({ low: 8 }, null) === null && alertHit({ low: 8 }, undefined) === null);
+  check('阈值是 0 也认（0 是合法价格，不能被当成「没设置」）', alertHit({ low: 0 }, 0) === 'low');
+
+  check('交易中允许弹', alertsAllowed({ id: 'morning', trading: true }) === true);
+  check('收盘后不弹', alertsAllowed({ id: 'closed', trading: false }) === false);
+  check('午间休市不弹', alertsAllowed({ id: 'noon', trading: false }) === false);
+  check('周末 / 节假日（服务器自报收盘）不弹', alertsAllowed({ id: 'closed', trading: false, origin: 'server' }) === false);
+  check('session 缺失时按允许处理（宁可多提醒，也不静默关掉用户开着的功能）',
+    alertsAllowed(undefined) === true && alertsAllowed(null) === true);
+
+  // 卡头上那句提示：用户得能在界面上看到「只在交易时段」，不然会以为提醒坏了
+  const barText = texts(MonitorBar({ pollSec: 10, onPoll: () => {}, notify: 'granted', onEnableNotify: () => {} })).join('|');
+  check('通知已开启时写明「仅交易时段」', barText.includes('仅交易时段'), barText);
+}
+
+// ---- 结论 -----------------------------------------------------------------
 console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);
 process.exitCode = fail === 0 ? 0 : 1;

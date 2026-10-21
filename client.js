@@ -141,6 +141,8 @@ window.__ModuleLoader__.load({
       enableNotify: "开启电脑通知",
       notifyOn: "电脑通知已开启",
       notifyDenied: "通知被拒绝，需在浏览器地址栏左侧的站点设置里允许",
+      notifyTradingOnly: "仅交易时段",
+      notifyHint: "价格提醒只在开盘期间弹。收盘后价格不再变化，此时弹出来的只会是几小时前的旧穿越，所以收盘、午休、周末与节假日都不提醒。",
       notifyUnsupported: "这个环境不支持系统通知",
       holdingsHint: "点每一行末尾的「编辑」即可填成本价、份额、持有标记和价格提醒；填完点「保存」才生效，点「取消」全部丢弃。",
       notifyTitleLow: "跌破低价",
@@ -517,6 +519,8 @@ window.__ModuleLoader__.load({
       enableNotify: "Enable desktop alerts",
       notifyOn: "Desktop alerts on",
       notifyDenied: "Notifications blocked; allow them in the site settings",
+      notifyTradingOnly: "trading hours only",
+      notifyHint: "Price alerts only fire while the market is open. After the close the price no longer moves, so an alert then could only report a crossing from hours ago — hence no alerts at the close, over lunch, at weekends or on holidays.",
       notifyUnsupported: "This environment does not support notifications",
       holdingsHint: "Press Edit at the end of a row to fill cost, shares, the held flag and price alerts; nothing is saved until you press Save.",
       notifyTitleLow: "below low alert",
@@ -1343,6 +1347,35 @@ window.__ModuleLoader__.load({
       if (n === null || n === 0) return "flat";
       return n > 0 ? "up" : "down";
     }
+
+    /**
+     * 这只票此刻算命中哪一侧的提醒。
+     *
+     * 单独抽出来是为了能机器判定：这段判断埋在 effect 闭包里时，
+     * 「低于低价优先于高于高价」「阈值是 0 也要认」这些边界只能靠肉眼看源码。
+     */
+    function alertHit(alert, price) {
+      if (!alert || price === null || price === undefined) return null;
+      if (alert.low !== undefined && price <= alert.low) return "low";
+      if (alert.high !== undefined && price >= alert.high) return "high";
+      return null;
+    }
+
+    /**
+     * 这个交易阶段要不要弹价格提醒。
+     *
+     * 收盘后价格不再变化，但记忆是空的（刚打开页面、刚加进自选）时，
+     * 「当前价 ≤ 低价」会被当成一次刚发生的穿越，弹出几小时前的旧提醒。
+     * 所以只在交易时段判定，且非交易时段连记忆都不更新 ——
+     * 更新了的话，第二天开盘会拿昨晚的收盘价去比，又变成一次假穿越。
+     *
+     * session 缺失（旧宿主、局部快照）时按「允许」处理：
+     * 宁可多提醒一次，也不要因为载荷缺个字段就静默关掉用户明确开着的功能。
+     */
+    function alertsAllowed(session) {
+      if (!session) return true;
+      return session.trading === true;
+    }
     /**
      * 盈亏金额。
      *
@@ -1659,7 +1692,8 @@ window.__ModuleLoader__.load({
             value: String(pollSec), onChange: (e) => onPoll(Number(e.target.value)),
           }, ...[3, 5, 10, 15, 30, 60].map((n) => h("option", { key: n, value: String(n) }, `${n} ${T("seconds")}`)))),
         notify === "granted"
-          ? h("span", { className: "skd-meta" }, T("notifyOn"))
+          ? h("span", { className: "skd-meta", title: T("notifyHint") },
+              `${T("notifyOn")} · ${T("notifyTradingOnly")}`)
           : h("button", {
             className: "skd-btn", "data-xs": "1", type: "button",
             disabled: notify === "unsupported" || notify === "denied",
@@ -2867,7 +2901,7 @@ window.__ModuleLoader__.load({
                     ...Object.entries(n.glossary).map(([k, v], i) => h("div", { className: "skd-narr-li", key: `g${i}` },
                       h("span", { className: "skd-narr-term" }, k), `　${v}`))) : null,
                   n.caveat ? h("div", { className: "skd-meta skd-narr-cav" }, n.caveat) : null,
-                  st.data.dropped > 0 ? h("div", { className: "skd-meta" }, T("narrSkipped").replace("{n}", String(st.data.dropped))) : null,
+                  st.data.dropped > 0 ? h("div", { className: "skd-meta" }, fill(T("narrSkipped"), st.data.dropped)) : null,
                   h("div", { className: "skd-meta" },
                     T("narrMeta").replace("{s}", String(Math.round((st.data.ms ?? 0) / 100) / 10))
                       .replace("{m}", `${st.data.route?.provider ?? ""}/${st.data.route?.model ?? ""}`)));
@@ -4266,6 +4300,10 @@ window.__ModuleLoader__.load({
         // 在浏览器里表现为整块面板消失。行情显示绝不该因为通知失败而消失。
         try {
         if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
+        // 非交易时段整段跳过：不弹、也不更新记忆。
+        // 收盘后价格不再变，但「页面刚打开 / 刚加进自选」时记忆是空的，
+        // 于是收盘价相对阈值的那一刻会被判成一次穿越，弹出几小时前的旧提醒。
+        if (!alertsAllowed(session)) return;
         const alerts = cur?.alerts ?? {};
         for (const q of parts.watchlist?.items ?? []) {
           const a = alerts[q.code];
@@ -4273,8 +4311,7 @@ window.__ModuleLoader__.load({
           const price = nOr(F(q).price);
           if (price === null) continue;
           const was = alertMemo.current[q.code] ?? null;
-          const now = a.low !== undefined && price <= a.low ? "low"
-            : a.high !== undefined && price >= a.high ? "high" : null;
+          const now = alertHit(a, price);
           if (now && now !== was) {
             try {
               // 写成两个字面量 T("…") 而不是三元：自检的「用了没声明」扫描只认字面量，
@@ -4922,6 +4959,9 @@ window.__ModuleLoader__.load({
         // 自选表的排序与盈亏：三者都是纯函数，能直接喂数据断言，
         // 不必挂载组件 —— 「排序和显示用的是同一套算法」这条才验得实。
         pnlOf, isBoughtToday, sortQuotes, sortVal, SORT_KEYS, PAGE_SIZE,
+        // 价格提醒的两个纯函数：命中判定与「这个交易阶段要不要弹」。
+        // 后者是为了让「收盘后不再提醒」能机器判定 —— 它埋在 effect 里时只能靠等收盘去点。
+        alertHit, alertsAllowed,
         // 涨跌配色只有一个入口：颜色错必然是某个元素绕过了它
         dir,
         positionRows, rangeRatio, orderRatio, cashText, money,
