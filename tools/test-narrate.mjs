@@ -148,6 +148,42 @@ const ids = allowedIds(A);
   check('超时不会挂满 5 秒', Date.now() - t0 < 3000, `${Date.now() - t0}ms`);
 }
 
+// ------------------------------------------------ 五问：能不能买的下限由代码压
+// 财务层判「不行」时，模型不能写「可以买」。这不是提示词能保证的事 ——
+// 模型看到「43 家机构调研」「毛利率同行第一」时几乎一定写「可以」，
+// 所以上限必须在校验层强制执行，而且被压过几次要能数出来。
+{
+  const adviceOf = (buy, add = '等一下') => ({
+    summary: '测试',
+    why: [],
+    observations: [],
+    glossary: {},
+    caveat: '',
+    advice: [
+      { q: 'buy', verdict: buy, text: '按报表这一层不成立' },
+      { q: 'add', verdict: add, text: '先看已有仓位与成本' },
+    ],
+  });
+  const run = (gate, buy, add) => validateNarration(JSON.stringify(adviceOf(buy, add)), ids, { buyGate: gate });
+  const verdictOf = (r, q) => r.narration.advice.find((a) => a.q === q)?.verdict;
+
+  check('财务层说「不行」时，buy 写「可以」被压成「不行」', verdictOf(run('不行', '可以'), 'buy') === '不行');
+  check('被压过要能数出来', run('不行', '可以').downgraded === 1, String(run('不行', '可以').downgraded));
+  check('财务层说「等一下」时，buy 写「可以」被压成「等一下」', verdictOf(run('等一下', '可以'), 'buy') === '等一下');
+  check('财务层说「可以」时，buy 写「等一下」保留（更保守是允许的）',
+    verdictOf(run('可以', '等一下'), 'buy') === '等一下' && run('可以', '等一下').downgraded === 0);
+  check('财务层说「可以」时，buy 写「不行」也保留', verdictOf(run('可以', '不行'), 'buy') === '不行');
+  check('财务层说「数据不够」时不参与比较（它不是「好」也不是「差」）',
+    verdictOf(run('数据不够', '可以'), 'buy') === '可以', String(verdictOf(run('数据不够', '可以'), 'buy')));
+  check('没传 buyGate 时行为与以前一致', verdictOf(run(undefined, '可以'), 'buy') === '可以');
+
+  // 同一只票不能一边说不能买、一边说可以补
+  check('财务层「不行」时，add 的「可以」被压成「等一下」', verdictOf(run('不行', '不行', '可以'), 'add') === '等一下');
+  check('财务层「等一下」时不管 add（补仓是另一件事）', verdictOf(run('等一下', '等一下', '可以'), 'add') === '可以');
+  check('压下来的条数两条都算进去', run('不行', '可以', '可以').downgraded === 2,
+    String(run('不行', '可以', '可以').downgraded));
+}
+
 // ------------------------------------------------ 术语兜底（用户：术语太多，对小白不友好）
 {
   const n1 = validateNarration(JSON.stringify({

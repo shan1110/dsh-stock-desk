@@ -17,7 +17,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   parseValuationFin, parseProfit, parseGrowth, parseStrength, parseBasic,
-  parseTables, parseInst, parseNotices, peerRank, financeVerdicts, isFinancial,
+  parseTables, parseInst, parseNotices, peerRank, financeVerdicts, isFinancial, buyGate,
 } from '../lib/finance.js';
 
 const RAW = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '.probe', 'raw');
@@ -214,6 +214,119 @@ console.log('\n【isFinancial】');
   check('证券算金融', isFinancial('资本市场服务', '证券经纪') === true);
   check('汽车不算金融', isFinancial('汽车', '制造、销售汽车零部件') === false);
   check('行业为空但主营提到银行也算', isFinancial(null, '吸收公众存款;发放贷款') === true);
+}
+
+console.log('\n【buyGate】能不能买的财务层判定');
+{
+  /** 造一份 iv：默认是 601127 那套报表 */
+  const mkIv = (over = {}) => ({
+    notices: { hit: false, st: 1 },
+    financial: false,
+    valuation: { pePct: 85, pbPct: 4 },
+    fin: {
+      profit: { roe: 4.04, roeRk: 71.4286, netMargin: 0.55, netMarginRk: 42.8571, gross: 27.13, grossRk: 100 },
+      growth: { revGrowth: 12.92, epsGrowth: -12.14 },
+      strength: { zScore: 1.1344, fScore: 2, mScore: -2.2982 },
+      tables: {
+        income: { netProfit: -21.9229e8 },
+        cash: { cfo: -123.76e8 },
+        balance: { totalAssets: 1283.54e8, totalLiabilities: 877.1e8, retainedEarnings: -20.86e8 },
+      },
+    },
+    ...over,
+  });
+
+  const bad = buyGate(mkIv());
+  check('601127 那套报表判「不行」', bad.verdict === '不行', `${bad.verdict}（硬伤 ${bad.hard} 条）`);
+  check('理由里包含 Z 分数、现金流、留存收益三条', ['z', 'cfo', 'retained'].every((c) => bad.codes.includes(c)),
+    bad.codes.join(','));
+  check('每条理由都带一个 BUY 编号', bad.hits.every((h) => h.id.startsWith('BUY.')), bad.hits.map((h) => h.id).join(','));
+  check('说明里写清「不是价格预测」', /不是价格预测/.test(bad.note), bad.note.slice(0, 40));
+
+  // 一票否决：ST 命中时不看别的理由
+  const st = buyGate(mkIv({ notices: { hit: true, st: 3 } }));
+  check('ST 命中直接判「不行」且只给一条理由', st.verdict === '不行' && st.codes.length === 1 && st.codes[0] === 'st',
+    st.codes.join(','));
+  check('ST 命中时不再罗列财务硬伤（一票否决不需要补理由）', st.hits.length === 1, String(st.hits.length));
+
+  // 只有一条硬伤 → 等一下
+  const one = buyGate(mkIv({
+    fin: {
+      growth: { revGrowth: 5, epsGrowth: 5 },
+      strength: { zScore: 3.5 },
+      tables: {
+        income: { netProfit: 10e8 },
+        cash: { cfo: 12e8 },
+        balance: { totalAssets: 100e8, totalLiabilities: 30e8, retainedEarnings: 40e8 },
+      },
+    },
+  }));
+  check('报表干净时判「可以」', one.verdict === '可以', one.verdict);
+
+  const onlyDebt = buyGate(mkIv({
+    fin: {
+      growth: { revGrowth: 5, epsGrowth: 5 },
+      strength: { zScore: 3.5 },
+      tables: {
+        income: { netProfit: 10e8 },
+        cash: { cfo: 12e8 },
+        balance: { totalAssets: 100e8, totalLiabilities: 80e8, retainedEarnings: 40e8 },
+      },
+    },
+  }));
+  check('只有一条硬伤（负债率 80%）→ 等一下', onlyDebt.verdict === '等一下', `${onlyDebt.verdict}，硬伤 ${onlyDebt.hard}`);
+
+  // 软伤：增长背离
+  const div = buyGate(mkIv({
+    valuation: { pePct: 50, pbPct: 50 },
+    fin: {
+      growth: { revGrowth: 30, epsGrowth: -10 },
+      strength: { zScore: 3.5 },
+      tables: {
+        income: { netProfit: 10e8 },
+        cash: { cfo: 12e8 },
+        balance: { totalAssets: 100e8, totalLiabilities: 30e8, retainedEarnings: 40e8 },
+      },
+    },
+  }));
+  check('没有硬伤但增长背离 → 等一下', div.verdict === '等一下', `${div.verdict}：${div.codes.join(',')}`);
+
+  // 软伤：估值双高
+  const rich = buyGate(mkIv({
+    valuation: { pePct: 92, pbPct: 88 },
+    fin: {
+      growth: { revGrowth: 5, epsGrowth: 5 },
+      strength: { zScore: 3.5 },
+      tables: {
+        income: { netProfit: 10e8 },
+        cash: { cfo: 12e8 },
+        balance: { totalAssets: 100e8, totalLiabilities: 30e8, retainedEarnings: 40e8 },
+      },
+    },
+  }));
+  check('PE 与 PB 都在 85% 分位以上 → 等一下', rich.verdict === '等一下' && rich.codes.includes('expensive'),
+    rich.codes.join(','));
+
+  // 金融业：Z 分数与负债率不参与
+  const bank = buyGate(mkIv({
+    financial: true,
+    fin: {
+      growth: { revGrowth: 2, epsGrowth: 5 },
+      strength: { zScore: 0.12 },
+      tables: {
+        income: { netProfit: 40e8 },
+        cash: { cfo: -5e8 },
+        balance: { totalAssets: 50000e8, totalLiabilities: 45500e8, retainedEarnings: 2000e8 },
+      },
+    },
+  }));
+  check('金融业不因 Z 分数低 / 负债率高而判硬伤', !bank.codes.includes('z') && !bank.codes.includes('debt'),
+    bank.codes.join(',') || '（无）');
+
+  check('没有财务数据 → 数据不够', buyGate(null).verdict === '数据不够' && buyGate({}).verdict === '数据不够');
+  check('只有公告数据没有财报时也算数据不够', buyGate({ notices: { hit: false } }).verdict === '数据不够');
+  check('结论只出现在 buy 的词表里（可以/等一下/不行/数据不够）',
+    ['可以', '等一下', '不行', '数据不够'].includes(bad.verdict) && ['可以', '等一下', '不行', '数据不够'].includes(one.verdict));
 }
 
 console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);
