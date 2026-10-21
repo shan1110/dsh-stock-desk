@@ -1,0 +1,172 @@
+/**
+ * 今日投资数据客户端自检（开发用）
+ * 用法：node tools/test-investoday.mjs
+ *       IV_LIVE=1 node tools/test-investoday.mjs   # 额外跑一次真实接口（会扣额度）
+ *
+ * 四层，各管一件事：
+ * 1. 数值清洗 —— 它是「null 变 0」的重灾区：最新那篇研报的 targetPrice 就是 null，
+ *    第一版直接显示成「目标价 0 元」。这一层就是钉住这个 bug。
+ * 2. 分位 —— 历史分位是本项目自己算的（它的文档说带分位，实际只给原始值），
+ *    所以负数 PE、样本太少这几条边界必须自己兜。
+ * 3. 瘦身 —— 五个接口的原始行 → 事实表要用的那几十个字段，不能漏也不能瞎补。
+ * 4. 失败路径 —— 没 key / 错 key / 网络断，都必须返回失败对象而不是抛异常，
+ *    因为调用点在 Promise.all 里，抛出去会让整份分析失败。
+ */
+import { investodaySnapshot, slimSnapshot, pctRank, median, clearInvestodayCache } from '../lib/investoday.js';
+import { validateNarration, ADVICE_VERDICT, ADVICE_ORDER } from '../lib/narrate.js';
+import { redactConfig, normalizeConfig, defaultConfig } from '../lib/store.js';
+
+let pass = 0, fail = 0;
+const check = (name, cond, extra = '') => {
+  if (cond) { pass++; console.log('  PASS  ' + name + (extra ? '  → ' + extra : '')); }
+  else { fail++; console.log('  FAIL  ' + name + (extra ? '  → ' + extra : '')); }
+};
+
+// 一条真实的 601127 研报（2026-09-08 西部证券），targetPrice 为 null 是实测遇到的
+const REPORT = {
+  date: '2026-09-08 00:00:00', stockCode: '601127', stockName: '赛力斯',
+  institutionName: '西部证券', reportTitle: '赛力斯2026中报点评：产品端提升大单品持续经营能力 26H2力争扭亏为盈',
+  ratingDescription: '买入', ratingDescriptionPrev: '买入',
+  targetPrice: null, targetPriceEx: 64.064, targetPriceExPrev: 118.1244,
+  epsForecastT1: 0.8869, epsForecastT1Prev: 4.8273,
+  netProfitForecastT1: 1545000000, peForwardT1: 55.5643, peForwardT2: 19.3172, peForwardT3: 15.8121,
+};
+
+console.log('\n【1】数值清洗：null 不许变成 0');
+{
+  const d = slimSnapshot({ reportRows: [REPORT] });
+  check('targetPrice 为 null 时退到除权目标价', d.reports.latest.target === 64.064, String(d.reports.latest.target));
+  const d2 = slimSnapshot({ reportRows: [{ ...REPORT, targetPrice: null, targetPriceEx: null }] });
+  check('两个目标价都缺时给 null 而不是 0', d2.reports.latest.target === null, String(d2.reports.latest.target));
+  check('盈利预测下修幅度算的是相对变化', Math.round(d.reports.latest.epsCutPct) === -82, String(d.reports.latest.epsCutPct));
+  check('上次没有 EPS 时不下结论', slimSnapshot({ reportRows: [{ ...REPORT, epsForecastT1Prev: null }] }).reports.latest.epsCutPct === null);
+  const flow = slimSnapshot({ flowRows: [{ date: '2026-10-20 00:00:00', mainNetInflow: null, controlRatio: 0 }] });
+  check('没有资金流数据时 main1 是 null 不是 0', flow.flow.main1 === null, String(flow.flow.main1));
+  check('一条都拼不出来时返回 null（上层据此落空这一节）', slimSnapshot({}) === null);
+}
+
+console.log('\n【2】分位：自己算的那一份');
+{
+  const vals = Array.from({ length: 100 }, (_, i) => i + 1);
+  check('最小值分位 1%', Math.round(pctRank(vals, 1)) === 1, String(pctRank(vals, 1)));
+  check('中位数分位 50%', Math.round(pctRank(vals, 50)) === 50, String(pctRank(vals, 50)));
+  check('最大值分位 100%', Math.round(pctRank(vals, 100)) === 100, String(pctRank(vals, 100)));
+  check('负数 PE 不参与分位（亏损股的 PE 没有意义）', pctRank([-5, ...vals], -5) === null, String(pctRank([-5, ...vals], -5)));
+  check('样本不足 20 个不给分位', pctRank([1, 2, 3], 2) === null, String(pctRank([1, 2, 3], 2)));
+  check('中位数：偶数个取中间两个的平均', median([1, 2, 3, 4]) === 2.5, String(median([1, 2, 3, 4])));
+  check('中位数：空数组给 null', median([]) === null);
+  // 故意按「从早到晚」喂进去：上游今天是倒序返回的，但代码不能依赖这个顺序
+  const rows = vals.map((v, i) => ({
+    date: `2026-${String(1 + Math.floor(i / 28)).padStart(2, '0')}-${String(1 + (i % 28)).padStart(2, '0')} 00:00:00`,
+    pe: v, pb: v / 10,
+  }));
+  const d = slimSnapshot({ valuationRows: rows });
+  check('最新一条按日期取，不依赖上游顺序', d.valuation.pe === 100, String(d.valuation.pe));
+  check('分位用的是整段序列而不是最新一条', Math.round(d.valuation.pePct) === 100, String(d.valuation.pePct));
+  check('分位样本区间写清了 from/to/n', d.valuation.span?.n === 100 && d.valuation.span.to === '2026-04-16',
+    JSON.stringify(d.valuation.span));
+}
+
+console.log('\n【3】瘦身：五个接口 → 事实表字段');
+{
+  const d = slimSnapshot({
+    valuationRows: [
+      { date: '2026-10-20 00:00:00', stockName: '赛力斯', pe: 58.722, pb: 2.0356, ps: 0.4763, peDeducted: 269.6138, dividendYield: 0.0183, marketCap: 76281526915.94 },
+      { date: '2026-10-19 00:00:00', pe: 60.17, pb: 2.08 },
+    ],
+    valTotal: 2512,
+    flowRows: [
+      { date: '2026-10-20 00:00:00', mainNetInflow: -6080.6774, controlRatio: 0.4371, bidAskVolumeDiff: -13263.76 },
+      { date: '2026-10-19 00:00:00', mainNetInflow: -17737.4724 },
+    ],
+    holderRows: [
+      { publishDate: '2026-08-20 00:00:00', endDate: '2026-06-30 00:00:00', source: '半年报', holderCount: 251128 },
+      { publishDate: '2026-04-30 00:00:00', endDate: '2026-03-31 00:00:00', source: '第一季报', holderCount: 287205 },
+    ],
+    reportRows: [REPORT],
+    annRows: [
+      { date: '2026-10-17 00:00:00', title: '赛力斯:H股公告（董事会会议召开日期）', riskType: 999999 },
+      { date: '2026-09-01 00:00:00', title: '赛力斯:关于股东减持股份的公告', riskType: 191000 },
+    ],
+  });
+  check('估值取最新一条', d.valuation.pe === 58.722, String(d.valuation.pe));
+  check('总市值原样保留（渲染时再换亿）', d.valuation.mcap === 76281526915.94);
+  check('主力净流入近五日要把五条加起来', d.flow.main5 === -6080.6774 + -17737.4724, String(d.flow.main5));
+  check('股东户数变化按相对上一期算', Math.round(d.holders.chgPct) === -13, String(d.holders.chgPct));
+  check('公告里 999999 不算风险类型', d.announcements.risks.length === 1 && d.announcements.risks[0].risk === '减持预披露',
+    JSON.stringify(d.announcements.risks));
+  check('风险条数与 risks 长度一致', d.announcements.riskCount === 1, String(d.announcements.riskCount));
+  check('研报只留聚合与最新一篇，不留 40 个字段', d.reports.latest.netProfitT1 === 1545000000 && d.reports.latest.epsT1Prev === 4.8273);
+}
+
+console.log('\n【4】失败路径：返回对象，不抛异常');
+{
+  const noKey = await investodaySnapshot('sh601127', { apiKey: '' });
+  check('没 key 直接返回 NO_KEY，不打上游', noKey.ok === false && noKey.code === 'NO_KEY', noKey.code);
+  const badCode = await investodaySnapshot('sh000001', { apiKey: 'x' });
+  check('指数被挡住（基本面按个股算，指数没有 PE/PB）', badCode.ok === false && badCode.code === 'BAD_CODE', badCode.code);
+  const nan = await investodaySnapshot('sz399001', { apiKey: 'x' });
+  check('深证成指同样被挡住', nan.ok === false && nan.code === 'BAD_CODE', nan.code);
+}
+
+console.log('\n【5】五问：结构与词表');
+{
+  const ids = new Set(['P.cost', 'S.lo20', 'POS.low.1d']);
+  const raw = JSON.stringify({
+    summary: '一句话',
+    advice: [
+      { q: 'risk', verdict: '资金面', text: '钱在往外走' },
+      { q: 'buy', verdict: '等一下', text: '形态没有优势' },
+      { q: 'add', verdict: '谨慎乐观', text: '词表外的结论' },
+      { q: 'sell', verdict: '该卖', text: '跌破 S.nope 就走' },
+      { q: 'hold', verdict: '一两周', text: '样本看不出偏好' },
+      { q: 'bogus', verdict: '可以', text: '不该收' },
+    ],
+    why: ['成本 P.cost 就在现价上方'],
+    observations: [],
+    glossary: {},
+    caveat: '未覆盖新闻',
+  });
+  const v = validateNarration(raw, ids);
+  const a = v.narration.advice;
+  check('词表外的 verdict 退回该问的兜底词', a.find((x) => x.q === 'add').verdict === '数据不够',
+    a.find((x) => x.q === 'add')?.verdict);
+  check('未知的 q 被丢掉', !a.some((x) => x.q === 'bogus'));
+  check('按固定顺序排列', a.map((x) => x.q).join(',') === 'buy,add,hold,risk', a.map((x) => x.q).join(','));
+  check('每问的 verdict 都在自己的词表里', a.every((x) => ADVICE_VERDICT[x.q].includes(x.verdict)));
+  check('不在事实表里的编号所在的整条被丢', !a.some((x) => x.q === 'sell'), String(a.length));
+  check('五问齐全时顺序表五项都在', ADVICE_ORDER.length === 5);
+  const empty = validateNarration(JSON.stringify({ summary: '', advice: [], why: [], observations: [] }), ids);
+  check('什么都没有时返回 null（界面显示「生成失败」而不是空白块）', empty.narration === null);
+}
+
+console.log('\n【6】配置：key 不许出现在返回给浏览器的配置里');
+{
+  const { config } = normalizeConfig({ ...defaultConfig(), investoday: { enabled: true, apiKey: '  abc123  ' } });
+  check('key 去掉空白后存下来', config.investoday.apiKey === 'abc123', config.investoday.apiKey);
+  const red = redactConfig(config);
+  check('对外配置里 key 是空串', red.investoday.apiKey === '');
+  check('但要说清「已经配了」', red.investoday.hasKey === true);
+  check('抹的是拷贝，不污染原对象', config.investoday.apiKey === 'abc123');
+  const { config: c2 } = normalizeConfig({ investoday: { valPages: 99, reportN: -1 } });
+  check('页数越界回落到默认值', c2.investoday.valPages === 3 && c2.investoday.reportN === 30,
+    `${c2.investoday.valPages}/${c2.investoday.reportN}`);
+}
+
+if (process.env.IV_LIVE === '1') {
+  console.log('\n【7】真实接口（IV_LIVE=1，会消耗额度）');
+  clearInvestodayCache();
+  const r = await investodaySnapshot('sh601127', { apiKey: process.env.IV_KEY || '' });
+  check('取到 601127 的基本面快照', r.ok === true, r.error ?? `${r.ms}ms / ${r.quota} 次`);
+  if (r.ok) {
+    check('PE 与腾讯 TTM 同量级（口径一致）', Math.abs(r.data.valuation.pe - 56.32) < 5, String(r.data.valuation.pe));
+    check('研报里至少有一篇给了目标价', r.data.reports.targetN > 0, String(r.data.reports.targetN));
+    check('公告条数与库内总数分开', r.data.announcements.n <= r.data.announcements.total,
+      `${r.data.announcements.n}/${r.data.announcements.total}`);
+    const again = await investodaySnapshot('sh601127', { apiKey: process.env.IV_KEY || '' });
+    check('第二次命中缓存、不再扣额度', again.cached === true && again.quota === 0, `cached=${again.cached}`);
+  }
+}
+
+console.log(`\n结果：${pass} 通过 / ${fail} 失败`);
+process.exit(fail ? 1 : 0);

@@ -177,9 +177,18 @@ window.__ModuleLoader__.load({
       narrEmpty: "模型这次没给出可用的内容，可以重试",
       narrSkipped: "有 {n} 句含数字或引用了表里没有的编号，已略过",
       narrWhyT: "为什么",
+      narrAdvT: "五问",
+      advBuy: "能不能买",
+      advAdd: "能不能加仓",
+      advSell: "该不该卖",
+      advHold: "该持有多久",
+      advRisk: "要注意什么",
       narrObsT: "接下来看什么",
       narrGlossT: "术语",
       narrMeta: "用时 {s}s · {m}",
+      narrIvQuota: " · 取数消耗 {n} 次额度",
+      narrIvCached: " · 命中当日缓存，未消耗额度",
+      narrIvNoKey: " · 未配置数据源 Key，基本面几节为空",
       anaCICol: "浮动范围",
       anaBaseCol: "随便哪天买",
       hintAnaWin: "这个形态出现过之后，往上走的那几次占多少。单看它没用，要和右二列「随便哪天买」比。",
@@ -555,9 +564,18 @@ window.__ModuleLoader__.load({
       narrEmpty: "The model returned nothing usable this time; try again",
       narrSkipped: "{n} line(s) skipped: they contained digits or ids absent from the table",
       narrWhyT: "Why",
+      narrAdvT: "Five questions",
+      advBuy: "Buy at this price?",
+      advAdd: "Add to it?",
+      advSell: "Sell or hold?",
+      advHold: "How long to hold?",
+      advRisk: "What to watch",
       narrObsT: "What to watch",
       narrGlossT: "Terms",
       narrMeta: "{s}s · {m}",
+      narrIvQuota: " · {n} quota used",
+      narrIvCached: " · cached today, no quota used",
+      narrIvNoKey: " · no data-vendor key, fundamentals omitted",
       anaCICol: "Range",
       anaBaseCol: "Random day",
       hintAnaWin: "How often it went up after this pattern. Meaningless unless compared with the Random day column.",
@@ -982,6 +1000,18 @@ window.__ModuleLoader__.load({
 .skd-narr-li::before { content: "·"; position: absolute; left: 2px; color: var(--dsw-alias-label-secondary); }
 .skd-narr-term { font-weight: 600; }
 .skd-narr-cav { margin-top: 6px; }
+/* 五问：一行一问，问题名 + 结论徽标 + 一句话依据。徽标只说方向，
+   不给「强烈/一般」这种程度词 —— 程度由正文里的样本与编号交代 */
+.skd-adv { margin-top: 8px; display: flex; flex-direction: column; gap: 6px; }
+.skd-adv-row { border-top: 1px solid var(--dsw-alias-border-l1); padding-top: 6px; }
+.skd-adv-hd { display: flex; align-items: center; gap: 6px; }
+.skd-adv-q { font-size: 12px; font-weight: 600; }
+.skd-adv-v { font-size: 10px; padding: 1px 6px; border-radius: 3px; border: 1px solid var(--dsw-alias-border-l1); color: var(--dsw-alias-label-secondary); }
+.skd-adv-v-ok { color: var(--dsw-alias-state-success-primary); border-color: var(--dsw-alias-state-success-primary); }
+.skd-adv-v-warn { color: var(--dsw-alias-state-warn-primary); border-color: var(--dsw-alias-state-warn-primary); }
+.skd-adv-v-muted { opacity: .75; }
+.skd-adv-v-info { color: var(--dsw-alias-brand-primary); border-color: var(--dsw-alias-brand-primary); }
+.skd-adv-t { font-size: 12px; line-height: 1.65; margin-top: 2px; color: var(--dsw-alias-label-primary); }
 .skd-ana-tbl { width: 100%; border-collapse: collapse; font-size: 11px; font-variant-numeric: tabular-nums; }
 .skd-ana-tbl th { text-align: right; font-weight: 500; color: var(--dsw-alias-label-secondary); padding: 2px 4px; }
 .skd-ana-tbl th:first-child { text-align: left; }
@@ -2827,6 +2857,31 @@ window.__ModuleLoader__.load({
     };
 
     /**
+     * 五问徽标的配色。
+     *
+     * 只分四档，不按「好/坏」上红绿：A 股用户默认红涨绿跌，而「该卖」在语义上不是坏事。
+     * 所以「能做/能拿」用成功色，「要等/要减」用警示色，时长档用中性强调色，
+     * 「答不了」压暗 —— 颜色只回答「这问能不能行动」，方向由正文说。
+     */
+    const ADV_TONE = {
+      可以: "skd-adv-v-ok", 继续拿: "skd-adv-v-ok", 没有明显风险: "skd-adv-v-ok",
+      等一下: "skd-adv-v-warn", 该卖: "skd-adv-v-warn", 分批减: "skd-adv-v-warn",
+      资金面: "skd-adv-v-warn", 公告面: "skd-adv-v-warn", 估值面: "skd-adv-v-warn",
+      几天: "skd-adv-v-info", 一两周: "skd-adv-v-info", 一个月以上: "skd-adv-v-info",
+    };
+    const advTone = (v) => ADV_TONE[v] ?? "skd-adv-v-muted";
+
+    /** 五问的问题名。写成 if 链而不是拼模板：拼出来的键名很难被静态检查发现漏字 */
+    const ADV_NAME = (q) => {
+      if (q === "buy") return T("advBuy");
+      if (q === "add") return T("advAdd");
+      if (q === "sell") return T("advSell");
+      if (q === "hold") return T("advHold");
+      if (q === "risk") return T("advRisk");
+      return "";
+    };
+
+    /**
      * 「能不能加仓」：先说结论，再给理由，最后才是表。
      *
      * 第一版的教训：直接把 12 行频率表和 9 行位置表摊在用户面前，用户的第一反应是
@@ -2890,6 +2945,15 @@ window.__ModuleLoader__.load({
             : !n ? h("div", { className: "skd-meta" }, T("narrEmpty"))
               : h("div", { className: "skd-narr-body" },
                   n.summary ? h("div", { className: "skd-narr-sum" }, n.summary) : null,
+                  // 五问固定五行：模型漏答的那一问界面上就会缺一行，这是刻意的 ——
+                  // 让它看得出「这问没答」，比糊一句「综合来看」更像一个经理在回话
+                  (n.advice ?? []).length ? h("div", { className: "skd-adv" },
+                    h("div", { className: "skd-narr-gt" }, T("narrAdvT")),
+                    ...n.advice.map((a) => h("div", { className: "skd-adv-row", key: `a-${a.q}` },
+                      h("div", { className: "skd-adv-hd" },
+                        h("span", { className: "skd-adv-q" }, ADV_NAME(a.q)),
+                        h("span", { className: `skd-adv-v ${advTone(a.verdict)}` }, a.verdict)),
+                      h("div", { className: "skd-adv-t" }, a.text)))) : null,
                   n.why.length ? h("div", { className: "skd-narr-g" },
                     h("div", { className: "skd-narr-gt" }, T("narrWhyT")),
                     ...n.why.map((s, i) => h("div", { className: "skd-narr-li", key: `w${i}` }, s))) : null,
@@ -2904,7 +2968,12 @@ window.__ModuleLoader__.load({
                   st.data.dropped > 0 ? h("div", { className: "skd-meta" }, fill(T("narrSkipped"), st.data.dropped)) : null,
                   h("div", { className: "skd-meta" },
                     T("narrMeta").replace("{s}", String(Math.round((st.data.ms ?? 0) / 100) / 10))
-                      .replace("{m}", `${st.data.route?.provider ?? ""}/${st.data.route?.model ?? ""}`)));
+                      .replace("{m}", `${st.data.route?.provider ?? ""}/${st.data.route?.model ?? ""}`)
+                    // 这一屏里有一部分是按次计费的数据：把用量写在用时旁边，
+                    // 用户才知道「再点一次要不要花钱」
+                    + (st.data.iv?.noKey ? T("narrIvNoKey")
+                      : st.data.iv?.cached ? T("narrIvCached")
+                        : st.data.iv ? fill(T("narrIvQuota"), st.data.iv.quota) : "")));
 
       return h("div", { className: "skd-ana-sec skd-narr" },
         h("div", { className: "skd-narr-hd" },
