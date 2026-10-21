@@ -12,7 +12,8 @@
  * 4. 失败路径 —— 没 key / 错 key / 网络断，都必须返回失败对象而不是抛异常，
  *    因为调用点在 Promise.all 里，抛出去会让整份分析失败。
  */
-import { investodaySnapshot, slimSnapshot, pctRank, median, clearInvestodayCache, classifyError } from '../lib/investoday.js';
+import { investodaySnapshot, slimSnapshot, pctRank, median, clearInvestodayCache, classifyError, isStaleByDate } from '../lib/investoday.js';
+import { readFileSync } from 'node:fs';
 import { validateNarration, ADVICE_VERDICT, ADVICE_ORDER } from '../lib/narrate.js';
 import { redactConfig, normalizeConfig, defaultConfig } from '../lib/store.js';
 
@@ -157,6 +158,31 @@ console.log('\n【6】配置：key 不许出现在返回给浏览器的配置里
   const { config: c2 } = normalizeConfig({ investoday: { valPages: 99, reportN: -1 } });
   check('页数越界回落到默认值', c2.investoday.valPages === 3 && c2.investoday.reportN === 30,
     `${c2.investoday.valPages}/${c2.investoday.reportN}`);
+}
+
+console.log('\n【7】缓存：按「数据的日期」失效，不按「缓存了多久」失效');
+{
+  // 2026-10-21 是周三，10-24 是周六
+  const at = (s) => new Date(s).getTime();
+  check('数据就是今天的 → 不重取', isStaleByDate({ date: '2026-10-21' }, at('2026-10-21T14:00:00')) === false);
+  check('数据是昨天、现在已过 09:15 → 该重取', isStaleByDate({ date: '2026-10-20' }, at('2026-10-21T10:00:00')) === true);
+  check('数据是昨天、现在还没到 09:15 → 先不重取', isStaleByDate({ date: '2026-10-20' }, at('2026-10-21T08:00:00')) === false);
+  check('收盘后 20:00 发现数据还是昨天的 → 该重取（不能把昨天的 PE 顶到第二天）',
+    isStaleByDate({ date: '2026-10-20' }, at('2026-10-21T20:00:00')) === true);
+  check('周六不重取（本来就没有新数据）', isStaleByDate({ date: '2026-10-20' }, at('2026-10-24T10:00:00')) === false);
+  check('周日不重取', isStaleByDate({ date: '2026-10-20' }, at('2026-10-25T10:00:00')) === false);
+  check('没有日期字段时不因日期重取（交给 TTL 判）', isStaleByDate({}, at('2026-10-21T20:00:00')) === false);
+  check('日期格式不对时不因日期重取', isStaleByDate({ date: '2026/10/20' }, at('2026-10-21T20:00:00')) === false);
+}
+
+console.log('\n【8】缓存写入：有分块失败就不写，别把「少一节」锁住');
+{
+  // 用源码级断言：这条太贵了（要真打 49 次额度）不值得用实盘测，
+  // 而它恰恰是最容易在重构时被写回去的一行（原来就是无条件的 memo.set）
+  const src = readFileSync(new URL('../lib/investoday.js', import.meta.url), 'utf8');
+  check('memo.set 被 errors 为空挡着',
+    /if \(Object\.keys\(errors\)\.length === 0\) \{[\s\S]{0,400}?memo\.set\(/.test(src));
+  check('过期条目会被清掉（Map 以前只增不减）', /for \(const \[k, v\] of memo\)[\s\S]{0,160}?memo\.delete\(k\)/.test(src));
 }
 
 if (process.env.IV_LIVE === '1') {

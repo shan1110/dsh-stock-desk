@@ -208,6 +208,7 @@ window.__ModuleLoader__.load({
       narrMeta: "用时 {s}s · {m}",
       narrIvQuota: " · 取数消耗 {n} 次额度",
       narrIvCached: " · 命中当日缓存，未消耗额度",
+      narrIvPartial: " · 这次有数据块没取到，本次结果不进缓存，再点会重新扣额度",
       narrIvNoKey: " · 未配置数据源 Key，基本面几节为空",
       narrIvQuotaGone: " · 数据源额度已用完，基本面几节为空",
       anaCICol: "浮动范围",
@@ -598,6 +599,7 @@ window.__ModuleLoader__.load({
       narrMeta: "{s}s · {m}",
       narrIvQuota: " · {n} quota used",
       narrIvCached: " · cached today, no quota used",
+      narrIvPartial: " · some blocks failed, this result is not cached; retrying will charge again",
       narrIvNoKey: " · no data-vendor key, fundamentals omitted",
       narrIvQuotaGone: " · data-vendor quota exhausted, fundamentals omitted",
       anaCICol: "Range",
@@ -3012,7 +3014,10 @@ window.__ModuleLoader__.load({
                     + (st.data.iv?.noKey ? T("narrIvNoKey")
                       : st.data.iv?.quotaGone ? T("narrIvQuotaGone")
                         : st.data.iv?.cached ? T("narrIvCached")
-                          : st.data.iv ? fill(T("narrIvQuota"), st.data.iv.quota) : "")));
+                          : st.data.iv ? fill(T("narrIvQuota"), st.data.iv.quota) : "")
+                    // 有分块失败时不进缓存：必须说清「再点一次会再扣一遍」，
+                    // 否则用户以为重试免费，连点几次就是几倍的钱
+                    + (st.data.iv?.partial ? T("narrIvPartial") : "")));
 
       return h("div", { className: "skd-ana-sec skd-narr" },
         h("div", { className: "skd-narr-hd" },
