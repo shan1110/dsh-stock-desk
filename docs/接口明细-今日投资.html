@@ -93,6 +93,19 @@
 <tr><td><code>POST /index-quote/realtime</code></td><td><span class="b off">不接</span></td><td class="num">L3</td><td class="num">×5</td><td class="num">5</td><td class="num">0.0129</td><td>指数实时行情 —— 本站已有（×5）</td></tr>
 </tbody></table>
 <div class="note">「必接 + 已接 + 可选」= 67 次/点击；再加「待验」的同行对比 ×2 是 69 次。</div>
+<h2 style="font-size:16px;margin:26px 0 8px">成本：从「只跑必接」到「全都跑一遍」</h2>
+<table><thead><tr><th>组合</th><th class="num">额度/次</th><th class="num">每次约 ¥</th><th class="num">¥12.9 包可点</th><th>说明</th></tr></thead><tbody>
+<tr><td><b>只跑必接</b></td><td class="num">34</td><td class="num">¥0.088</td><td class="num">147</td><td>估值/财务/排名/融资融券 + 研报舆情 + 研报原文</td></tr><tr><td><b>必接 + 已接</b></td><td class="num">59</td><td class="num">¥0.152</td><td class="num">84</td><td>再加上估值序列、资金流、股东户数、研报预测、公告</td></tr><tr><td><b>必接 + 已接 + 可选</b></td><td class="num">67</td><td class="num">¥0.173</td><td class="num">74</td><td>再加上三表与龙虎榜</td></tr><tr><td><b>以上 + 待验</b></td><td class="num">69</td><td class="num">¥0.178</td><td class="num">72</td><td>再加上同行对比（type/key 未验）</td></tr><tr><td><b>连不接的也跑</b></td><td class="num">79</td><td class="num">¥0.204</td><td class="num">63</td><td>再把实时行情与指数实时算上（本站已有）</td></tr>
+</tbody></table>
+<div class="note">加项：个股新闻 news/entity-related +10；龙虎榜营业部明细 stock/dt-broker-det +2。</div>
+<h2 style="font-size:16px;margin:26px 0 8px">盘中能不能分析</h2>
+<div class="note" style="margin:0 0 10px">今日投资这一整套里，除了我们决定不接的两个 ×5 实时行情接口，<b>没有一个是盘中实时的</b>。
+实测：2026-10-21 16:37 取估值与资金流，最新一条都是 2026-10-20。</div>
+<table><thead><tr><th>时效</th><th>含义</th><th>接口</th></tr></thead><tbody>
+<tr><td><b>实时</b></td><td>盘中每秒在变（本站已有）</td><td><code>/stock-quote/realtime-merge</code> <code>/index-quote/realtime</code></td></tr><tr><td><b>T-1</b></td><td>收盘后入库，盘中拿到的是昨天</td><td><code>/stock/val-indicators</code> <code>/stock/finance/valuation</code> <code>/stock/daily-fund-flows</code> <code>/stock/margin-trades</code> <code>/stock/dt-details</code></td></tr><tr><td><b>季度</b></td><td>随财报，与盘中无关</td><td><code>/stock/holder-cnt</code> <code>/stock/finance/valuation-hist</code> <code>/stock/finance/profit-ability</code> <code>/stock/finance/growth-ability</code> <code>/stock/finance/financial-strength</code> <code>/stock/finance/industry-compare</code> <code>/stock/income-statements</code> <code>/stock/cash-flows</code> <code>/stock/balance-sheets</code></td></tr><tr><td><b>事件</b></td><td>研报/公告发布后新增</td><td><code>/stock/special-notices</code> <code>/report/stock-forecast-ratings</code> <code>/research/sentiment</code> <code>/report/vector-search</code> <code>/announcements</code></td></tr><tr><td><b>低频</b></td><td>上市即固定</td><td><code>/stock/basic-info</code></td></tr>
+</tbody></table>
+<div class="note">盘中分三层：① 此刻的价格/位置/形态用本站（秒级、免费）；② 昨天的估值与资金用今日投资，但要按 <code>现价 ÷ 昨收</code> 折算成此刻的（PE 分母是 EPS，一天内不变，折算线性）；③ 财报与机构观点与盘中无关。<br>
+坑：6 小时缓存按日期缓存的是「昨天的事实」，折算必须发生在渲染那一刻；本站的 <code>partialDay</code>（盘中最后一根 K 线没走完）也要一起带上，否则形态与量比会失真。</div>
 <h2 style="font-size:16px;margin:26px 0 8px">逐个接口：参数与返回字段</h2>
 <details>
 <summary><code class="p">POST /stock/basic-info</code><span class="b ok">必接</span><span class="t">L1 ×1 · 24 字段</span></summary>

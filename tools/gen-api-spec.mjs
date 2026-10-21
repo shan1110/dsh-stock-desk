@@ -48,6 +48,34 @@ const PLAN = [
   ['POST', '/index-quote/realtime', '不接', '指数实时行情 —— 本站已有（×5）'],
 ];
 
+/** 时效标签：回答「盘中能不能用」时唯一重要的那张表。
+ *  实时 = 盘中每秒在变；T-1 = 收盘后入库，盘中拿到的是昨天；季度 = 随财报；
+ *  事件 = 研报/公告发布后才新增，与盘中无关。 */
+const SESSION = {
+  '/stock/basic-info': ['低频', '上市即固定，盘中盘后一样'],
+  '/stock/special-notices': ['事件', '公告后更新，盘中也可能新增'],
+  '/stock/holder-cnt': ['季度', '随定期报告披露'],
+  '/stock/val-indicators': ['T-1', '收盘后才入库（实测 10-21 下午拿到的最新一条是 10-20）'],
+  '/stock/finance/valuation': ['T-1', 'TTM 指标，价格部分取上一交易日收盘'],
+  '/stock/finance/valuation-hist': ['季度', '年度/季度快照'],
+  '/stock/finance/profit-ability': ['季度', '按最近一期财报'],
+  '/stock/finance/growth-ability': ['季度', '按最近一期财报'],
+  '/stock/finance/financial-strength': ['季度', '按最近一期财报'],
+  '/stock/finance/industry-compare': ['季度', '按最近一期财报'],
+  '/stock/income-statements': ['季度', '按报告期'],
+  '/stock/cash-flows': ['季度', '按报告期'],
+  '/stock/balance-sheets': ['季度', '按报告期'],
+  '/stock/daily-fund-flows': ['T-1', '收盘后入库（实测同上）'],
+  '/stock/margin-trades': ['T-1', '交易所次日披露'],
+  '/stock/dt-details': ['T-1', '收盘后才公布'],
+  '/report/stock-forecast-ratings': ['事件', '研报发布后新增'],
+  '/research/sentiment': ['事件', '研报发布后新增'],
+  '/report/vector-search': ['事件', '研报发布后新增'],
+  '/announcements': ['事件', '盘中也会发公告'],
+  '/stock-quote/realtime-merge': ['实时', '唯一盘中实时的一类，×5'],
+  '/index-quote/realtime': ['实时', '指数实时，×5'],
+};
+
 /** 等级与倍率：来自文档索引（openapi 不含计价信息） */
 const LEVEL = {
   '/stock/basic-info': [1, 1], '/stock/special-notices': [1, 1], '/stock/holder-cnt': [1, 1],
@@ -109,13 +137,30 @@ const rows = PLAN.map(([method, path, decision, why]) => {
   const fields = Object.entries(d.properties ?? {})
     .filter(([k]) => !['code', 'message', 'responseSchema'].includes(k))
     .map(([k, v]) => ({ name: k, type: typeOf(v), desc: descOf(v) || '—' }));
-  return { method, path, decision, why, level: lv, mult, params, fields, summary: op.summary ?? '—' };
+  const [sess, sessNote] = SESSION[path] ?? ['—', '—'];
+  return { method, path, decision, why, level: lv, mult, params, fields, summary: op.summary ?? '—', sess, sessNote };
 });
 
 const planned = rows.filter((r) => r.decision !== '不接' && r.decision !== '待验');
 const totalQuota = planned.reduce((a, r) => a + r.mult, 0);
 const money = (mult) => ((mult * 12.9) / 5000).toFixed(4);
-const decisionRank = { 必接: 0, 已接: 1, 可选: 2, 待验: 3, 不接: 4 };
+/** ¥12.9 体验包（5000 次）能点几次 */
+const clicks = (q) => (q > 0 ? Math.floor(5000 / q) : 0);
+
+/** 成本汇总：按「用到哪些决策」累加，全部由上面的 rows 算出来，不手填 */
+const sumOf = (decisions) => rows.filter((r) => decisions.includes(r.decision)).reduce((a, r) => a + r.mult, 0);
+const TIERS = [
+  ['只跑必接', sumOf(['必接']), '估值/财务/排名/融资融券 + 研报舆情 + 研报原文'],
+  ['必接 + 已接', sumOf(['必接', '已接']), '再加上估值序列、资金流、股东户数、研报预测、公告'],
+  ['必接 + 已接 + 可选', sumOf(['必接', '已接', '可选']), '再加上三表与龙虎榜'],
+  ['以上 + 待验', sumOf(['必接', '已接', '可选', '待验']), '再加上同行对比（type/key 未验）'],
+  ['连不接的也跑', sumOf(['必接', '已接', '可选', '待验', '不接']), '再把实时行情与指数实时算上（本站已有）'],
+];
+/** 单只票「全档 + 新闻 + 营业部明细」这类加项的边际成本 */
+const EXTRAS = [
+  ['个股新闻 news/entity-related', 10, '异动归因与消息解读要'],
+  ['龙虎榜营业部明细 stock/dt-broker-det', 2, '看「谁在买」要到营业部这一层'],
+];
 
 // ---------------- Markdown ----------------
 const md = [];
@@ -156,7 +201,54 @@ for (const r of rows) {
   for (const f of r.fields) md.push(`| \`${f.name}\` | ${f.type} | ${f.desc} |`);
   md.push('');
 }
-md.push('## 3. 计价规则（它自己的口径）', '');
+md.push('## 3. 成本：从「只跑必接」到「全都跑一遍」', '');
+md.push('| 组合 | 额度/次点击 | 每次约 ¥ | ¥12.9 包可点 | 说明 |');
+md.push('| --- | --- | --- | --- | --- |');
+for (const [label, q, note] of TIERS) {
+  md.push(`| ${label} | **${q}** | ¥${((q * 12.9) / 5000).toFixed(3)} | ${clicks(q)} 次 | ${note} |`);
+}
+md.push('');
+md.push('单只票再加两样（边际成本）：', '');
+md.push('| 加项 | 额度 | 为什么 |', '| --- | --- | --- |');
+for (const [label, q, why] of EXTRAS) md.push(`| ${label} | +${q} | ${why} |`);
+md.push('');
+md.push('换算口径：¥12.9 / 5000 次 = 0.00258 元/额度。一天看 3 只票的话，'
+  + `「必接+已接+可选」(${TIERS[2][1]} 次/只 × 3 只 = ${TIERS[2][1] * 3} 次/天) 能撑 ${Math.floor(clicks(TIERS[2][1]) / 3)} 个交易日。`, '');
+
+md.push('## 4. 盘中能不能分析：能，但要分清「此刻」和「昨天收盘」', '');
+md.push('**今日投资这一整套里，没有一个是盘中实时的**（除了我们决定不接的那两个 ×5 的实时行情接口）。');
+md.push('实测依据：2026-10-21 16:37 取「估值指标」与「日资金流向」，返回的最新一条日期都是 **2026-10-20**。', '');
+md.push('| 时效 | 含义 | 接口 |');
+md.push('| --- | --- | --- |');
+for (const tag of ['实时', 'T-1', '季度', '事件', '低频']) {
+  const list = rows.filter((r) => r.sess === tag).map((r) => `\`${r.path}\``);
+  if (!list.length) continue;
+  const meaning = {
+    实时: '盘中每秒在变（本站已有，不需要它）',
+    'T-1': '收盘后入库，盘中拿到的是**昨天**',
+    季度: '随财报，与盘中无关',
+    事件: '研报/公告发布后才新增',
+    低频: '上市即固定',
+  }[tag];
+  md.push(`| ${tag} | ${meaning} | ${list.join(' ')} |`);
+}
+md.push('');
+md.push('**所以盘中的正确用法是分三层**：');
+md.push('1. **此刻的价格/位置/形态** → 本站自己的腾讯+东财，秒级，不花钱；');
+md.push('2. **昨天的估值与资金** → 今日投资，但要把 PE/PB 用 `现价 ÷ 昨收` 折算成「此刻」的；');
+md.push('   PE 的分母是每股收益，一天之内不变，所以这条折算是线性的、可直接算 —— 我们核对口径时就是这么算的（它 58.722 × 42.00/43.79 = 腾讯的 56.32）。');
+md.push('3. **财报与机构观点** → 与盘中无关，什么时候取都一样。');
+md.push('');
+md.push('**一个必须防的坑**：6 小时缓存是按「日期」而不是按「报价」缓存的。盘中缓存命中的是昨天的 PE，'
+  + '如果直接显示，用户会以为那是此刻的估值。所以缓存只能缓存「原始事实」，折算必须发生在渲染那一刻。');
+md.push('');
+md.push('另一个坑来自本站：盘中最后那根 K 线还没走完（`partialDay`），形态命中与量比会失真，'
+  + '现有事实表已经有这个标记；盘中出的结论要连同这个标记一起给，不能当成收盘结论。', '');
+md.push('**未验证的部分**：上面「T-1」的判断来自一次 16:37 的实测（收盘后两小时仍是昨天），'
+  + '盘中（9:30~15:00）**没有实测过**——额度已耗尽。若它其实在盘中会更新当日快照，那我们的折算公式会重复计算，'
+  + '接的时候必须先验一次：同一天 10:00 与 16:00 各取一次，看 `date` 字段是不是同一天。', '');
+
+md.push('## 5. 计价规则（它自己的口径）', '');
 md.push('| 等级 | 倍率 | 本方案用了几个 |', '| --- | --- | --- |');
 for (const [lv, mult] of [[1, 1], [2, 2], [3, 5], [4, 10], [5, 10]]) {
   const n = rows.filter((r) => r.level === lv).length;
@@ -230,6 +322,24 @@ ${rows.map((r) => `<!-- ${esc(r.path)} -->
 <tr><td><code>${esc(r.method)} ${esc(r.path)}</code></td><td>${badge(r.decision)}</td><td class="num">L${r.level}</td><td class="num">×${r.mult}</td><td class="num">${r.mult}</td><td class="num">${money(r.mult)}</td><td>${esc(r.why)}</td></tr>`).join('\n')}
 </tbody></table>
 <div class="note">「必接 + 已接 + 可选」= ${totalQuota} 次/点击；再加「待验」的同行对比 ×2 是 ${totalQuota + 2} 次。</div>
+<h2 style="font-size:16px;margin:26px 0 8px">成本：从「只跑必接」到「全都跑一遍」</h2>
+<table><thead><tr><th>组合</th><th class="num">额度/次</th><th class="num">每次约 ¥</th><th class="num">¥12.9 包可点</th><th>说明</th></tr></thead><tbody>
+${TIERS.map(([label, q, note]) => `<tr><td><b>${esc(label)}</b></td><td class="num">${q}</td><td class="num">¥${((q * 12.9) / 5000).toFixed(3)}</td><td class="num">${clicks(q)}</td><td>${esc(note)}</td></tr>`).join('')}
+</tbody></table>
+<div class="note">加项：${EXTRAS.map(([l, q]) => `${esc(l)} +${q}`).join('；')}。</div>
+<h2 style="font-size:16px;margin:26px 0 8px">盘中能不能分析</h2>
+<div class="note" style="margin:0 0 10px">今日投资这一整套里，除了我们决定不接的两个 ×5 实时行情接口，<b>没有一个是盘中实时的</b>。
+实测：2026-10-21 16:37 取估值与资金流，最新一条都是 2026-10-20。</div>
+<table><thead><tr><th>时效</th><th>含义</th><th>接口</th></tr></thead><tbody>
+${['实时', 'T-1', '季度', '事件', '低频'].map((tag) => {
+  const list = rows.filter((r) => r.sess === tag);
+  if (!list.length) return '';
+  const meaning = { 实时: '盘中每秒在变（本站已有）', 'T-1': '收盘后入库，盘中拿到的是昨天', 季度: '随财报，与盘中无关', 事件: '研报/公告发布后新增', 低频: '上市即固定' }[tag];
+  return `<tr><td><b>${tag}</b></td><td>${esc(meaning)}</td><td>${list.map((r) => `<code>${esc(r.path)}</code>`).join(' ')}</td></tr>`;
+}).join('')}
+</tbody></table>
+<div class="note">盘中分三层：① 此刻的价格/位置/形态用本站（秒级、免费）；② 昨天的估值与资金用今日投资，但要按 <code>现价 ÷ 昨收</code> 折算成此刻的（PE 分母是 EPS，一天内不变，折算线性）；③ 财报与机构观点与盘中无关。<br>
+坑：6 小时缓存按日期缓存的是「昨天的事实」，折算必须发生在渲染那一刻；本站的 <code>partialDay</code>（盘中最后一根 K 线没走完）也要一起带上，否则形态与量比会失真。</div>
 <h2 style="font-size:16px;margin:26px 0 8px">逐个接口：参数与返回字段</h2>
 ${rows.map((r) => `<details>
 <summary><code class="p">${esc(r.method)} ${esc(r.path)}</code>${badge(r.decision)}<span class="t">L${r.level} ×${r.mult} · ${r.fields.length} 字段</span></summary>
