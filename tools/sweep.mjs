@@ -49,6 +49,7 @@ const SUITES = [
   ['test-hzcurve', '持有期曲线'],
   ['test-consistency', '一屏对帐'],
   ['test-http', 'HTTP 接口'],
+  ['test-missing', '缺数据降级'],
   ['test-screen', '自选一屏'],
   ['test-screen-route', '一屏接口'],
   ['test-doc', '文档一致'],
