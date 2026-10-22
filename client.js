@@ -1232,6 +1232,9 @@ window.__ModuleLoader__.load({
 .skd-ana-kv { display: grid; grid-template-columns: 58px 1fr; gap: 2px 8px; font-size: 12px; padding: 2px 0; }
 .skd-ana-k { color: var(--dsw-alias-label-secondary); }
 .skd-ana-v { line-height: 1.6; }
+/* 依据那一行：它是一句话而不是一个数，颜色压一档才不会跟数值混成同一层。
+   这个类之前在持仓块里用过却没定义，等于写了不生效 */
+.skd-ana-rule { color: var(--dsw-alias-label-secondary); font-size: 11.5px; line-height: 1.6; }
 .skd-ana-gate { display: grid; grid-template-columns: 12px 76px 1fr; align-items: baseline; gap: 6px; font-size: 12px; padding: 3px 0; }
 .skd-ana-mark { width: 12px; flex: none; }
 .skd-ana-gname { flex: none; min-width: 88px; }
