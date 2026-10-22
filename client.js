@@ -2980,6 +2980,45 @@ window.__ModuleLoader__.load({
      * 数据只请求一次（/analysis），三层都是同一份 payload 的不同切面。
      */
     /**
+     * 解读结果的跨页面缓存。
+     *
+     * 为什么必须有：切到别的页面再回行情台，DeskPage 整个卸载，组件里的 state 一起没了，
+     * 而一次解读要花半分钟到两分钟（最大思考档）。用户看到的就是「刚生成的解读凭空消失」，
+     * 再点一次又是两分钟。
+     *
+     * 为什么放 sessionStorage 而不是普通变量：内存变量在页面刷新后也没了；
+     * 键里带当天日期，昨天的解读不会贴到今天的事实上。免费档与付费档内容不同，分开存。
+     */
+    const narrStore = (() => {
+      const keyOf = (code, paid) => `stock-desk.narr.${todayKey()}.${code}.${paid ? 1 : 0}`;
+      /**
+       * 复用窗口。
+       *
+       * 解读是对着「那一刻的价格」写的：盘中价格会动，隔一小时再拿旧文案回来，
+       * 用户看到的数字就对不上了。30 分钟足够覆盖「切个页、看一眼别的票再回来」，
+       * 又不至于把上午的话留到下午。
+       */
+      const TTL_MS = 30 * 60 * 1000;
+      return {
+        get(code, paid) {
+          try {
+            const raw = window.sessionStorage?.getItem(keyOf(code, paid));
+            if (!raw) return null;
+            const box = JSON.parse(raw);
+            if (!box || typeof box !== "object" || !box.data) return null;
+            if (!(Date.now() - Number(box.at) < TTL_MS)) return null;
+            return box.data;
+          } catch { return null; }
+        },
+        set(code, paid, data) {
+          try {
+            window.sessionStorage?.setItem(keyOf(code, paid), JSON.stringify({ at: Date.now(), data }));
+          } catch { /* 存不下就算了 */ }
+        },
+      };
+    })();
+
+    /**
      * 模型解读（P3）。
      *
      * 为什么单开一块而不是塞进结论行：这一段的每一句都是模型写的，出错的概率与
@@ -2993,7 +3032,11 @@ window.__ModuleLoader__.load({
      */
     function NarrBlock({ code, paid = true, seed = null }) {
       const [cap, setCap] = React.useState(null);
-      const [st, setSt] = React.useState({ phase: "idle", data: null, err: null });
+      // 挂载时先看缓存：切页回来不该让用户再等两分钟
+      const [st, setSt] = React.useState(() => {
+        const hit = narrStore.get(code, paid);
+        return hit ? { phase: "ok", data: hit, err: null } : { phase: "idle", data: null, err: null };
+      });
 
       // 能力探测只做一次：它回答的是「这台机器有没有配模型」，与看哪只票无关
       React.useEffect(() => {
@@ -3005,12 +3048,18 @@ window.__ModuleLoader__.load({
       }, []);
 
       // 换股票要作废旧内容：留着上一只的解读比什么都不显示更危险
-      React.useEffect(() => { setSt({ phase: "idle", data: null, err: null }); }, [code, paid]);
+      React.useEffect(() => {
+        const hit = narrStore.get(code, paid);
+        setSt(hit ? { phase: "ok", data: hit, err: null } : { phase: "idle", data: null, err: null });
+      }, [code, paid]);
 
       // 点一次「分析」时，解读是和表格一起取回来的：直接把结果灌进来，不用再点第二次。
       // 放在重置之后，两者同时跑时最终状态是「已生成」
       React.useEffect(() => {
-        if (seed?.narration) setSt({ phase: "ok", data: seed, err: null });
+        if (seed?.narration) {
+          narrStore.set(code, paid, seed);
+          setSt({ phase: "ok", data: seed, err: null });
+        }
       }, [seed]);
 
       const make = (noCache = false) => {
@@ -3023,7 +3072,7 @@ window.__ModuleLoader__.load({
         if (!paid) qs.push("paid=0");
         // 180 秒：最大思考档 + 加大的输出额度下，一次解读可能要一两分钟
         api(`/narrate${qs.length ? `?${qs.join("&")}` : ""}`, { code }, 180_000)
-          .then((d) => setSt({ phase: "ok", data: d, err: null }))
+          .then((d) => { narrStore.set(code, paid, d); setSt({ phase: "ok", data: d, err: null }); })
           .catch((e) => setSt({ phase: "err", data: null, err: e?.message ?? String(e) }));
       };
 
@@ -3167,7 +3216,11 @@ window.__ModuleLoader__.load({
        * narrKey 是「点了一次」的凭据：换一只票、或再点一次都会得到新 key；
        * 不能用 focusAna 的布尔值代替，它挂在 viewMemo 上，刷新页面会白花一次模型调用。
        */
-      const [narr, setNarr] = React.useState({ phase: "idle", data: null, err: null });
+      const [narr, setNarr] = React.useState(() => {
+        // 切页回来时直接拿缓存：这一屏的解读刚生成过，不该让人再等两分钟
+        const hit = narrStore.get(code, paid);
+        return hit ? { phase: "ok", data: hit, err: null } : { phase: "idle", data: null, err: null };
+      });
       const narrKeyRef = React.useRef(0);
       /**
        * 在途请求的序号。
@@ -3188,7 +3241,10 @@ window.__ModuleLoader__.load({
         onNarrConsumed?.();
         // paid=0 走免费档：模型那一层同样不碰付费数据，额度 0
         api(`/narrate${paid ? "" : "?paid=0"}`, { code }, 180_000)
-          .then((x) => { if (narrReqRef.current === id) setNarr({ phase: "ok", data: x, err: null }); })
+          .then((x) => {
+            narrStore.set(code, paid, x);
+            if (narrReqRef.current === id) setNarr({ phase: "ok", data: x, err: null });
+          })
           // 模型失败也把表格放出来：数字那半已经算完了，不能因为一段人话丢掉整屏
           .catch((e) => { if (narrReqRef.current === id) setNarr({ phase: "err", data: null, err: e?.message ?? String(e) }); });
         return undefined;
@@ -3196,11 +3252,12 @@ window.__ModuleLoader__.load({
       // 换一只股票（或从行尾点「分析」进来）时，重置两层展开状态
       React.useEffect(() => {
         setOpen(Boolean(autoOpen)); setRaw(false);
-        setNarr({ phase: "idle", data: null, err: null });
+        const hit = narrStore.get(code, paid);
+        setNarr(hit ? { phase: "ok", data: hit, err: null } : { phase: "idle", data: null, err: null });
         narrKeyRef.current = 0;
         // 换票即作废在途请求：否则上一只的解读会落进这一只的卡片
         narrReqRef.current += 1;
-      }, [autoOpen, code]);
+      }, [autoOpen, code, paid]);
       // 等待计时：最大思考档下 1~2 分钟是正常的，不给计数器用户只会以为卡死
       const [waited, setWaited] = React.useState(0);
       React.useEffect(() => {
@@ -5418,7 +5475,7 @@ window.__ModuleLoader__.load({
       __test: {
         QuoteTable, QuoteDetail, IndexStrip, fieldText, stampText,
         // 解读块：点一次「分析」时它是被 seed 灌进来的，得能单独验「带回来就直接显示」
-        NarrBlock,
+        NarrBlock, narrStore,
         // 所属板块的悬停说明：拼装逻辑是纯函数，直接喂一份假数据就能断言格式
         sectorHint, avgText,
         // 自选表的排序与盈亏：三者都是纯函数，能直接喂数据断言，

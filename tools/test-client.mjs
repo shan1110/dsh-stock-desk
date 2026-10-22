@@ -57,6 +57,13 @@ globalThis.window.localStorage = {
   setItem: (k, v) => { memStore.set(k, String(v)); },
   removeItem: (k) => { memStore.delete(k); },
 };
+// sessionStorage：解读结果的跨页面缓存。切页回来不该重新等两分钟，这条要有地方验
+const sessStore = new Map();
+globalThis.window.sessionStorage = {
+  getItem: (k) => (sessStore.has(k) ? sessStore.get(k) : null),
+  setItem: (k, v) => { sessStore.set(k, String(v)); },
+  removeItem: (k) => { sessStore.delete(k); },
+};
 globalThis.document = {
   querySelector: () => null,
   createElement: () => ({ dataset: {}, textContent: '', remove() {} }),
@@ -272,7 +279,7 @@ const { quoteDate, todayKey, nextRefreshSec, RefreshMeter, applyDraftEdit, Quote
   BreadthBar, LimitGrid, BoardGrid, BoardDrill, Kline, klineChart, minuteChart, chartPick, chartYTicks, CH,
   DEFAULT_BARS, MIN_BARS, ZOOM_STEP, zoomWindow, panWindow,
   desk, DeskPage, DeskButton, Pill, SettingsTab, Settings, pillFlag, clampPillPos, sectorHint,
-  PillView, isPillClick, nextIndexCode, heldRows, pillAnchor, swipeStep } = mod.__test ?? {};
+  PillView, isPillClick, nextIndexCode, heldRows, pillAnchor, swipeStep, narrStore } = mod.__test ?? {};
 check('导出了自检入口 __test',
   Boolean(QuoteDetail && QuoteTable && IndexStrip && fieldText && positionRows
     && BreadthBar && LimitGrid && BoardGrid && BoardDrill && desk && DeskPage && DeskButton && Pill));
@@ -2814,7 +2821,13 @@ console.log('\n【价格提醒】命中判定与交易时段门禁\n');
     && /onAnalyze\?\.\(q\.code, true\)/.test(SRC));
   check('分析请求按档位带 paid=0/1', /paid=\$\{paid \? 1 : 0\}/.test(SRC));
   check('免费档的解读请求带 paid=0', /if \(!paid\) qs\.push\("paid=0"\)/.test(SRC));
-  check('换档位时作废旧解读', /setSt\(\{ phase: "idle", data: null, err: null \}\); \}, \[code, paid\]/.test(SRC));
+  // 换档位/换票时必须按 code+paid 重新取缓存：取不到就清空，绝不能把上一档的解读留着。
+  // 缓存键带 paid，免费档与付费档内容不同，不能互相顶替
+  check('换档位时作废旧解读',
+    /\[code, paid\]/.test(SRC)
+    && /const hit = narrStore\.get\(code, paid\)/.test(SRC)
+    && /setSt\(hit \? \{ phase: "ok", data: hit, err: null \} : \{ phase: "idle"/.test(SRC),
+    '');
   check('分析面板标出当前档位', /anaModePaid/.test(SRC) && /anaModeFree/.test(SRC));
 }
 
@@ -2864,6 +2877,45 @@ console.log('\n【价格提醒】命中判定与交易时段门禁\n');
   check('带回的解读直接显示，不用再点第二次', txt.includes('先看结论：现在不是加仓的时候')
     && txt.includes('要等收盘站上十日线再谈'), txt.slice(0, 120));
   check('已经带回解读时不再显示「生成解读」按钮', !txt.includes('生成解读'), '');
+}
+
+// ---- 切页回来解读不能丢 ------------------------------------------------------
+{
+  // 用户原话：「我重新回到行情台我的解读怎么没了」。DeskPage 卸载会把组件 state 清掉，
+  // 一次解读要一两分钟，重来一遍代价太大，所以结果要存 sessionStorage。
+  const payload = {
+    narration: {
+      summary: '缓存过的解读', advice: [{ q: 'buy', verdict: '等一下', text: '等等看' }],
+      why: [], observations: [], glossary: {}, caveat: '',
+    },
+    route: { provider: 'gy', model: 'm' },
+  };
+  narrStore.set('sh600519', false, payload);
+  check('解读写进 sessionStorage 后能取回', narrStore.get('sh600519', false)?.narration?.summary === '缓存过的解读');
+  check('免费档与付费档分开存（内容不同）', narrStore.get('sh600519', true) === null);
+  check('缓存键带当天日期，昨天的解读不会贴到今天',
+    [...sessStore.keys()].some((k) => new RegExp(`^stock-desk\\.narr\\.${todayKey()}\\.`).test(k)),
+    [...sessStore.keys()].join(','));
+  check('没存过的票返回 null，不会伪造一份',
+    narrStore.get('sz000001', false) === null);
+
+  // 过期就不复用：解读是对着那一刻的价格写的，隔太久数字会对不上
+  const staleKey = [...sessStore.keys()].find((k) => k.includes('sz000002.0'));
+  sessStore.set(`stock-desk.narr.${todayKey()}.sz000002.0`, JSON.stringify({
+    at: Date.now() - 31 * 60 * 1000, data: { narration: { summary: '旧话' } },
+  }));
+  check('超过 30 分钟的旧解读不再复用', narrStore.get('sz000002', false) === null, String(staleKey));
+
+  // 挂载时应当直接看到缓存内容，不需要再点「生成解读」
+  const oldFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => ({
+    ok: true,
+    json: async () => ({ ok: true, data: String(url).includes('/narrate') ? { available: true } : {} }),
+  });
+  const m = await globalThis.__mountLive(globalThis.__entry, 'NarrBlock', { code: 'sh600519', paid: false });
+  globalThis.fetch = oldFetch;
+  const txt = strings(m.tree).join('|');
+  check('切页回来后解读直接显示出来', txt.includes('缓存过的解读'), txt.slice(0, 120));
 }
 
 // ---- 结论 -----------------------------------------------------------------
