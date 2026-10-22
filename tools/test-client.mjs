@@ -3672,6 +3672,32 @@ console.log('\n【价格提醒】命中判定与交易时段门禁\n');
               check("第一句含「今天：」与动作", body7.includes("今天：") && body7.includes("持有"), "");
               check("改口那句带价位", body7.includes("7.69"), "");
             } finally { globalThis.fetch = old7; }
+          // 支持与反对：七行都在，标记分支持/反对/判不了
+          {
+            const old8 = globalThis.fetch;
+            try {
+              const bb = {
+                items: [
+                  { key: "BB.edge", side: "bull", state: "ok", text: "形态有正边缘" },
+                  { key: "BB.ev", side: "bear", state: "ok", text: "期望 -0.01 R，不是正的" },
+                  { key: "BB.risk", side: "none", state: "unk", text: "没查公告，不等于没有" },
+                ],
+                bull: 1, bear: 1, unknown: 1,
+              };
+              globalThis.fetch = async (url) => {
+                const payload = String(url).includes("/narrate")
+                  ? { narration: { summary: "测试摘要" } }
+                  : { ...MIN_ANA, decision: DEC, balance: bb };
+                return { ok: true, status: 200, json: async () => ({ ok: true, data: payload }) };
+              };
+              const m8 = await globalThis.__mountLive(entry, "CanAdd", { code: "sz002739", autoOpen: true });
+              const rows8 = m8.all((n) => n.props?.["data-bb"] !== undefined).map((n) => n.props["data-bb"]);
+              check("账本三行都渲染", rows8.join(",") === "BB.edge,BB.ev,BB.risk", rows8.join(","));
+              const body8 = JSON.stringify(m8.tree);
+              check("三种标记都出现", body8.includes("支持") && body8.includes("反对") && body8.includes("判不了"), "");
+              check("汇总句点破条数不代表结论", body8.includes("条数不代表结论") || body8.includes("分量不同"), "");
+            } finally { globalThis.fetch = old8; }
+          }
           }
           }
           }

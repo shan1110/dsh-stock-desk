@@ -214,6 +214,26 @@ const ids = allowedIds(A);
     check("提示词要求按编号引用总起句", SYSTEM_PROMPT.includes("BR.do") && SYSTEM_PROMPT.includes("不许自己另写一句摘要"));
   }
 
+  // 支持与反对：七条编号放行，标签带「支持 / 反对 / 判不了」
+  {
+    const bb = {
+      items: [
+        { key: "BB.edge", side: "bull", state: "ok", text: "形态有正边缘" },
+        { key: "BB.ev", side: "bear", state: "ok", text: "期望 -0.01 R，不是正的" },
+        { key: "BB.risk", side: "none", state: "unk", text: "没查公告，不等于没有" },
+      ],
+      bull: 1, bear: 1, unknown: 1,
+    };
+    const A14 = { ...A4, balance: bb };
+    const ids14 = allowedIds(A14);
+    check("账本的编号都放行", bb.items.every((x) => ids14.has(x.key)), bb.items.map((x) => x.key).join(","));
+    const lb4 = idLabels(A14);
+    check("标签写清这一条站哪边", /^支持：/.test(lb4.get("BB.edge")) && /^反对：/.test(lb4.get("BB.ev")), lb4.get("BB.ev"));
+    check("判不了的那条也照实标", /^判不了：/.test(lb4.get("BB.risk")), lb4.get("BB.risk"));
+    check("没有账本时不放行 BB.*", ![...allowedIds(A4)].some((x) => x.startsWith("BB.")));
+    check("提示词禁止只挑支持的那几条讲", SYSTEM_PROMPT.includes("BB.edge") && SYSTEM_PROMPT.includes("不许只挑支持那几条讲"));
+  }
+
   // 付费台账：编号放行、标签分清改了/参照、提示词三条纪律
   {
     const L1 = { changed: [{ key: 'finance', label: '财务体检', effect: 'veto', text: '2 条报表硬伤 → 不买、不加仓' }], observe: ['资金流', '估值分位'], absent: [] };

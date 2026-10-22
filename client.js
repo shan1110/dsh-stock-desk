@@ -371,6 +371,11 @@ window.__ModuleLoader__.load({
       ocStreak: "最坏要能扛住连亏 {a} 次（概率 {b}%）",
       ocNote: "假设：先碰到上下边界就按计划处理，都没碰按到期平仓；十次是同一套条件的重复抽样，不是十只票 —— 同一只票的连续交易高度相关，真实连亏会更集中",
       brTitle: "一句话",
+      bbTitle: "支持与反对（成不成立的都列）",
+      bbBull: "支持",
+      bbBear: "反对",
+      bbUnk: "判不了",
+      bbNote: "支持 {a} 条、反对 {b} 条 —— 条数不代表结论，分量不同：公告与财务是门，其余是参考",
       opTitle: "四种做法放在一起",
       opWhat: "做法",
       opUp: "先到上方",
@@ -949,6 +954,11 @@ window.__ModuleLoader__.load({
       ocStreak: "You must survive a {a}-trade losing streak (chance {b}%)",
       ocNote: "Assumes you act at the barriers and exit at the horizon otherwise; these are ten repeats of one setup, not ten different stocks — trades on the same stock are correlated, so real streaks are lumpier",
       brTitle: "In one line",
+      bbTitle: "For and against (including what failed)",
+      bbBull: "For",
+      bbBear: "Against",
+      bbUnk: "Unknown",
+      bbNote: "{a} for, {b} against — counts do not decide anything: the filing and financials are gates, the rest is context",
       opTitle: "Four ways side by side",
       opWhat: "Action",
       opUp: "If up first",
@@ -4538,6 +4548,26 @@ window.__ModuleLoader__.load({
       })();
 
       /**
+       * 支持与反对：七条判据并排，成不成立的都列。
+       *
+       * 为什么值得占一块地方：结论说「等」的时候，用户看到形态是正的、位置也不差，
+       * 就会怀疑是不是算错了。挡住它的通常是期望或大盘 —— 而这两条只有当它和另外五条并排时，
+       * 才看得出来是哪一条在挡。
+       */
+      const bbBlock = (() => {
+        const bb = d?.balance;
+        if (!bb?.items?.length) return null;
+        const line = (it) => h("div", { className: "skd-meta skd-bb-row", "data-bb": it.key },
+          h("span", { className: "skd-bb-mark " + (it.state === "ok" ? (it.side === "bull" ? "skd-up" : "skd-down") : "skd-dim") },
+            it.state === "ok" ? (it.side === "bull" ? T("bbBull") : T("bbBear")) : T("bbUnk")),
+          h("span", { className: "skd-bb-txt" }, it.text));
+        return h("div", { className: "skd-ana-sec skd-bb", "data-bb-n": `${bb.bull}-${bb.bear}` },
+          h("div", { className: "skd-d-gt" }, T("bbTitle")),
+          ...bb.items.map((it) => h("div", { key: it.key }, line(it))),
+          h("div", { className: "skd-meta skd-dim" }, fill(T("bbNote"), `${bb.bull}`, `${bb.bear}`)));
+      })();
+
+      /**
        * 改口条件：一个价、一个方向、一句「改成什么」。
        *
        * 为什么不并进「今天盯这几个价」：那一块是三个价位并列（止损、目标、修回线），
@@ -4822,6 +4852,8 @@ window.__ModuleLoader__.load({
                 narr.phase === "err" ? h("div", { className: "skd-meta" }, `${T("narrFailed")}：${narr.err}`) : null,
                 // 总起句排在结论之前：它就是「打开先看的那一句」
                 brBlock,
+                // 账本紧跟总起：总起给「为什么」，这里给「凭什么」的七条
+                bbBlock,
                 decBlock,
                 // 改口条件紧跟结论：这一屏只有这一个数是需要盯着的。
                 // 放到概率图之后会被读成「又一张图」，而它的用法是挂单/设提醒

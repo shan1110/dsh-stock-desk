@@ -12,6 +12,7 @@
 import { renderFacts, decisionLines, watchLines } from '../lib/facts.js';
 import { compareOptions } from '../lib/options.js';
 import { briefing } from '../lib/briefing.js';
+import { bullBear } from '../lib/balance.js';
 import { auditAnalysis, auditLine } from '../lib/audit.js';
 import { allowedIds, idLabels } from '../lib/narrate.js';
 
@@ -204,11 +205,50 @@ console.log('\n【四种做法的对比】');
   math.options.rows.find((r) => r.key === "hold").ifUp = 999;
   check("「不动」的上行金额与价位算不回来 → 报出来", codes(math).includes("op-math"), codes(math).join(","));
 
+  // ④b 账本与结论：同一个判断写了两遍时，两处必须一致
+  {
+    const A = stockA();
+    const plan = A.plan;
+    const bb = bullBear({ decision: A.decision, plan, paid: true, hasFinance: true, riskDays: 30 });
+    check("账本与结论一致时不报", !auditAnalysis({ ...A, balance: bb }).some((x) => x.code === "bb-vs-decision"),
+      auditLine(auditAnalysis({ ...A, balance: bb })));
+    const flipped = { ...bb, items: bb.items.map((x) => (x.key === "BB.ev" ? { ...x, side: "bull", state: "ok" } : x)) };
+    check("结论说期望不为正、账本却列成支持 → 报出来",
+      auditAnalysis({ ...A, balance: flipped }).some((x) => x.code === "bb-vs-decision"),
+      auditAnalysis({ ...A, balance: flipped }).map((x) => x.code).join(","));
+    const riskUp = { ...bb, items: bb.items.map((x) => (x.key === "BB.fin" ? { ...x, side: "bull", state: "ok", text: "无硬伤" } : x)) };
+    check("财务门判了、账本却把它列成支持 → 报出来",
+      auditAnalysis({ ...A, decision: { ...A.decision, finance: { verdict: "不行", hard: 2, hits: [] } }, balance: riskUp })
+        .some((x) => x.code === "bb-vs-decision"));
+  }
+
   // ⑤ 事实表印了编号、解读层不放行（三次回归里最隐蔽的一次）
   const un = base();
   un.levels = { items: [] };
   un.keys = [];
   check("事实表印了白名单里没有的编号 → 报出来", codes(un).includes("facts-id-not-allowed"), codes(un).join(",").slice(0, 80));
+}
+
+console.log('\n【支持与反对】七条判据并排');
+{
+  const A = stockA();
+  const plan = A.plan;
+  const bbFree = bullBear({ decision: A.decision, plan, paid: false, hasFinance: false, riskDays: 30 });
+  check("七条判据都在", bbFree.items.length === 7, String(bbFree.items.length));
+  check("每条都有固定的编号", ["BB.edge", "BB.pos", "BB.ratio", "BB.ev", "BB.regime", "BB.risk", "BB.fin"]
+    .every((id) => bbFree.items.some((x) => x.key === id)), bbFree.items.map((x) => x.key).join(","));
+  check("没买付费时不把「没查」写成「没问题」",
+    bbFree.items.find((x) => x.key === "BB.risk").state === "unk" && bbFree.items.find((x) => x.key === "BB.fin").state === "unk",
+    bbFree.items.filter((x) => x.state === "unk").map((x) => x.key).join(","));
+  const bbPaid = bullBear({ decision: A.decision, plan, paid: true, hasFinance: true, riskDays: 30 });
+  check("买了付费才敢说「没有硬风险 / 没有硬伤」",
+    bbPaid.items.find((x) => x.key === "BB.risk").state === "ok" && bbPaid.items.find((x) => x.key === "BB.fin").state === "ok");
+  check("大盘否决落在反对那一栏", bbPaid.items.find((x) => x.key === "BB.regime").side === "bear");
+  const text = renderFacts({ ...A, balance: bbPaid }).join("\n");
+  check("事实表印出账本与汇总句", /【支持与反对】/.test(text) && /支持 \d+ 条成立/.test(text));
+  check("判不了的条目写成「判不了」，不写成「没问题」", /判不了/.test(text) || bbPaid.unknown === 0);
+  check("汇总句点破「条数不代表结论」", /条数多少不代表结论|分量不同/.test(text));
+  check("指数不给账本", bullBear({ decision: A.decision, plan, isIndex: true }) === null);
 }
 
 const A = stockA();
