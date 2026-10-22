@@ -3267,10 +3267,22 @@ console.log('\n【价格提醒】命中判定与交易时段门禁\n');
   check('入口按钮带着代码，好定位是哪只票', openBtn?.props?.['data-analyze'] === QUOTE_STOCK.code,
     String(openBtn?.props?.['data-analyze']));
 
+  // 分析自己是一张卡片：标题是「能不能加仓」，里面装的才是 CanAdd
+  const pane = AnalysisPane({ q: QUOTE_STOCK, onClose: () => {} });
+  check('分析栏是独立卡片，带 data-ana-pane', clsOf(pane).includes('skd-ana-pane')
+    && pane.props?.['data-ana-pane'] === QUOTE_STOCK.code, clsOf(pane));
+  const paneTxt = texts(pane).join('|');
+  check('分析栏标题写「能不能加仓」，并带上这只票的名字',
+    paneTxt.includes('能不能加仓') && paneTxt.includes('贵州茅台'), paneTxt.slice(0, 80));
+  // BlockBoundary 是 class 组件，自检的 walk 不展开组件，这里直接看元素结构
+  const paneJson = JSON.stringify(pane);
+  check('分析栏里挂的是按票的分析块（带 code，且单独包了错误边界）',
+    paneJson.includes('"label":"能不能加仓"') && paneJson.includes('"autoOpen":true')
+    && paneJson.includes(QUOTE_STOCK.code), paneJson.slice(0, 160));
+
   check('DeskPage 用三栏：分析只在 focusAna 命中当前票时出现',
     /splitView\(selQ \? h\(QuoteDetail[\s\S]{0,4000}selQ && focusAna === selQ\.code \? h\(AnalysisPane/
-      .test(SRC), /splitView\(selQ \? h\(QuoteDetail/.test(SRC) ? '找到了前半段，后半段没接上' : '连 splitView 调用都没找到');
-  check('点另一只票会收起分析栏（不留上一只的结论）',
+      .test(SRC), /splitView\(selQ \? h\(QuoteDetail/.test(SRC) ? '找到了前半段，后半段没接上' : '连 splitView 调用都没找到');  check('点另一只票会收起分析栏（不留上一只的结论）',
     /onPick: \(code\) => \{ setSel\(code\); setFocusAna\(\(f\) => \(f === code \? f : null\)\); \}/.test(SRC), '');
 }
 
