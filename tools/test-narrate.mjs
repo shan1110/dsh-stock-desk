@@ -1198,7 +1198,7 @@ check('提示词要求线与触发条件必须带数', SYSTEM_PROMPT.includes('K
 
 // 菜单组清单：每一类结论编号都必须能在菜单里出现（漏一类，模型就看不到那批数）
 {
-  const JUDGMENT = ["DEC", "SC", "OP", "BR", "HZ", "WT", "RG", "LD", "PV", "SD", "PN", "DIST", "PB", "AN", "INV", "OC", "BB", "SS"];
+  const JUDGMENT = ["DEC", "SC", "OP", "BR", "HZ", "WT", "RG", "LD", "PV", "SD", "PN", "DIST", "PB", "AN", "INV", "OC", "BB", "SS", "MS"];
   const fake = new Set(JUDGMENT.map((g) => `${g}.x`));
   const menu = idMenu(fake).join("\n");
   const missing = JUDGMENT.filter((g) => !menu.includes(`${g}.x`));

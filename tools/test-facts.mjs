@@ -1033,6 +1033,26 @@ pctConsistency();
   check("止损对照：没有数据时整节不出现", !/【止损放多远更划算】/.test(renderFacts(stockA()).join("\n")), "");
 }
 
+// 大盘分档：三档并列、今天那档标出来、样本不够不给概率
+{
+  const A = stockA();
+  A.decision = { ...(A.decision ?? {}), ratio: 0.9 };
+  A.mstate = { now: "weak", nowPos: 2.4, rows: [
+    { id: "MS.weak", state: "weak", n: 43, pUp: 44.2, pDown: 40.1, pFlat: 15.7, ev: -0.04, ok: true },
+    { id: "MS.mid", state: "mid", n: 94, pUp: 46.8, pDown: 38.9, pFlat: 14.3, ev: -0.06, ok: true },
+    { id: "MS.strong", state: "strong", n: 3, pUp: 66.7, pDown: 33.3, pFlat: 0, ev: 0.5, ok: false },
+  ] };
+  A.mstateText = "今天大盘弱（指数在近六十日区间 2.4%）；这一档历史上先碰上沿 44.2%（43 个样本），对照：大盘中性 46.8%";
+  const text = renderFacts(A).join("\n");
+  check("大盘分档：有这一节", /【大盘这样时，这只票怎么样】/.test(text), "");
+  check("大盘分档：三档各一行", /MS\.weak/.test(text) && /MS\.mid/.test(text) && /MS\.strong/.test(text), "");
+  check("大盘分档：今天那档标出来", /今天在这档/.test(text), "");
+  check("大盘分档：样本够的给胜率与样本量", /胜率 44\.2%/.test(text) && /样本 43 个/.test(text), "");
+  check("大盘分档：样本不够的不给概率", /不给概率/.test(text) && !/胜率 66\.7%/.test(text), "");
+  check("大盘分档：读法说明这不是因果", /不是因果/.test(text), "");
+  check("大盘分档：没有数据时整节不出现", !/【大盘这样时/.test(renderFacts(stockA()).join("\n")), "");
+}
+
 console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);
 process.exit(fail ? 1 : 0);
 

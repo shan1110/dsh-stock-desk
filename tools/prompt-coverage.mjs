@@ -22,7 +22,7 @@ import { collectAnalysis, INDEX_CODE } from '../lib/analysis.js';
 import { SYSTEM_PROMPT, allowedIds, idMenu } from '../lib/narrate.js';
 
 const fixtures = ['sz002739', 'sh600519'];
-const JUDGMENT = ['DEC', 'SC', 'OP', 'BR', 'HZ', 'WT', 'RG', 'LD', 'PV', 'SD', 'PN', 'DIST', 'PB', 'AN', 'INV', 'OC', 'BB', 'SS'];
+const JUDGMENT = ['DEC', 'SC', 'OP', 'BR', 'HZ', 'WT', 'RG', 'LD', 'PV', 'SD', 'PN', 'DIST', 'PB', 'AN', 'INV', 'OC', 'BB', 'SS', 'MS'];
 
 const marketFor = (fx) => ({
   async kline(c, o = {}) {
