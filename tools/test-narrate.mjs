@@ -262,6 +262,20 @@ const ids = allowedIds(A);
     check("提示词要求成本与条件一起说", SYSTEM_PROMPT.includes("WT.dear") && SYSTEM_PROMPT.includes("不许只讲成本"));
   }
 
+  // 弱档分层：成立才放行，标签带「只观察」
+  {
+    const okTree = { horizon: 10, pUp: 40, pDown: 40, pFlat: 20, ok: true, byWeakRs: {
+      strong: { n: 14, pUp: 61.5, meanR: 0.42, ok: true },
+      weak: { n: 11, pUp: 33.2, meanR: -0.51, ok: true } } };
+    const thinTree = { ...okTree, byWeakRs: { strong: { n: 3, ok: false }, weak: { n: 2, ok: false } } };
+    const A17 = { ...A4, decision: { ...A4.decision, trees: [okTree], primaryHorizon: 10 } };
+    check("弱档分层成立时放行两个编号", allowedIds(A17).has("RG.ws") && allowedIds(A17).has("RG.ww"));
+    check("标签写出「相对大盘强」与次数", /相对大盘强的 14 次/.test(idLabels(A17).get("RG.ws")), idLabels(A17).get("RG.ws"));
+    const A18 = { ...A4, decision: { ...A4.decision, trees: [thinTree], primaryHorizon: 10 } };
+    check("样本不足时不放行", !allowedIds(A18).has("RG.ws") && !allowedIds(A18).has("RG.ww"));
+    check("提示词写明只观察不许据此改动作", SYSTEM_PROMPT.includes("RG.ws") && SYSTEM_PROMPT.includes("只观察、不参与动作"));
+  }
+
   // 付费台账：编号放行、标签分清改了/参照、提示词三条纪律
   {
     const L1 = { changed: [{ key: 'finance', label: '财务体检', effect: 'veto', text: '2 条报表硬伤 → 不买、不加仓' }], observe: ['资金流', '估值分位'], absent: [] };

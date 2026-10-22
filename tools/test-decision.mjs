@@ -10,6 +10,7 @@
 import {
   firstPassage, rates, expectedValue, barriers, treeAt, stanceOf, buildDecision, regimeSizeScale,
   DECISION_HORIZONS, PRIMARY_HORIZON, MIN_REGIME_N, MIN_TREE_N, MAX_RISK_ATR, MAX_UP_ATR,
+  relativeStrengthAt,
 } from '../lib/decision.js';
 import { riskEvent, RISK_ANN_DAYS, HARD_RISK_KINDS } from '../lib/risk.js';
 
@@ -349,6 +350,36 @@ console.log('\n【12】大盘折扣的算式本身（纯函数，四个闸门逐
 
 
 
+
+
+console.log('\n【弱档里再切一刀】相对大盘强度');
+{
+  const mk = (n, drift, tag = '') => Array.from({ length: n }, (_, i) => {
+    const day = new Date(Date.UTC(2026, 0, 1) + i * 86400000).toISOString().slice(0, 10);
+    const close = 10 * (1 + drift) ** i;
+    return { date: tag + day, open: close, high: close, low: close, close };
+  });
+  const stock = mk(40, 0.01);
+  const rsStrong = relativeStrengthAt(stock, mk(40, 0.001));
+  check("跑赢大盘的每一天都记为强", rsStrong.slice(20).every((x) => x === "strong"), String(rsStrong[30]));
+  check("前二十根没有足够窗口，记 null 而不是猜", rsStrong.slice(0, 20).every((x) => x === null));
+  check("跑输大盘记为弱", relativeStrengthAt(stock, mk(40, 0.02)).slice(20).every((x) => x === "weak"));
+  check("缺指数就全空，不填前后值", relativeStrengthAt(stock, []).every((x) => x === null));
+  check("日期对不上全空", relativeStrengthAt(stock, mk(40, 0.01, "x")).every((x) => x === null));
+
+  // 分桶：12 个弱档样本，奇偶交替切成两半
+  const candles = mk(60, 0.002);
+  const regimeAt = candles.map((_, i) => (i < 21 ? null : "weak"));
+  const rsAt = candles.map((_, i) => (i < 21 ? null : (i % 2 ? "strong" : "weak")));
+  const c = firstPassage(candles, { horizon: 3, upPct: 5, downPct: 3, ratio: 1.67, from: 20, regimeAt, rsAt });
+  check("弱档总样本 = 两组之和", c.byRegime.weak.n === c.byWeakRs.strong.n + c.byWeakRs.weak.n,
+    `${c.byRegime.weak.n} = ${c.byWeakRs.strong.n} + ${c.byWeakRs.weak.n}`);
+  check("两组各一半", c.byWeakRs.strong.n === 6 && c.byWeakRs.weak.n === 6,
+    `${c.byWeakRs.strong.n}/${c.byWeakRs.weak.n}`);
+  const t = treeAt({ candles, from: 20, upPct: 5, downPct: 3, ratio: 1.67, regimeAt, rsAt, barriers: { up: { price: 10.5 }, down: { price: 9.7 } } }, 3);
+  check("样本不足八个时 ok 为 false，界面不印", t.byWeakRs.strong.ok === false && t.byWeakRs.weak.ok === false);
+  check("没有相对强度序列时两组都是空桶", firstPassage(candles, { horizon: 3, upPct: 5, downPct: 3, ratio: 1.67, from: 20, regimeAt }).byWeakRs.strong.n === 0);
+}
 
 console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);
 process.exitCode = fail === 0 ? 0 : 1;

@@ -213,7 +213,25 @@ console.log('\n【四种做法的对比】');
 {
   console.log('\n【等的代价】等不是免费的');
 {
+  console.log('\n【弱档分层】只观察，不参与动作');
+{
   const A = stockA();
+  const tree = A.decision.trees[0];
+  const withRs = { ...tree, byWeakRs: {
+    strong: { n: 14, pUp: 61.5, pDown: 28.4, meanR: 0.42, ok: true },
+    weak: { n: 11, pUp: 33.2, pDown: 41.1, meanR: -0.51, ok: true },
+  } };
+  const A2 = { ...A, decision: { ...A.decision, trees: [withRs] } };
+  const text = renderFacts(A2).join("\n");
+  check("两组都印出", /RG\.ws/.test(text) && /RG\.ww/.test(text));
+  check("写明只观察不参与动作", /只观察、不参与动作/.test(text));
+  check("差的 0.93 R 摆在同一屏上", text.includes("+0.42") && text.includes("-0.51"));
+  const thin = { ...tree, byWeakRs: { strong: { n: 5, pUp: 60, pDown: 20, meanR: 0.3, ok: false }, weak: { n: 4, pUp: 30, pDown: 50, meanR: -0.4, ok: false } } };
+  const text2 = renderFacts({ ...A, decision: { ...A.decision, trees: [thin] } }).join("\n");
+  check("样本不足八次的两组都不印", !/RG\.ws/.test(text2) && !/RG\.ww/.test(text2));
+}
+
+const A = stockA();
   const tree = A.decision.trees[0];
   const w = waitCost({ close: 8.05, entry: 8.35, tree, side: "wait" });
   check("三条代价都在（买贵 / 等不到 / 白等）", ["WT.dear", "WT.miss", "WT.flat"].every((id) => w.items.some((x) => x.key === id)),
