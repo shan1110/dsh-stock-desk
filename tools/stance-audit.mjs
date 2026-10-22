@@ -67,7 +67,24 @@ for (let cut = 120; cut + HORIZON <= day.length; cut += step) {
   const c0 = day[cut - 1].close;
   const c1 = day[cut - 1 + HORIZON].close;
   const ret = Number.isFinite(c0) && c0 > 0 && Number.isFinite(c1) ? ((c1 - c0) / c0) * 100 : null;
-  rows.push({ cut, date: day[cut - 1].date, side, ret, pUp: r.data?.decision?.trees?.find((t) => t.horizon === (r.data?.decision?.primaryHorizon ?? 10))?.pUp ?? null });
+  const d = r.data?.decision;
+  const upPx = d?.up?.price;
+  const downPx = d?.down?.price;
+  // 首达：窗口内先碰到哪一边。同一天两边都碰到，按「先到下沿」算 ——
+  // 这是保守约定，也是决策层 R 的口径（同一天双触时不能假装先到上面）
+  let path = null;
+  if (Number.isFinite(upPx) && Number.isFinite(downPx)) {
+    for (let k = 0; k < HORIZON && cut + k < day.length; k++) {
+      const b = day[cut + k];
+      const hitUp = b.high >= upPx;
+      const hitDown = b.low <= downPx;
+      if (hitDown) { path = 'down'; break; }
+      if (hitUp) { path = 'up'; break; }
+    }
+    if (!path) path = 'flat';
+  }
+  const tree = (d?.trees ?? []).find((t) => t.horizon === (d?.primaryHorizon ?? 10));
+  rows.push({ cut, date: day[cut - 1].date, side, ret, path, pUpSaid: tree?.pUp ?? null });
 }
 
 const ok = rows.filter((x) => x.side && Number.isFinite(x.ret));
@@ -103,6 +120,32 @@ for (const [side, list] of [...bySide.entries()].sort((a, b) => b[1].length - a[
     + `${(thin ? '—' : `${up.toFixed(0)}%`).padStart(12)}`
     + `${(thin || stats(list).t === null ? '—' : stats(list).t.toFixed(2)).padStart(9)}`);
 }
+// ---- 首达口径：与产品说的一致（三个价位、先碰哪边），而不是 N 日后收盘
+const paths = rows.filter((x) => x.side && x.path);
+if (paths.length >= MIN_N * 2) {
+  console.log(`\n【首达口径】窗口 ${HORIZON} 个交易日，同一天双触按先到下沿算`);
+  console.log('结论'.padEnd(12) + '次数'.padStart(6) + '先碰上沿'.padStart(12) + '先碰下沿'.padStart(12) + '两边都没碰'.padStart(14) + '当时说的胜率'.padStart(16));
+  const line = (label, list) => {
+    const n = list.length;
+    const u = (list.filter((x) => x.path === 'up').length / n) * 100;
+    const dn = (list.filter((x) => x.path === 'down').length / n) * 100;
+    const f = 100 - u - dn;
+    const said = list.filter((x) => Number.isFinite(x.pUpSaid));
+    const saidAvg = said.length ? said.reduce((a, b) => a + b.pUpSaid, 0) / said.length : null;
+    const thin = n < MIN_N;
+    console.log(`${label.padEnd(12)}${String(n).padStart(6)}`
+      + `${(thin ? '样本不够' : `${u.toFixed(1)}%`).padStart(12)}`
+      + `${(thin ? '—' : `${dn.toFixed(1)}%`).padStart(12)}`
+      + `${(thin ? '—' : `${f.toFixed(1)}%`).padStart(14)}`
+      + `${(thin || saidAvg === null ? '—' : `${saidAvg.toFixed(1)}%`).padStart(16)}`);
+    return thin ? null : { n, u, dn };
+  };
+  for (const [side, list] of [...new Set(paths.map((x) => x.side))].map((z) => [z, paths.filter((x) => x.side === z)])) line(side, list);
+  line('全部样本', paths);
+  // 关键：把「当时说的胜率」与「实际先碰上沿的比例」并排，差多少一目了然
+  console.log('  （最后一列是当天决策层自己说的「先到上方」概率；与实测并排才知道它准不准）');
+}
+
 const errs = rows.filter((x) => x.error);
 if (errs.length) console.log(`\n算不出来的 ${errs.length} 个（第一个：${errs[0].error}）`);
 
