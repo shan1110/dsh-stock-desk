@@ -129,7 +129,9 @@ console.log('\n【7】边界：上沿取够远的最近压力，太远就退 ATR
   check('荒唐远的止损被封在 2.5 个 ATR', near(b3.down.price, close - atr * MAX_RISK_ATR, 0.01), String(b3.down.price));
   check('封住时编号换成 K.stopCap', b3.down.id === 'K.stopCap' && b3.down.capped === true, b3.down.id);
   const b4 = barriers({ close, atr, levels: lv([mk('R.ok', 10.6)]), exit: { stop: 9.5, stopId: 'S.lo20' } });
-  check('止损本身够近时原样用', b4.down.id === 'S.lo20' && b4.down.price === 9.5, `${b4.down.id}@${b4.down.price}`);
+  check('止损本身够近时用 K.stop（这个价在关键价位表里就是 K.stop），依据单独记',
+    b4.down.id === 'K.stop' && b4.down.price === 9.5 && b4.down.basis === 'S.lo20',
+    `${b4.down.id}@${b4.down.price}@${b4.down.basis}`);
 }
 
 console.log('\n【8】结论规则：破止损压过一切');
@@ -216,4 +218,5 @@ console.log('\n【11】总装：大盘分档不足 MIN_REGIME_N 时不参与结�
 
 console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);
 process.exit(fail ? 1 : 0);
+
 

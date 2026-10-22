@@ -109,7 +109,7 @@ function stockA() {
     decision: {
       ok: true, close: 8.05, atr: 0.2, primaryHorizon: 10,
       up: { id: 'R.ma20', price: 8.35, synthetic: false, capped: false, distPct: 3.73, distAtr: 1.5, pct: 3.73, atrMult: 1.5 },
-      down: { id: 'S.lo20', price: 7.69, synthetic: false, capped: false, breached: false, distPct: -4.47, distAtr: -1.8, pct: 4.47, atrMult: 1.8 },
+      down: { id: 'K.stop', basis: 'S.lo20', price: 7.69, synthetic: false, capped: false, breached: false, distPct: -4.47, distAtr: -1.8, pct: 4.47, atrMult: 1.8 },
       ratio: 0.83,
       ev: { point: -0.01, low: -0.2, high: 0.19, beWin: 54.5 },
       regime: { usable: true, now: 'weak', label: '大盘弱档', pos: 30, veto: true, n: 16, pUp: 43.8, pDown: 37.5, pFlat: 18.7, ciUp: [20, 68], meanR: -0.44, winShare: 43.8 },
@@ -123,7 +123,7 @@ function stockA() {
       ],
       stance: { side: 'wait', key: 'wait-regime', note: '这套赔率在历史上是正的，但当前这个大盘档位下它变成负的' },
       watch: [
-        { id: 'S.lo20', role: 'stop', price: 7.69, note: '跌破就走，这条是这套结论的失效点' },
+        { id: 'K.stop', role: 'stop', price: 7.69, note: '跌破就走，这条是这套结论的失效点' },
         { id: 'R.ma20', role: 'target', price: 8.35, note: '碰到先按止盈处理，不要在这里加' },
       ],
       sizing: { riskBudgetPct: 1, riskPct: 4.47, maxPositionPct: 22 },
@@ -171,6 +171,12 @@ console.log('== 个股：有决策时');
   check('四条门槛逐条给成立 / 不成立', /1\) 形态边缘\s+成立/.test(text) && /2\) 位置\s+不成立/.test(text));
   check('加仓位没凑齐时写清卡在哪几条', /卡在：/.test(text), text.match(/卡在：.*/)?.[0]);
   check('关键价位那行按编号给出', /K\.stop/.test(text));
+  // 编号必须能查回同一个价：以前 DEC.down 挂 S.lo20 但价是 7.69（S.lo20 本身 7.95），
+  // 用户在位置表看到 7.95、在结论里看到「7.69（S.lo20）」，结论就没法执行
+  check('止损的编号与关键价位表里的价对得上',
+    /DEC\.down[\s\S]{0,60}K\.stop/.test(text) && /K\.stop\s+7\.69/.test(text),
+    text.match(/DEC\.down.*/)?.[0]);
+  check('止损写明依据是 S.lo20 再减一个 ATR 缓冲', /由 S\.lo20 再减一个 ATR 缓冲算出/.test(text));
   check('没有出现 index 专用说法', !/指数不能买卖/.test(text) && !/指数没有涨跌停/.test(text));
 }
 
