@@ -389,6 +389,37 @@ console.log('\n== 大盘折扣：仓位那一行只说一个数，折扣单独�
   check('折扣为 1（只缩不放）时也不出这一行', !L4.some((x) => /DEC\.sizeWhy/.test(x)), '');
 }
 
+console.log('\n== 事件否决：公告里的硬风险挡住建仓/加仓，理由要落到具体一条');
+{
+  const mk = (risk) => {
+    const A = stockA();
+    A.decision = { ...A.decision, risk };
+    return A;
+  };
+  const one = mk({ veto: true, days: 30, items: [{ date: '2026-10-08', risk: '监管处罚-立案调查', title: '关于收到立案告知书的公告', ageDays: 14 }] });
+  const l = renderFacts(one).find((x) => /DEC\.riskVeto/.test(x)) ?? '';
+  check('写明是哪一条、几天前', /2026-10-08/.test(l) && /立案调查/.test(l) && /14 天前/.test(l), l.slice(0, 70));
+  check('写明规则（多少天内、哪几类）', /30 天内/.test(l) && /退市风险/.test(l), '');
+  check('说清只压「加」不压「减」', /要不要减，仍由上面的止损与赔率决定/.test(l), '');
+  check('不许说成「基本面不好」这类推测', !/基本面/.test(l), '');
+
+  const two = mk({ veto: true, days: 30, items: [
+    { date: '2026-10-08', risk: '监管处罚-立案调查', title: 'a', ageDays: 14 },
+    { date: '2026-10-15', risk: '平仓风险', title: 'b', ageDays: 7 },
+  ] });
+  const L2 = renderFacts(two);
+  const more = L2.filter((x) => /还有 2026-10-15/.test(x));
+  check('有多条时把第二条也列出来', more.length === 1, String(more.length));
+
+  const none = mk(null);
+  check('没有事件时不出这一行', !renderFacts(none).some((x) => /DEC\.riskVeto/.test(x)), '');
+  // 免费档拿不到公告，risk 是 undefined：这一行同样不该出现
+  const A3 = stockA();
+  A3.decision = { ...A3.decision };
+  delete A3.decision.risk;
+  check('decision 上没有 risk 字段时也不出这一行', !renderFacts(A3).some((x) => /DEC\.riskVeto/.test(x)), '');
+}
+
 console.log('\n== 三档持有期各自的结论：不一致时必须点出来');
 {
   const hz = (side, ev, n, isPrimary, horizon, extra = {}) => ({ horizon, ok: true, n, isPrimary, ev: { point: ev, low: ev, high: ev, beWin: 50 }, stance: { side, key: 'k' }, ...extra });

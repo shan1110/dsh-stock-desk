@@ -11,6 +11,7 @@ import {
   firstPassage, rates, expectedValue, barriers, treeAt, stanceOf, buildDecision, regimeSizeScale,
   DECISION_HORIZONS, PRIMARY_HORIZON, MIN_REGIME_N, MIN_TREE_N, MAX_RISK_ATR, MAX_UP_ATR,
 } from '../lib/decision.js';
+import { riskEvent, RISK_ANN_DAYS, HARD_RISK_KINDS } from '../lib/risk.js';
 
 let pass = 0, fail = 0;
 const check = (name, cond, extra = '') => {
@@ -181,9 +182,55 @@ console.log('\n【9】结论规则：空仓的五条路径');
   check('大盘那一档是负的 → 不建仓', stanceOf({ ...base, ev: evOk, regimeVeto: true }).key === 'wait-regime');
   check('样本不足 → 等，且说明是样本问题', stanceOf({ ...base, ev: evOk, tree: { ok: false } }).key === 'wait-sample');
   check('算不出赔率 → 等，且说明是距离问题', stanceOf({ ...base, ev: { point: null, beWin: null }, tree }).key === 'wait-barrier');
+  // 事件否决：公告里的硬风险挡在建仓这一侧，赔率再正也不动
+  check('有硬风险事件 → 不建仓', stanceOf({ ...base, ev: evOk, riskVeto: true }).key === 'wait-risk-event');
+  check('大盘否决先于事件否决（先命中的理由更该说）',
+    stanceOf({ ...base, ev: evOk, regimeVeto: true, riskVeto: true }).key === 'wait-regime');
+  // 只压「加」不压「减」：破止损 + 有硬风险，仍然离场
+  const s6 = stanceOf({ held: true, close: 8.9, exit: { stop: 9 }, hold: { state: 'trim' }, plan: { ok: true }, ev: { point: 1, low: 0.5, beWin: 33 }, tree: { ok: true, downPrice: 9 }, riskVeto: true });
+  check('破止损仍然离场，事件风险不拦减仓', s6.side === 'exit' && s6.key === 'exit-stop', `${s6.side}/${s6.key}`);
+  const s7 = stanceOf({ held: true, close: 10, exit: { stop: 9 }, hold: { state: 'hold' }, plan: { ok: true }, ev: { point: 1, low: 0.5, beWin: 33 }, tree: { ok: true, downPrice: 9 }, riskVeto: true });
+  check('四门成立但有事 → 不加仓，降为拿着', s7.side === 'hold' && s7.key === 'hold-risk-event', `${s7.side}/${s7.key}`);
+  const s8 = stanceOf({ held: true, close: 10, exit: { stop: 9 }, hold: { state: 'hold' }, plan: { ok: true }, ev: { point: -0.2, low: -0.3, beWin: 33 }, tree: { ok: true, downPrice: 9 }, riskVeto: true });
+  check('赔率为负时仍然减仓，不被事件否决盖住', s8.side === 'trim' && s8.key === 'trim-ev', `${s8.side}/${s8.key}`);
 }
 
-console.log('\n【10】总装：规则顺序与大盘分档只降不升');
+console.log('\n【10】事件否决：公告里的硬风险怎么变成一条规则');
+{
+  const base = '2026-10-22';
+  const ann = (risks) => ({ risks });
+  const r = (date, risk) => ({ date, risk, title: 't' });
+
+  const hard = riskEvent({ announcements: ann([r('2026-10-08', '监管处罚-立案调查')]), baseDate: base });
+  check('立案调查在 30 天内 → 否决', hard?.veto === true && hard.items.length === 1, JSON.stringify(hard?.items?.[0]));
+  check('给出距今天数（按最后交易日算，不是按今天）', hard?.items?.[0]?.ageDays === 14, String(hard?.items?.[0]?.ageDays));
+
+  const soft = riskEvent({ announcements: ann([r('2026-10-08', '限售解禁'), r('2026-10-01', '减持预披露'), r('2026-09-30', '业绩预告')]), baseDate: base });
+  check('解禁/减持/业绩预告不进否决（否则否决变成常态）', soft === null, JSON.stringify(soft));
+
+  const old = riskEvent({ announcements: ann([r('2026-08-01', '监管处罚-立案调查')]), baseDate: base });
+  check('超过 30 天的立案调查不再否决', old === null, JSON.stringify(old?.items?.[0]));
+
+  const edge = riskEvent({ announcements: ann([r('2026-09-22', '监管处罚-立案调查')]), baseDate: base });
+  check(`正好第 ${RISK_ANN_DAYS} 天仍然算（边界含等号）`, edge?.veto === true, String(edge?.items?.[0]?.ageDays));
+
+  const future = riskEvent({ announcements: ann([r('2026-11-01', '监管处罚-立案调查')]), baseDate: base });
+  check('未来日期不算（数据写错不该当「刚刚发生」）', future === null, JSON.stringify(future?.items?.[0]));
+
+  const noDate = riskEvent({ announcements: ann([{ risk: '监管处罚-立案调查', title: 't' }]), baseDate: base });
+  check('没有日期的风险不算（解析失败不能把人挡在门外）', noDate === null);
+
+  check('没有公告段时返回 null（免费档）', riskEvent({ announcements: null, baseDate: base }) === null);
+  check('公告段里没有风险条目时返回 null', riskEvent({ announcements: ann([]), baseDate: base }) === null);
+  check('最后一根 K 线日期缺失时返回 null', riskEvent({ announcements: ann([r('2026-10-08', '监管处罚-立案调查')]), baseDate: null }) === null);
+
+  const two = riskEvent({ announcements: ann([r('2026-10-01', '平仓风险'), r('2026-10-15', '退市风险')]), baseDate: base });
+  check('多条命中时按「最近优先」排序', two?.items?.[0]?.risk === '退市风险', two?.items?.map((x) => x.risk).join(','));
+  check('规则文案写明窗口与类别', /30 天/.test(two?.rule ?? '') && /立案调查/.test(two?.rule ?? '') && /退市风险/.test(two?.rule ?? ''), two?.rule);
+  check('硬风险名单就是这三类', HARD_RISK_KINDS.join(',') === '立案调查,平仓风险,退市风险', HARD_RISK_KINDS.join(','));
+}
+
+console.log('\n【11】总装：规则顺序与大盘分档只降不升');
 {
   const candles = trend(300, 0.3);
   const close = candles.at(-1).close;
@@ -268,5 +315,6 @@ console.log('\n【12】大盘折扣的算式本身（纯函数，四个闸门逐
 
 console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);
 process.exit(fail ? 1 : 0);
+
 
 

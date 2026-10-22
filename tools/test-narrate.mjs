@@ -120,6 +120,19 @@ const ids = allowedIds(A);
       SYSTEM_PROMPT.includes('DEC.byHz') && SYSTEM_PROMPT.includes('三档不一致时必须把不一致说出来'));
   }
 
+  // 事件否决：只有真被公告挡住时才放行，且必须能被替换成「值 + 含义」
+  {
+    const RISK = { veto: true, days: 30, items: [{ date: '2026-10-08', risk: '监管处罚-立案调查', title: 'x', ageDays: 14 }] };
+    const A6 = { ...A4, decision: { ...D, risk: RISK } };
+    check('有事故事件时放行 DEC.riskVeto', allowedIds(A6).has('DEC.riskVeto'));
+    const lb = idLabels(A6).get('DEC.riskVeto') ?? '';
+    check('标签写明哪一条、几天前', /2026-10-08/.test(lb) && /立案调查/.test(lb) && /14 天前/.test(lb), lb.slice(0, 60));
+    check('标签写明规则与「只压加不压减」', /30 天/.test(lb) && /要不要减仍看止损与赔率/.test(lb), lb.slice(0, 90));
+    check('humanize 能把它换掉，不留原始编号', !/DEC\.riskVeto/.test(humanize('看这个 DEC.riskVeto 吧', idLabels(A6))), humanize('看这个 DEC.riskVeto 吧', idLabels(A6)));
+    check('没有事故事件时不放行', !allowedIds(A4).has('DEC.riskVeto'));
+    check('提示词要求说清「事情不是价格」', SYSTEM_PROMPT.includes('DEC.riskVeto') && SYSTEM_PROMPT.includes('只压「加」不压「减」'));
+  }
+
   const lbl = idLabels(A4);
   check('DEC.action 渲染成带引号的动作词', lbl.get('DEC.action') === '「暂时不动手」', lbl.get('DEC.action'));
   check('DEC.ev 渲染成「平均几 R，区间多少」', /平均.*个风险单位.*区间/.test(lbl.get('DEC.ev') ?? ''), lbl.get('DEC.ev'));
@@ -772,6 +785,7 @@ const ids = allowedIds(A);
 
 console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);
 process.exit(fail ? 1 : 0);
+
 
 
 
