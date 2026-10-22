@@ -81,6 +81,24 @@ const ids = allowedIds(A);
   check('大盘分档与盯盘价的编号进白名单', ids4.has('REG.p') && ids4.has('REG.veto') && ids4.has('W.stop') && ids4.has('W.target'));
   check('分档否决时给出 DEC.veto', ids4.has('DEC.veto'));
   check('分档没否决时不给 DEC.veto', !allowedIds({ ...A, decision: { ...D, regime: { ...D.regime, veto: false } } }).has('DEC.veto'));
+  // 大盘折扣：只有真被折扣时才放行 DEC.sizeWhy；折扣为 1 或没有分档时一律不给
+  {
+    const SZ = { riskBudgetPct: 1, riskPct: 4.85, maxPositionPct: 15.5, basePositionPct: 20.6, regimeScale: 0.75, regimeRatio: 0.75, regimeCapped: false, regimeN: 17, regimeLabel: '大盘弱档' };
+    const withDisc = { ...A4, decision: { ...D, sizing: SZ } };
+    check('有折扣时放行 DEC.sizeWhy', allowedIds(withDisc).has('DEC.sizeWhy'));
+    const lb = idLabels(withDisc).get('DEC.sizeWhy') ?? '';
+    check('折扣标签写明比例、样本数、折后与折前', /0\.75 倍/.test(lb) && /17 次样本/.test(lb) && /15\.5%/.test(lb) && /20\.6%/.test(lb), lb);
+    const capped = idLabels({ ...A4, decision: { ...D, sizing: { ...SZ, regimeScale: 0.5, regimeRatio: 0.09, regimeCapped: true, maxPositionPct: 8, basePositionPct: 16 } } }).get('DEC.sizeWhy') ?? '';
+    check('撞下限时标签报实测比例', /0\.09 倍/.test(capped) && /按 0\.5 倍缩/.test(capped), capped);
+    check('折扣为 1 时不放行 DEC.sizeWhy',
+      !allowedIds({ ...A4, decision: { ...D, sizing: { ...SZ, regimeScale: 1, maxPositionPct: 20.6 } } }).has('DEC.sizeWhy'));
+    check('没有 sizing 字段时不放行（老快照兼容）',
+      !allowedIds({ ...A4, decision: { ...D, sizing: { riskBudgetPct: 1, riskPct: 4.59, maxPositionPct: 21.8 } } }).has('DEC.sizeWhy'));
+    check('提示词写明折扣是「可以买但仓要小」，不许说成「别买」',
+      SYSTEM_PROMPT.includes('DEC.sizeWhy') && SYSTEM_PROMPT.includes('可以买，但仓要小'));
+  }
+  check('提示词写明折扣是「可以买但仓要小」，不许说成「别买」',
+    SYSTEM_PROMPT.includes('DEC.sizeWhy') && SYSTEM_PROMPT.includes('可以买，但仓要小'));
   check('没有决策数据时这些编号一个都不放行', !allowedIds(A).has('DEC.ev') && !allowedIds(A).has('SC.up'));
 
   const lbl = idLabels(A4);
@@ -735,6 +753,7 @@ const ids = allowedIds(A);
 
 console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);
 process.exit(fail ? 1 : 0);
+
 
 
 

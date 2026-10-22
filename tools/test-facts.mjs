@@ -362,6 +362,33 @@ console.log('\n== 编号闭环：事实表印出来的每一个编号，模型�
   check('空仓时不放行持仓编号', !ids2.has('P.cost') && !ids2.has('P.shares'), [...ids2].filter((k) => k.startsWith('P.')).join(' '));
 }
 
+console.log('\n== 大盘折扣：仓位那一行只说一个数，折扣单独一行解释');
+{
+  // 两个变体：普通折扣（0.75）与撞下限（实测 0.09、只缩到 0.5）
+  const mk = (sz) => {
+    const A = stockA();
+    A.decision = { ...A.decision, sizing: { riskBudgetPct: 1, riskPct: 4.85, maxPositionPct: sz.max, basePositionPct: sz.base, ...sz } };
+    return A;
+  };
+  const L1 = renderFacts(mk({ base: 20.6, max: 15.5, regimeScale: 0.75, regimeRatio: 0.75, regimeCapped: false, regimeN: 17, regimeLabel: '大盘弱档' }));
+  const l1 = L1.find((x) => /DEC\.sizeWhy/.test(x)) ?? '';
+  check('有折扣时单独一行解释来源', /大盘弱档/.test(l1) && /0\.75 倍/.test(l1) && /17 次样本/.test(l1), l1.slice(0, 60));
+  check('解释里两个数都写清：折后与不折', /按 15\.5% 给/.test(l1) && /不按 20\.6% 给/.test(l1), l1.slice(0, 80));
+  check('说清「只缩不放」', /只缩不放/.test(l1), '');
+  const sizeLine = L1.find((x) => /^  DEC\.size\s/.test(x)) ?? '';
+  check('仓位那行只给折后一个数（不出现折前）', /15\.5%/.test(sizeLine) && !/20\.6%/.test(sizeLine), sizeLine.slice(0, 60));
+
+  const L2 = renderFacts(mk({ base: 16, max: 8, regimeScale: 0.5, regimeRatio: 0.09, regimeCapped: true, regimeN: 17, regimeLabel: '大盘弱档' }));
+  const l2 = L2.find((x) => /DEC\.sizeWhy/.test(x)) ?? '';
+  check('撞下限时报实测比例（0.09）而不是折扣（0.5）', /0\.09 倍/.test(l2) && /按 0\.5 倍缩/.test(l2), l2.slice(0, 80));
+  check('撞下限时说清「最小可执行」而不是「便宜了一半」', /最小可执行/.test(l2), '');
+
+  const L3 = renderFacts(mk({ base: 20.6, max: 20.6, regimeScale: null, regimeRatio: null, regimeCapped: false, regimeN: null, regimeLabel: null }));
+  check('没有折扣时不出这一行', !L3.some((x) => /DEC\.sizeWhy/.test(x)), '');
+  const L4 = renderFacts(mk({ base: 20.6, max: 20.6, regimeScale: 1, regimeRatio: 1.4, regimeCapped: false, regimeN: 17, regimeLabel: '大盘不弱档' }));
+  check('折扣为 1（只缩不放）时也不出这一行', !L4.some((x) => /DEC\.sizeWhy/.test(x)), '');
+}
+
 console.log('\n== 个股：算不出决策时');
 {
   const A = stockA();

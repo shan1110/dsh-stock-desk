@@ -355,6 +355,7 @@ window.__ModuleLoader__.load({
       decBeWin: "盈亏平衡胜率（已扣掉两边都没碰那一档）",
       decEv: "期望值",
       decSize: "仓位上限",
+      decSizeDisc: "已按大盘缩",
       decHeld: "你有这只票：上面的动作是对已有仓位说的。",
       decEmpty: "你没有这只票：上面的动作是「要不要建仓」说的。",
       decVeto: "全样本算出来是正，但当前大盘档位下是负的，所以结论降了一档。",
@@ -892,6 +893,7 @@ window.__ModuleLoader__.load({
       decBeWin: "Break-even win rate (net of the neither-barrier branch)",
       decEv: "Expected value",
       decSize: "Position cap",
+      decSizeDisc: "shrunk for the index",
       decHeld: "You hold this stock: the action above is about the existing position.",
       decEmpty: "You do not hold this stock: the action above is about whether to build one.",
       decVeto: "Positive on the full sample, negative in the current market bucket, so the call was downgraded one step.",
@@ -4423,7 +4425,12 @@ window.__ModuleLoader__.load({
           kv(T("decRisk"), `${px(x.down.price)} → ${px(x.close)}（${Math.abs(x.down.pct).toFixed(2)}%）`, "", "d3"),
           kv(T("decRatio"), `${x.ratio} : 1　${T("decBeWin")} ${x.ev.beWin}%`, "", "d4"),
           kv(T("decEv"), `${r(x.ev.point)} R（${r(x.ev.low)} ~ ${r(x.ev.high)}）`, "", "d5"),
-          kv(T("decSize"), Number.isFinite(x.sizing?.maxPositionPct) ? `${x.sizing.maxPositionPct}%` : "—", "", "d6"),
+          // 仓位上限已经含大盘折扣（事实表 DEC.size 与它是同一个数）。
+          // 折扣来源放在 title 里：数值只给一个，想知道为什么把鼠标放上去
+          kv(T("decSize"),
+            Number.isFinite(x.sizing?.maxPositionPct)
+              ? `${x.sizing.maxPositionPct}%${Number.isFinite(x.sizing?.regimeScale) && x.sizing.regimeScale < 1 ? `（${T("decSizeDisc")} ${x.sizing.regimeScale}×）` : ""}`
+              : "—", "", "d6"),
           h("div", { className: "skd-meta" }, x.position?.held ? T("decHeld") : T("decEmpty")),
           x.regime?.veto ? h("div", { className: "skd-meta" }, T("decVeto")) : null);
       })() : null;
@@ -6885,6 +6892,7 @@ window.__ModuleLoader__.load({
     };
   },
 });
+
 
 
 

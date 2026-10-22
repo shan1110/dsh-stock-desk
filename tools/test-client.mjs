@@ -3701,6 +3701,18 @@ console.log('\n【价格提醒】命中判定与交易时段门禁\n');
       check('没有 acts 时一行都不出现',
         m2.all((n) => n.props?.['data-act'] !== undefined).length === 0,
         String(m2.all((n) => n.props?.['data-act'] !== undefined).length));
+
+      // 仓位上限：有折扣时数字后面标出折扣倍数，且与事实表的折后值一致
+      globalThis.fetch = async (url) => {
+        const payload = String(url).includes('/narrate')
+          ? { narration: { summary: '测试摘要' } }
+          : { ...MIN_ANA, decision: { ...DEC, sizing: { riskBudgetPct: 1, riskPct: 4.85, maxPositionPct: 15.5, basePositionPct: 20.6, regimeScale: 0.75, regimeRatio: 0.75, regimeCapped: false, regimeN: 17, regimeLabel: '大盘弱档' } } };
+        return { ok: true, status: 200, json: async () => ({ ok: true, data: payload }) };
+      };
+      const m3 = await globalThis.__mountLive(entry, 'CanAdd', { code: 'sz002739', autoOpen: true });
+      const t3 = JSON.stringify(m3.tree);
+      check('仓位行用的是折后数字（不是折前）', t3.includes('15.5%') && !t3.includes('20.6%'), '');
+      check('仓位行标出「已按大盘缩」', t3.includes('已按大盘缩') && t3.includes('0.75'), '');
     } finally { globalThis.fetch = oldFetch; }
   }
 }

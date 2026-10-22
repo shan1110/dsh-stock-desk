@@ -8,7 +8,7 @@
  * 3. 结论规则的顺序 —— 破止损必须压过一切，大盘分档只能降档不能升档。
  */
 import {
-  firstPassage, rates, expectedValue, barriers, treeAt, stanceOf, buildDecision,
+  firstPassage, rates, expectedValue, barriers, treeAt, stanceOf, buildDecision, regimeSizeScale,
   DECISION_HORIZONS, PRIMARY_HORIZON, MIN_REGIME_N, MIN_TREE_N, MAX_RISK_ATR, MAX_UP_ATR,
 } from '../lib/decision.js';
 
@@ -230,6 +230,32 @@ console.log('\n【11】总装：大盘分档不足 MIN_REGIME_N 时不参与结�
   check('分档只能降档：没有否决时结论不受影响', d.regime.veto === false || d.stance.key.endsWith('regime'),
     `${d.regime.veto}/${d.stance.key}`);
   check('MIN_TREE_N 是整棵树的门槛', d.trees.every((t) => t.ok === (t.n >= MIN_TREE_N)));
+  // 大盘折扣：只在「建仓 + 分档够用 + 两边期望都为正」时才算，算出来必须是「只缩不放、下限一半」
+  check('建仓且分档够用时期望比换算成折扣', d.sizing.regimeScale === null
+    || (d.sizing.regimeScale >= 0.5 && d.sizing.regimeScale <= 1), String(d.sizing.regimeScale));
+  check('折后仓位 = 折前 × 折扣（一位小数）',
+    d.sizing.regimeScale === null
+      ? d.sizing.maxPositionPct === d.sizing.basePositionPct
+      : near(d.sizing.maxPositionPct, Math.round(d.sizing.basePositionPct * d.sizing.regimeScale * 10) / 10, 0.001),
+    `${d.sizing.basePositionPct} × ${d.sizing.regimeScale} = ${d.sizing.maxPositionPct}`);
+}
+
+console.log('\n【12】大盘折扣的算式本身（纯函数，四个闸门逐条钉住）');
+{
+  check('持有那一侧不算折扣（加仓有自己的四条门槛）',
+    regimeSizeScale({ held: true, usable: true, evPoint: 0.3, evRegimePoint: 0.15 }) === null);
+  check('分档样本不够时不算折扣',
+    regimeSizeScale({ held: false, usable: false, evPoint: 0.3, evRegimePoint: 0.15 }) === null);
+  check('全样本期望不为正时不算折扣',
+    regimeSizeScale({ held: false, usable: true, evPoint: -0.1, evRegimePoint: 0.15 }) === null);
+  check('这一档期望不为正时不算折扣（那时结论已经降档了）',
+    regimeSizeScale({ held: false, usable: true, evPoint: 0.3, evRegimePoint: -0.05 }) === null);
+  check('期望减半 → 仓位减半', regimeSizeScale({ held: false, usable: true, evPoint: 0.4, evRegimePoint: 0.2 }) === 0.5);
+  check('期望是 0.62 倍 → 0.62', regimeSizeScale({ held: false, usable: true, evPoint: 0.4, evRegimePoint: 0.248 }) === 0.62);
+  check('只缩不放：这一档更好也按 1 算',
+    regimeSizeScale({ held: false, usable: true, evPoint: 0.2, evRegimePoint: 0.5 }) === 1);
+  check('下限一半：这一档几乎没期望也只缩到 0.5',
+    regimeSizeScale({ held: false, usable: true, evPoint: 1.0, evRegimePoint: 0.05 }) === 0.5);
 }
 
 console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);
