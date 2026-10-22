@@ -363,6 +363,14 @@ window.__ModuleLoader__.load({
       decConsensus: "机构一致目标价 {a} 元，比现价低 {b}% —— 共识看不到上行空间，所以标准仓降成试仓。",
       decRevision: "最新研报把目标价{a}，{b} —— 卖方在下修预期，标准仓降成试仓。",
       decFinanceBlock: "报表有 {a} 处硬伤（{b}），所以这一步先不动 —— 它说的是生意，不是价格。",
+      ocCounts: "十次里约 {a} 次赚 {b} R",
+      ocLose: "{n} 次亏 1 R",
+      ocFlat: "{n} 次白跑",
+      ocTotal: "合计 {n} R",
+      ocMoney: "按单笔亏 {b}% 总资金算约 {a}%",
+      ocStreak: "最坏要能扛住连亏 {a} 次（概率 {b}%）",
+      ocNote: "假设：先碰到上下边界就按计划处理，都没碰按到期平仓；十次是同一套条件的重复抽样，不是十只票 —— 同一只票的连续交易高度相关，真实连亏会更集中",
+      ocTitle: "照着做十次会怎样",
       invTitle: "改口条件（只有一条）",
       invPrice: "{a} → 改成「{b}」",
       invIndex: "上证站上 {a} 点 → 改成「{b}」",
@@ -927,6 +935,14 @@ window.__ModuleLoader__.load({
       decConsensus: "Consensus target {a} is {b}% below the price: no upside seen, so a standard position becomes a trial position.",
       decRevision: "The latest note moved its target {a}, {b}: the sell side is cutting, so a standard position becomes a trial position.",
       decFinanceBlock: "The statements carry {a} hard defects ({b}), so this step waits. It is about the business, not the price.",
+      ocCounts: "About {a} of 10 win {b} R",
+      ocLose: "{n} lose 1 R",
+      ocFlat: "{n} go nowhere",
+      ocTotal: "Net {n} R",
+      ocMoney: "about {a}% of capital at {b}% risk per trade",
+      ocStreak: "You must survive a {a}-trade losing streak (chance {b}%)",
+      ocNote: "Assumes you act at the barriers and exit at the horizon otherwise; these are ten repeats of one setup, not ten different stocks — trades on the same stock are correlated, so real streaks are lumpier",
+      ocTitle: "If you did this ten times",
       invTitle: "One thing that changes the call",
       invPrice: "{a} → the call becomes {b}",
       invIndex: "SSE above {a} → the call becomes {b}",
@@ -4519,6 +4535,33 @@ window.__ModuleLoader__.load({
       })();
 
       /**
+       * 照着做十次：把概率换成次数。
+       *
+       * 为什么不并进概率图：图上那三个百分比是「先碰到哪一边」，而这里回答的是
+       * 「照它做十次，赚几次、亏几次、最坏连亏几次」。后者要一次乘法和一次连亏概率，
+       * 让用户在图上看百分比自己乘，乘出来的数与期望值对不上 —— 那正是要避免的第二套数。
+       *
+       * 数字全部来自 `lib/outcome.js`；界面只拼装。
+       */
+      const ocBlock = (() => {
+        const o = d?.outcome;
+        if (!o) return null;
+        const money = Number.isFinite(o.totalPct)
+          ? fill(T("ocMoney"), `${o.totalPct > 0 ? "+" : ""}${o.totalPct}`, `${o.riskPct}`)
+          : null;
+        return h("div", { className: "skd-ana-sec skd-oc", "data-oc": `${o.nWin}-${o.nLose}-${o.nFlat}` },
+          h("div", { className: "skd-d-gt" }, T("ocTitle")),
+          h("div", { className: "skd-meta skd-oc-line" },
+            fill(T("ocCounts"), `${o.nWin}`, `${o.winR}`),
+            `　${fill(T("ocLose"), `${o.nLose}`)}　${fill(T("ocFlat"), `${o.nFlat}`)}`),
+          h("div", { className: "skd-meta skd-oc-total" },
+            fill(T("ocTotal"), `${o.totalR > 0 ? "+" : ""}${o.totalR}`),
+            money ? `　${money}` : ""),
+          o.maxLoseStreak ? h("div", { className: "skd-meta skd-dim" }, fill(T("ocStreak"), `${o.maxLoseStreak}`, `${o.streakPct}`)) : null,
+          h("div", { className: "skd-meta skd-dim" }, T("ocNote")));
+      })();
+
+      /**
        * 付费台账：一句话 + 展开看明细。
        *
        * 为什么要有：用户的原话是「付费分析和免费差不多」。这一块只回答「今天哪一条付费数据
@@ -4725,6 +4768,9 @@ window.__ModuleLoader__.load({
                 // 放到下面任何位置都会读成「又一块数据」
                 ledgerBlock,
                 scenarioChart({ d, held: Boolean(d.position?.held), hz: scHz, onHz: setScHz, sel: scSel, onSel: setScSel }),
+                // 十次结果紧贴概率图：它就是把图上那三个百分比换成次数。
+                // 隔开的话，读图的人不会把它当成同一件事的另一种说法
+                ocBlock,
                 // 个股诊断排在概率图后面：先给「三种走法与概率」，再给「它在同行里的位置」，
                 // 顺序反了会让人以为四维得分是动作的依据（它不是）
                 dgBlock,
@@ -7078,6 +7124,9 @@ window.__ModuleLoader__.load({
     };
   },
 });
+
+
+
 
 
 

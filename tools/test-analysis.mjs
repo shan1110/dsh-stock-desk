@@ -17,6 +17,7 @@ import { renderFacts } from '../lib/facts.js';
 import { targetRevision, CUT_PCT } from '../lib/consensus.js';
 import { paidLedger, ledgerLine } from '../lib/paidledger.js';
 import { invalidationFor, invalidationLine, actionWord } from '../lib/invalidate.js';
+import { outcomeStats, outcomeLine, streakProb } from '../lib/outcome.js';
 import { allowedIds, idLabels, humanize } from '../lib/narrate.js';
 
 let pass = 0, fail = 0;
@@ -333,6 +334,45 @@ check('指数门那一句写「点」不写「元」', invalidationLine(w2, '继
 check('价格门那一句写「元」', invalidationLine(b1, '建仓').includes('元'));
 check('没有条件时那一句也诚实（不给数）', invalidationLine(ib({ side: 'wait', key: 'wait-ev', evPoint: -0.01 }), '继续等').includes('没有触发价'));
 check('动作词能翻译六种动作', ['build', 'build-trial', 'add', 'hold', 'trim', 'exit'].every((s) => typeof actionWord(s, s) === 'string' && actionWord(s, s)));
+
+
+
+
+console.log('\n== 照着做十次：把概率换成次数（含连亏）');
+// 连亏概率不能给 p^k —— 那是「指定那 k 次都亏」，用户问的是「这十次里会不会遇到」
+{
+  const brute = (p, k, n) => { // 按概率加权的穷举，作为递推的对照
+    let hit = 0;
+    for (let mask = 0; mask < 2 ** n; mask += 1) {
+      let run = 0, ok = false, w = 1;
+      for (let i = 0; i < n; i += 1) {
+        const lose = (mask >> i) & 1;
+        w *= lose ? p : 1 - p;
+        if (lose) { run += 1; if (run >= k) ok = true; } else run = 0;
+      }
+      if (ok) hit += w;
+    }
+    return hit;
+  };
+  let mism = 0;
+  for (const p of [0.1, 0.3, 0.5, 0.7, 0.364]) for (const k of [2, 3, 4]) for (const n of [4, 6, 8, 10]) {
+    if (Math.abs(streakProb(p, k, n) - brute(p, k, n)) > 1e-12) mism += 1;
+  }
+  check('连亏概率与加权穷举一致（60 组）', mism === 0, `${mism} 组不一致`);
+  check('p=1 时只要 n≥k 就一定连亏', streakProb(1, 2, 10) === 1 && streakProb(1, 3, 2) === 0);
+  check('k 大于 n 时概率为 0', streakProb(0.5, 11, 10) === 0);
+
+  const o = outcomeStats({ tree: { pUp: 50.2, pDown: 33.7, pFlat: 16.1 }, sizing: { riskBudgetPct: 1 }, ratio: 0.78, evPoint: 0.03, side: 'build' });
+  check('十次里的次数按概率四舍五入', o.nWin === 5 && o.nLose === 3 && o.nFlat === 2, `${o.nWin}/${o.nLose}/${o.nFlat}`);
+  check('合计用历史口径（十次 × 每次期望）', o.totalR === 0.3, String(o.totalR));
+  check('同时给出计划口径，差额可解释', o.planTotalR === 0.55, String(o.planTotalR));
+  check('金额按单笔风险换算', o.totalPct === 0.3, String(o.totalPct));
+  check('连亏只报概率 ≥5% 的那一档', o.maxLoseStreak === 4 && o.streakPct === Math.round(streakProb(0.337, 4, 10) * 1000) / 10, `${o.maxLoseStreak}/${o.streakPct}`);
+  check('一句话里三个数都在', /5 次赚/.test(outcomeLine(o)) && /合计/.test(outcomeLine(o)) && /连亏/.test(outcomeLine(o)), outcomeLine(o));
+  check('空仓等待时不给「做十次」的数（那等于鼓励动手）', outcomeStats({ tree: { pUp: 50, pDown: 34, pFlat: 16 }, side: 'wait' }) === null);
+  check('缺概率时不编一个', outcomeStats({ tree: {}, side: 'build' }) === null);
+  check('没有单笔风险时不给金额（不假装知道本金）', outcomeStats({ tree: { pUp: 50, pDown: 34, pFlat: 16 }, ratio: 1, side: 'build' }).totalPct === null);
+}
 
 
 

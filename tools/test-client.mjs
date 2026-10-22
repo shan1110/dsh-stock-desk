@@ -3602,6 +3602,30 @@ console.log('\n【价格提醒】命中判定与交易时段门禁\n');
               check('那一行写清方向、价位与改成什么', body4.includes('跌破 7.69 元') && body4.includes('不建仓'), '');
               check('同时把「为什么它能改动作」写在下面', body4.includes('前提就不成立'), '');
             } finally { globalThis.fetch = old4; }
+
+          // 十次结果：次数、合计、连亏三行都在，数字来自程序
+          {
+            const old5 = globalThis.fetch;
+            try {
+              globalThis.fetch = async (url) => {
+                const payload = String(url).includes('/narrate')
+                  ? { narration: { summary: '测试摘要' } }
+                  : { ...MIN_ANA, decision: DEC, outcome: {
+                    trials: 10, nWin: 5, nLose: 3, nFlat: 2, winR: 0.78, loseR: 1,
+                    evR: 0.03, totalR: 0.3, planTotalR: 0.55, riskPct: 1, totalPct: 0.3,
+                    maxLoseStreak: 4, streakPct: 6.4,
+                  } };
+                return { ok: true, status: 200, json: async () => ({ ok: true, data: payload }) };
+              };
+              const m5 = await globalThis.__mountLive(entry, 'CanAdd', { code: 'sz002739', autoOpen: true });
+              const body5 = JSON.stringify(m5.tree);
+              const n5 = m5.all((n) => n.props?.['data-oc'] !== undefined).length;
+              check('十次结果块渲染出来并带 5-3-2', n5 === 1 && body5.includes('5-3-2'), String(n5));
+              check('写出十次里的次数与赔率', body5.includes('5 次赚 0.78 R') && body5.includes('3 次亏 1 R'), '');
+              check('写出合计与连亏', body5.includes('0.3 R') && body5.includes('连亏 4 次'), '');
+              check('带上「不是十只票」的假设', body5.includes('不是十只票'), '');
+            } finally { globalThis.fetch = old5; }
+          }
           }
             } finally { globalThis.fetch = old3; }
           }

@@ -9,6 +9,7 @@ import {
   SYSTEM_PROMPT, buildPrompt, allowedIds, checkText, validateNarration, narrate,
   explainTerms, idLabels, humanize, plainWords, maxReasoningEffort, ADVICE_VERDICT,
 } from '../lib/narrate.js';
+import { outcomeStats } from '../lib/outcome.js';
 
 let pass = 0, fail = 0;
 const check = (name, cond, extra = '') => {
@@ -165,6 +166,18 @@ const ids = allowedIds(A);
     check('humanize 能把它换掉', !/INV\.line/.test(humanize('看 INV.line', idLabels(A10))));
     check('没有改口条件时不放行', !allowedIds(A4).has('INV.line'));
     check('提示词要求只说一条、不许当观察项', SYSTEM_PROMPT.includes('INV.line') && SYSTEM_PROMPT.includes('不许再加第二个条件'));
+  }
+
+  // 十次结果：编号放行、标签带次数与假设
+  {
+    const O = outcomeStats({ tree: { pUp: 50.2, pDown: 33.7, pFlat: 16.1 }, sizing: { riskBudgetPct: 1 }, ratio: 0.78, evPoint: 0.03, side: "build" });
+    const A11 = { ...A4, outcome: O, decision: { ...D, stance: { side: "build", key: "build" } } };
+    check("有十次结果时放行 OC.ten", allowedIds(A11).has("OC.ten"));
+    const lb2 = idLabels(A11).get("OC.ten") ?? "";
+    check("标签写出赚几次、亏几次", /5 次赚/.test(lb2) && /3 次亏/.test(lb2), lb2.slice(0, 40));
+    check("标签带上「不是十只票」这句假设", /不是十只票/.test(lb2), lb2.slice(-60));
+    check("没有十次结果时不放行", !allowedIds(A4).has("OC.ten"));
+    check("提示词禁止自己乘胜率", SYSTEM_PROMPT.includes("OC.ten") && SYSTEM_PROMPT.includes("不许自己拿胜率乘一遍"));
   }
 
   // 付费台账：编号放行、标签分清改了/参照、提示词三条纪律
