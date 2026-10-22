@@ -42,7 +42,7 @@ const stubMarket = {
 const stubStore = { load: async () => ({ investoday: { enabled: true, apiKey: 'x'.repeat(32) } }) };
 
 /** 桩付费数据：形状与 investodaySnapshot 一致（{ok, data, quota, cached}） */
-const ivStub = (risks) => async () => ({
+const ivStub = (risks, reports = null) => async () => ({
   ok: true,
   quota: 0,
   cached: true,
@@ -50,6 +50,7 @@ const ivStub = (risks) => async () => ({
   data: {
     date: LAST,
     announcements: { n: 20, total: 295, risks, riskCount: risks.length, recent: [] },
+    reports,
     errors: {},
   },
 });
@@ -128,6 +129,51 @@ const hzBad = await collectAnalysis(
 );
 check('选了一个不存在的档位时退回默认', hzBad.data?.decision?.primaryHorizon === 10,
   String(hzBad.data?.decision?.primaryHorizon));
+
+console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);
+process.exitCode = fail === 0 ? 0 : 1;
+
+
+console.log('\n== 一致预期：只在「共识看不到上行空间」时把标准仓降成试仓');
+// 桩数据的末根收盘约 11.95，所以目标价 8 元 = 看不到空间，20 元 = 有空间
+const withRep = (over) => ({
+  n: 29, total: 29, institutions: 15, targetN: 29,
+  targetMedian: 12.5, targetMedianRecent: 12.4,
+  latest: { date: '2026-10-12', rating: '买入', target: 12.5 },
+  ...over,
+});
+const cRun = (reports) => collectAnalysis(
+  { market: stubMarket, store: stubStore, ivSnapshot: ivStub([], reports) },
+  'sz002739',
+  { paid: true },
+);
+const cBelow = await cRun(withRep({ targetMedianRecent: 8, targetMedian: 8 }));
+const cAbove = await cRun(withRep({ targetMedianRecent: 20, targetMedian: 20 }));
+check('共识目标价低于现价 → 标准仓降成试仓',
+  cBelow.data?.decision?.stance?.key === 'build-consensus', `${cBelow.data?.decision?.stance?.side}/${cBelow.data?.decision?.stance?.key}`);
+check('合计里带着共识差距', cBelow.data?.decision?.consensus?.gapPct < 0, String(cBelow.data?.decision?.consensus?.gapPct));
+check('共识高于现价时不改结论（不许拿它升档）',
+  cAbove.data?.decision?.stance?.key !== 'build-consensus' && cAbove.data?.decision?.consensus?.gapPct > 0,
+  `${cAbove.data?.decision?.stance?.key}/${cAbove.data?.decision?.consensus?.gapPct}`);
+check('免费档没有共识这一层', !free.data?.decision?.consensus, JSON.stringify(free.data?.decision?.consensus));
+
+const cStale = await cRun(withRep({ targetMedianRecent: 8, targetMedian: 8, latest: { date: '2025-12-01' } }));
+check('报告过期时不算共识', cStale.data?.decision?.consensus?.stale === true
+  && cStale.data?.decision?.stance?.key !== 'build-consensus', `${cStale.data?.decision?.consensus?.ageDays}天/${cStale.data?.decision?.stance?.key}`);
+const cThin = await cRun(withRep({ targetMedianRecent: 8, targetMedian: 8, targetN: 2 }));
+check('只有两家给目标价时不算共识', cThin.data?.decision?.consensus?.usable === false
+  && cThin.data?.decision?.stance?.key !== 'build-consensus', `${cThin.data?.decision?.consensus?.n}家/${cThin.data?.decision?.stance?.key}`);
+
+const lineC = renderFacts(cBelow.data).find((x) => /DEC\.consensus/.test(x)) ?? '';
+check('事实表写明目标价、基准与家数', /8\.00 元/.test(lineC) && /最近一次预期/.test(lineC) && /29 家/.test(lineC), lineC.slice(0, 70));
+check('事实表写明这条规则只降一档、不否决买入', /只降这一档/.test(lineC), '');
+const lineStale = renderFacts(cStale.data).find((x) => /DEC\.consensus/.test(x)) ?? '';
+check('过期时照实说「不参与结论」', /过期处理/.test(lineStale), lineStale.slice(0, 60));
+const lineThin = renderFacts(cThin.data).find((x) => /DEC\.consensus/.test(x)) ?? '';
+check('家数不够时照实说「按噪声处理」', /按噪声处理/.test(lineThin), lineThin.slice(0, 60));
+check('放行 DEC.consensus 编号并能被替换', allowedIds(cBelow.data).has('DEC.consensus')
+  && !humanize('看 DEC.consensus', idLabels(cBelow.data)).includes('DEC.consensus'),
+  (idLabels(cBelow.data).get('DEC.consensus') ?? '').slice(0, 50));
 
 console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);
 process.exitCode = fail === 0 ? 0 : 1;

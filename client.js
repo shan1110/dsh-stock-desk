@@ -360,6 +360,7 @@ window.__ModuleLoader__.load({
       decEmpty: "你没有这只票：上面的动作是「要不要建仓」说的。",
       decVeto: "全样本算出来是正，但当前大盘档位下是负的，所以结论降了一档。",
       decRiskVeto: "公告挡了一道：{a}出现过{b}，这段时间不建仓、不加仓 —— 它说的是事情，不是价格。",
+      decConsensus: "机构一致目标价 {a} 元，比现价低 {b}% —— 共识看不到上行空间，所以标准仓降成试仓。",
       decHzDiff: "换持有期结论会变：",
       scTitle: "三种走法与概率",
       hintSc: "把「上方多少、下方多少」这两个距离套到历史上每一个收盘价上，看那一天之后先碰到哪一边。非重叠取样，所以样本量比 K 线根数少。",
@@ -905,6 +906,7 @@ window.__ModuleLoader__.load({
       decEmpty: "You do not hold this stock: the action above is about whether to build one.",
       decVeto: "Positive on the full sample, negative in the current market bucket, so the call was downgraded one step.",
       decRiskVeto: "Blocked by an announcement: {b} in {a}. No entries or adds while that holds. It is about the event, not the price.",
+      decConsensus: "Consensus target {a} is {b}% below the price: no upside seen, so a standard position becomes a trial position.",
       decHzDiff: "The call changes with the holding period:",
       scTitle: "Three paths and their odds",
       hintSc: "The current up and down distances are applied to every historical close, counting which side was touched first. Windows do not overlap, so n is smaller than the bar count.",
@@ -4491,6 +4493,12 @@ window.__ModuleLoader__.load({
                 `最近 ${x.risk.days} 天内`,
                 `${x.risk.items?.[0]?.date ?? "—"} 的「${x.risk.items?.[0]?.risk ?? "风险事件"}」`))
             : null,
+          // 一致预期：只在付费档才有。正向空间不写（规则里它不改结论），
+          // 负向或不可用要写 —— 「有数据但没用」和「没这份数据」是两件事
+          x.consensus && (x.consensus.gapPct <= 0 || !x.consensus.usable)
+            ? h("div", { className: "skd-meta skd-consensus" },
+              fill(T("decConsensus"), `${x.consensus.target}`, `${Math.abs(x.consensus.gapPct)}`))
+            : null,
           // 三档持有期结论不一致时点出来：不点的话，做三天的人和做两个月的人
           // 看到的是同一句「暂时不动手」，而这两个人的答案其实不同。
           // 一致时不画 —— 三个一样的词并排放着只是噪音。
@@ -6961,6 +6969,7 @@ window.__ModuleLoader__.load({
     };
   },
 });
+
 
 
 

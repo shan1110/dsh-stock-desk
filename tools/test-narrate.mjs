@@ -99,6 +99,22 @@ const ids = allowedIds(A);
   }
   check('没有决策数据时这些编号一个都不放行', !allowedIds(A).has('DEC.ev') && !allowedIds(A).has('SC.up'));
 
+  // 一致预期：拿到目标价才放行，且标签必须说清「会不会改结论」
+  {
+    const C = { gapPct: -8.5, basis: 'recent', target: 10.93, n: 29, latestDate: '2026-10-12', ageDays: 10, stale: false, usable: true };
+    const A7 = { ...A4, decision: { ...D, consensus: C } };
+    check('有一致预期时放行 DEC.consensus', allowedIds(A7).has('DEC.consensus'));
+    const lb = idLabels(A7).get('DEC.consensus') ?? '';
+    check('标签写明基准与家数', /最近一次预期/.test(lb) && /29 家/.test(lb), lb.slice(0, 50));
+    check('负向时说明「降成试仓、不否决买入」', /降成试仓/.test(lb) && /不否决买入/.test(lb), lb.slice(40, 100));
+    const C2 = { ...C, gapPct: 36 };
+    const lb2 = idLabels({ ...A4, decision: { ...D, consensus: C2 } }).get('DEC.consensus') ?? '';
+    check('正向时明说「不改结论」', /不改结论/.test(lb2), lb2.slice(40, 100));
+    check('humanize 能把它换掉', !/DEC\.consensus/.test(humanize('看 DEC.consensus', idLabels(A7))), humanize('看 DEC.consensus', idLabels(A7)).slice(0, 40));
+    check('没有一致预期时不放行', !allowedIds(A4).has('DEC.consensus'));
+    check('提示词要求正向不许说成加仓理由', SYSTEM_PROMPT.includes('DEC.consensus') && SYSTEM_PROMPT.includes('不许说成加仓或买入理由'));
+  }
+
   // 三档持有期：不一致时必须点出来，一致时一句话带过
   {
     const HZ = [
@@ -783,12 +799,12 @@ const ids = allowedIds(A);
   check('输出骨架里也写了持仓要求', buildPrompt('表').includes('有持仓时必须点明'));
 }
 
+
+
+
+
+
+
+
 console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);
 process.exit(fail ? 1 : 0);
-
-
-
-
-
-
-
