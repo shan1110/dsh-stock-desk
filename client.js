@@ -383,6 +383,11 @@ window.__ModuleLoader__.load({
       opTitle: "四种做法放在一起",
       opOdds: "概率",
       opJourney: "中位第 {a} 天到 · 路上最深 {b}%",
+      opCardP: "{n} 的概率",
+      opCardMoney: "真发生了：这一行 {n} 元",
+      opCardDo: "该做什么：{n}",
+      opCardNoText: "这次没有解读文本，按事实表里这几条的规则执行",
+      opCardHint: "点下面任意一条，看它的概率、金额、路上要扛什么、真发生了怎么办",
       opJourneyFlat: "路上最深 {a}%",
       opOddsHint: "每行的概率口径不同，跟着数字看：",
       opWhat: "做法",
@@ -990,6 +995,11 @@ window.__ModuleLoader__.load({
       opTitle: "Four ways side by side",
       opOdds: "Odds",
       opJourney: "中位第 {a} 天到 · 路上最深 {b}%",
+      opCardP: "Odds of {n}",
+      opCardMoney: "If it happens: {n} for this row",
+      opCardDo: "What to do: {n}",
+      opCardNoText: "No narration this time — follow the rules in the fact sheet",
+      opCardHint: "Click any path below to see its odds, its money, the ride there, and what to do",
       opJourneyFlat: "路上最深 {a}%",
       opOddsHint: "Each row measures a different thing — read the definition with the number:",
       opWhat: "Action",
@@ -4717,102 +4727,6 @@ window.__ModuleLoader__.load({
           h("div", { className: "skd-meta skd-dim" }, T("ocNote")));
       })();
 
-      /**
-       * 四种做法的对比：不动 / 加一半 / 减一半 / 清仓 —— 每一行都可点，点开看这种做法下三种走法。
-       *
-       * 为什么是表而不是句子：用户问的是「持有能不能加、能不能减」，那是比较题。
-       * 为什么每一行可点：用户问的第二件事是「如果这么操作会有什么情况？每种情况的概率」。
-       * 表格只给两条路径的金额；点开一行之后给的是「这种做法 → 三种走法 → 概率 + 金额」，
-       * 正好是那句问话的形状。概率不因做法而变（同一组），所以点开看到的是同一个概率、不同的金额 ——
-       * 这个「概率不动、金额变」本身就是结论：做法只放大下注，不改变胜率。
-       *
-       * 数字全部来自 lib/options.js，界面不乘任何东西。选中项由 CanAdd 用 useState 管，
-       * 这里写成普通函数，测试可以直接调用它拿渲染结果（与 scenarioChart 同一个理由）。
-       */
-      function optTable({ d, sel, onSel, paths }) {
-        const t = d?.options;
-        if (!t?.rows?.length) return null;
-        const num = (v, tone) => h("td", { className: "skd-num " + (tone || "") }, (v > 0 ? "+" : "") + v);
-        const cur = t.rows.find((r) => r.key === sel) ?? t.rows.find((r) => r.key === t.best) ?? t.rows[0];
-        const pctOf = (v) => (Number.isFinite(v) ? `${v.toFixed(1)}%` : "—");
-        const yuan = (v) => (Number.isFinite(v) ? `${v > 0 ? "+" : ""}${v}` : "—");
-        // 一根条 + 概率 + 金额 + 这一档该做什么：四种做法共用同一组概率（设计如此：
-        // 换做法只改金额，不改「先碰到哪一边」的历史频率），所以「该做什么」也跟着同一组。
-        // 把两样并排放在一起，点一行就能同时看到「多大可能」和「真发生了怎么办」。
-        const pathOf = (sc) => (paths ?? []).find((x) => x.sc === sc)?.text ?? null;
-        // 路上是什么样：只有终点金额会把途中的难受全藏起来。
-        // 数从决策层那棵树上取，与事实表同一批 —— 不在这里重算
-        const tr = d?.decision?.trees?.find((t) => t.horizon === d.decision.primaryHorizon) ?? null;
-        const journeyOf = (tag) => {
-          if (!tr) return null;
-          const days = tag === "up" ? tr.medianUpDays : tag === "down" ? tr.medianDownDays : null;
-          const mae = tag === "up" ? tr.maeUpMedian : tag === "down" ? tr.maeDownMedian : tr.maeFlatMedian;
-          if (!Number.isFinite(mae)) return null;
-          const maeTxt = mae.toFixed(1);
-          return Number.isFinite(days)
-            ? fill(T("opJourney"), String(days), maeTxt)
-            : fill(T("opJourneyFlat"), maeTxt);
-        };
-        const bar = (tag, name, p, money, tone) => {
-          const doText = pathOf(tag);
-          return h("div", { className: "skd-op-bar-row", "data-op-bar": tag },
-            h("div", { className: "skd-sc-row" },
-              h("span", { className: "skd-sc-name" }, name),
-              h("span", { className: "skd-sc-track" },
-                h("span", { className: "skd-sc-fill " + (tone || ""), style: { width: `${Math.max(0, Math.min(100, p ?? 0))}%` } })),
-              h("span", { className: "skd-sc-val" }, `${pctOf(p)}　${yuan(money)}`)),
-            doText ? h("div", { className: "skd-op-do skd-meta skd-dim", "data-op-do": tag }, doText) : null,
-            journeyOf(tag) ? h("div", { className: "skd-op-journey skd-meta skd-dim", "data-op-journey": tag },
-              journeyOf(tag)) : null);
-        };
-        return h("div", { className: "skd-ana-sec skd-op", "data-op": t.rows.length, "data-op-sel": cur.key },
-          h("div", { className: "skd-d-gt" }, T("opTitle")),
-          h("table", { className: "skd-op-t" },
-            h("thead", null, h("tr", null,
-              h("th", null, T("opWhat")),
-              h("th", { className: "skd-num" }, T("opOdds")),
-              h("th", { className: "skd-num" }, T("opUp")),
-              h("th", { className: "skd-num" }, T("opDown")),
-              h("th", { className: "skd-num" }, T("opBarFlat")),
-              h("th", { className: "skd-num" }, T("opEv")))),
-            h("tbody", null, ...t.rows.map((r) => h("tr", {
-              key: r.key,
-              className: (r.key === t.best ? "skd-op-best" : "") + (r.key === cur.key ? " skd-op-cur" : ""),
-              "data-op-row": r.key,
-              "data-op-on": r.key === cur.key ? "1" : "0",
-              role: "button",
-              tabIndex: 0,
-              title: T("opClick"),
-              onClick: () => onSel?.(r.key),
-              onKeyDown: (e) => { if (e.key === "Enter" || e.key === " ") onSel?.(r.key); },
-            },
-            h("td", null, r.label),
-            // 每行一个概率，并把「这个数在说什么」放进 title：
-            // 口径不同的两个百分比并排而不标口径，就是在制造误读
-            h("td", {
-              className: "skd-num skd-op-odds",
-              "data-op-odds": r.odds?.pct === null || r.odds?.pct === undefined ? "" : String(r.odds.pct),
-              "data-op-odds-def": r.odds?.def ?? "",
-              title: r.odds?.def ? `${r.odds.def}${r.odds.n ? `（${r.odds.n} 次样本）` : ""}` : "",
-            }, r.odds?.pct === null || r.odds?.pct === undefined ? "—" : `${r.odds.pct}%`),
-            num(r.ifUp, r.ifUp > 0 ? "skd-up" : ""),
-            num(r.ifDown, r.ifDown < 0 ? "skd-down" : ""),
-            num(r.ifFlat, r.ifFlat < 0 ? "skd-down" : ""),
-            num(r.ev, r.ev > 0 ? "skd-up" : ""))))),
-          h("div", { className: "skd-op-detail", "data-op-detail": cur.key },
-            h("div", { className: "skd-meta skd-dim" }, fill(T("opDetail"), cur.label, `${yuan(cur.ev)}`)),
-            h("div", { className: "skd-meta skd-dim skd-op-odds-hint" }, T("opOddsHint")),
-            cur.odds ? h("div", { className: "skd-meta skd-op-odds-def", "data-op-odds-def-row": cur.key },
-              `${T("opOdds")}：${cur.odds.def} ${cur.odds.pct === null || cur.odds.pct === undefined ? "—" : `${cur.odds.pct}%`}`
-              + `${cur.odds.n ? `（${cur.odds.n} 次样本）` : ""}`) : null,
-            bar("up", T("opBarUp"), cur.pUp, cur.ifUp, "skd-up"),
-            bar("flat", T("opBarFlat"), cur.pFlat, cur.ifFlat, ""),
-            bar("down", T("opBarDown"), cur.pDown, cur.ifDown, "skd-down"),
-            t.flatKnown === false
-              ? h("div", { className: "skd-meta skd-dim" }, T("opFlatUnknown"))
-              : null),
-          h("div", { className: "skd-meta skd-dim" }, t.note));
-      }
 
       /**
        * 付费台账：一句话 + 展开看明细。
@@ -5061,7 +4975,7 @@ window.__ModuleLoader__.load({
                 // 过程紧跟在结局后面：先看各有几成，再看那几成中间怎么走
                 pnBlock,
                 // 四种做法紧跟在「十次」后面：都属「照做会怎样」，并排才有比较价值
-                optTable({ d, sel: opSel, onSel: setOpSel, paths: nPath }),
+                optTable({ d, sel: opSel, onSel: setOpSel, selPath: scSel, onSelPath: setScSel, paths: nPath }),
                 // 个股诊断排在概率图后面：先给「三种走法与概率」，再给「它在同行里的位置」，
                 // 顺序反了会让人以为四维得分是动作的依据（它不是）
                 dgBlock,
@@ -5181,6 +5095,132 @@ window.__ModuleLoader__.load({
      * 看个盘口都会看到「现在不该加」。拆成独立栏之后，只有点了「能不能加仓」
      * 才会出现，关掉也不影响详情。
      */
+    /**
+     * 四种做法的对比：不动 / 加一半 / 减一半 / 清仓 —— 每一行都可点，点开看这种做法下三种走法。
+     *
+     * 为什么是表而不是句子：用户问的是「持有能不能加、能不能减」，那是比较题。
+     * 为什么每一行可点：用户问的第二件事是「如果这么操作会有什么情况？每种情况的概率」。
+     * 表格只给两条路径的金额；点开一行之后给的是「这种做法 → 三种走法 → 概率 + 金额」，
+     * 正好是那句问话的形状。概率不因做法而变（同一组），所以点开看到的是同一个概率、不同的金额 ——
+     * 这个「概率不动、金额变」本身就是结论：做法只放大下注，不改变胜率。
+     *
+     * 数字全部来自 lib/options.js，界面不乘任何东西。选中项由 CanAdd 用 useState 管，
+     * 这里写成普通函数，测试可以直接调用它拿渲染结果（与 scenarioChart 同一个理由）。
+     */
+    function optTable({ d, sel, onSel, selPath = "up", onSelPath = () => {}, paths }) {
+      const t = d?.options;
+      if (!t?.rows?.length) return null;
+      const num = (v, tone) => h("td", { className: "skd-num " + (tone || "") }, (v > 0 ? "+" : "") + v);
+      const cur = t.rows.find((r) => r.key === sel) ?? t.rows.find((r) => r.key === t.best) ?? t.rows[0];
+      const pctOf = (v) => (Number.isFinite(v) ? `${v.toFixed(1)}%` : "—");
+      const yuan = (v) => (Number.isFinite(v) ? `${v > 0 ? "+" : ""}${v}` : "—");
+      // 一根条 + 概率 + 金额 + 这一档该做什么：四种做法共用同一组概率（设计如此：
+      // 换做法只改金额，不改「先碰到哪一边」的历史频率），所以「该做什么」也跟着同一组。
+      // 把两样并排放在一起，点一行就能同时看到「多大可能」和「真发生了怎么办」。
+      const pathOf = (sc) => (paths ?? []).find((x) => x.sc === sc)?.text ?? null;
+      // 路上是什么样：只有终点金额会把途中的难受全藏起来。
+      // 数从决策层那棵树上取，与事实表同一批 —— 不在这里重算
+      const tr = d?.decision?.trees?.find((t) => t.horizon === d.decision.primaryHorizon) ?? null;
+      const journeyOf = (tag) => {
+        if (!tr) return null;
+        const days = tag === "up" ? tr.medianUpDays : tag === "down" ? tr.medianDownDays : null;
+        const mae = tag === "up" ? tr.maeUpMedian : tag === "down" ? tr.maeDownMedian : tr.maeFlatMedian;
+        if (!Number.isFinite(mae)) return null;
+        const maeTxt = mae.toFixed(1);
+        return Number.isFinite(days)
+          ? fill(T("opJourney"), String(days), maeTxt)
+          : fill(T("opJourneyFlat"), maeTxt);
+      };
+      const bar = (tag, name, p, money, tone) => {
+        const doText = pathOf(tag);
+        const on = tag === selPath;
+        return h("div", {
+          className: "skd-op-bar-row" + (on ? " skd-op-bar-on" : ""),
+          "data-op-bar": tag,
+          "data-op-bar-on": on ? "1" : "0",
+          role: "button",
+          tabIndex: 0,
+          title: T("opClick"),
+          onClick: () => onSelPath(tag),
+          onKeyDown: (e) => { if (e.key === "Enter" || e.key === " ") onSelPath(tag); },
+        },
+          h("div", { className: "skd-sc-row" },
+            h("span", { className: "skd-sc-name" }, name),
+            h("span", { className: "skd-sc-track" },
+              h("span", { className: "skd-sc-fill " + (tone || ""), style: { width: `${Math.max(0, Math.min(100, p ?? 0))}%` } })),
+            h("span", { className: "skd-sc-val" }, `${pctOf(p)}　${yuan(money)}`)),
+          doText ? h("div", { className: "skd-op-do skd-meta skd-dim", "data-op-do": tag }, doText) : null,
+          journeyOf(tag) ? h("div", { className: "skd-op-journey skd-meta skd-dim", "data-op-journey": tag },
+            journeyOf(tag)) : null);
+      };
+      return h("div", { className: "skd-ana-sec skd-op", "data-op": t.rows.length, "data-op-sel": cur.key },
+        h("div", { className: "skd-d-gt" }, T("opTitle")),
+        h("table", { className: "skd-op-t" },
+          h("thead", null, h("tr", null,
+            h("th", null, T("opWhat")),
+            h("th", { className: "skd-num" }, T("opOdds")),
+            h("th", { className: "skd-num" }, T("opUp")),
+            h("th", { className: "skd-num" }, T("opDown")),
+            h("th", { className: "skd-num" }, T("opBarFlat")),
+            h("th", { className: "skd-num" }, T("opEv")))),
+          h("tbody", null, ...t.rows.map((r) => h("tr", {
+            key: r.key,
+            className: (r.key === t.best ? "skd-op-best" : "") + (r.key === cur.key ? " skd-op-cur" : ""),
+            "data-op-row": r.key,
+            "data-op-on": r.key === cur.key ? "1" : "0",
+            role: "button",
+            tabIndex: 0,
+            title: T("opClick"),
+            onClick: () => onSel?.(r.key),
+            onKeyDown: (e) => { if (e.key === "Enter" || e.key === " ") onSel?.(r.key); },
+          },
+          h("td", null, r.label),
+          // 每行一个概率，并把「这个数在说什么」放进 title：
+          // 口径不同的两个百分比并排而不标口径，就是在制造误读
+          h("td", {
+            className: "skd-num skd-op-odds",
+            "data-op-odds": r.odds?.pct === null || r.odds?.pct === undefined ? "" : String(r.odds.pct),
+            "data-op-odds-def": r.odds?.def ?? "",
+            title: r.odds?.def ? `${r.odds.def}${r.odds.n ? `（${r.odds.n} 次样本）` : ""}` : "",
+          }, r.odds?.pct === null || r.odds?.pct === undefined ? "—" : `${r.odds.pct}%`),
+          num(r.ifUp, r.ifUp > 0 ? "skd-up" : ""),
+          num(r.ifDown, r.ifDown < 0 ? "skd-down" : ""),
+          num(r.ifFlat, r.ifFlat < 0 ? "skd-down" : ""),
+          num(r.ev, r.ev > 0 ? "skd-up" : ""))))),
+        h("div", { className: "skd-op-detail", "data-op-detail": cur.key },
+          h("div", { className: "skd-meta skd-dim" }, fill(T("opDetail"), cur.label, `${yuan(cur.ev)}`)),
+          h("div", { className: "skd-meta skd-dim skd-op-odds-hint" }, T("opOddsHint")),
+          cur.odds ? h("div", { className: "skd-meta skd-op-odds-def", "data-op-odds-def-row": cur.key },
+            `${T("opOdds")}：${cur.odds.def} ${cur.odds.pct === null || cur.odds.pct === undefined ? "—" : `${cur.odds.pct}%`}`
+            + `${cur.odds.n ? `（${cur.odds.n} 次样本）` : ""}`) : null,
+          // 选中的那一条路径：四件事摊在一起。用户问的是「有没有可能用可点击的方式
+          // 展示每种情况的可能性、概率」—— 点了只换一行字不算回答
+          (() => {
+            const p = selPath === "up" ? cur.pUp : selPath === "down" ? cur.pDown : cur.pFlat;
+            const money = selPath === "up" ? cur.ifUp : selPath === "down" ? cur.ifDown : cur.ifFlat;
+            const label = selPath === "up" ? T("opBarUp") : selPath === "down" ? T("opBarDown") : T("opBarFlat");
+            const doText = pathOf(selPath);
+            const n = tr?.n ?? cur.odds?.n ?? null;
+            return h("div", { className: "skd-op-card", "data-op-card": `${cur.key}/${selPath}` },
+              h("div", { className: "skd-op-card-t" },
+                `${fill(T("opCardP"), label)} ${pctOf(p)}`,
+                n === null ? "" : `（${n} 次样本）`),
+              h("div", { className: "skd-meta", "data-op-card-money": String(money) },
+                fill(T("opCardMoney"), `${yuan(money)}`)),
+              journeyOf(selPath) ? h("div", { className: "skd-meta skd-dim" }, journeyOf(selPath)) : null,
+              h("div", { className: "skd-meta", "data-op-card-do": selPath },
+                fill(T("opCardDo"), doText ?? T("opCardNoText"))),
+              h("div", { className: "skd-meta skd-dim skd-op-card-hint" }, T("opCardHint")));
+          })(),
+          bar("up", T("opBarUp"), cur.pUp, cur.ifUp, "skd-up"),
+          bar("flat", T("opBarFlat"), cur.pFlat, cur.ifFlat, ""),
+          bar("down", T("opBarDown"), cur.pDown, cur.ifDown, "skd-down"),
+          t.flatKnown === false
+            ? h("div", { className: "skd-meta skd-dim" }, T("opFlatUnknown"))
+            : null),
+        h("div", { className: "skd-meta skd-dim" }, t.note));
+    }
+
     function AnalysisPane({ q, paid = true, narrKey = 0, onNarrConsumed, onSwitchFree, onClose }) {
       if (!q) return null;
       return h("div", { className: "skd-d skd-ana-pane", "data-ana-pane": q.code },
@@ -7399,6 +7439,8 @@ window.__ModuleLoader__.load({
         // 三种走法那张图是普通函数：可以直接喂一份假决策拿渲染结果，
         // 断言「三行概率条 + 平衡线 + 点开的详情」都在
         scenarioChart,
+        // 四种做法那张表：普通函数，测试直接调用就能拿到卡片文本
+        optTable,
         // 配置页现在有两个入口，独立那个要能单独渲染出来才算数 ——
         // 它自己取 /state，跟整页那条路径不共享状态，整页绿了不代表它也绿。
         SettingsTab,

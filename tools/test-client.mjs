@@ -286,7 +286,7 @@ const { quoteDate, todayKey, nextRefreshSec, RefreshMeter, applyDraftEdit, Quote
   BreadthBar, LimitGrid, BoardGrid, BoardDrill, Kline, klineChart, minuteChart, chartPick, chartYTicks, CH,
   DEFAULT_BARS, MIN_BARS, ZOOM_STEP, zoomWindow, panWindow,
   desk, DeskPage, DeskButton, Pill, SettingsTab, Settings, pillFlag, clampPillPos, sectorHint,
-  PillView, isPillClick, nextIndexCode, heldRows, pillAnchor, swipeStep, narrStore, groupOf, nextGroupName, renamedGroups, nextRowCode, narrHistory, narrEntry, narrStamp, splitView, AnalysisPane, scenarioChart } = mod.__test ?? {};
+  PillView, isPillClick, nextIndexCode, heldRows, pillAnchor, swipeStep, narrStore, groupOf, nextGroupName, renamedGroups, nextRowCode, narrHistory, narrEntry, narrStamp, splitView, AnalysisPane, scenarioChart, optTable } = mod.__test ?? {};
 check('导出了自检入口 __test',
   Boolean(QuoteDetail && QuoteTable && IndexStrip && fieldText && positionRows
     && BreadthBar && LimitGrid && BoardGrid && BoardDrill && desk && DeskPage && DeskButton && Pill));
@@ -4145,4 +4145,66 @@ console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);
     /if \(!Number\.isFinite\(mae\)\) return null;/.test(SRC), "", "");
 }
 
+// 情况卡片：点一条路径，概率 / 金额 / 路上 / 怎么办 四件事在同一处
+{
+  const dict = localeRegs[0]?.dicts?.zh ?? {};
+  check("卡片：四行文案都在语言包里",
+    Boolean(dict.opCardP && dict.opCardMoney && dict.opCardDo && dict.opCardNoText),
+    Object.keys(dict).filter((k) => k.startsWith("opCard")).join(","));
+  check("卡片：三条路径的条本身可点", /onClick: \(\) => onSelPath\(tag\)/.test(SRC), "", "");
+  check("卡片：选中的那条加 class（否则点了看不出选中）", /skd-op-bar-on/.test(SRC), "", "");
+  check("卡片：与「三种走法」那张图共用一个选中态",
+    /selPath: scSel, onSelPath: setScSel/.test(SRC), "", "");
+  check("卡片：带 data 属性便于断言（做法/路径）",
+    /"data-op-card": `\$\{cur\.key\}\/\$\{selPath\}`/.test(SRC), "", "");
+  check("卡片：没解读文本时给一句兜底，而不是留空", /opCardNoText/.test(SRC), "", "");
+}
+
+// 情况卡片真渲染：直接把四种做法那张表画出来，看卡片里到底有什么
+{
+  const tree = {
+    horizon: 10, n: 204, pUp: 45.1, pDown: 47.1, pFlat: 7.8, medianUpDays: 3, medianDownDays: 3,
+    maeUpMedian: -0.88, maeDownMedian: -6.5, maeFlatMedian: -1.76, upDaysP75: 4, downDaysP75: 5,
+  };
+  const d = {
+    decision: { primaryHorizon: 10, trees: [tree] },
+    options: {
+      best: "hold", flatKnown: true, note: "四种做法问的不是同一个问题",
+      rows: [
+        { key: "hold", label: "不动", ifUp: 930, ifDown: -960, ifFlat: -173.89, ev: -30.66,
+          odds: { def: "先碰上方（首达）", pct: 45.1, n: 204 }, pUp: 45.1, pDown: 47.1, pFlat: 7.8 },
+        { key: "add", label: "加一半", ifUp: 1395, ifDown: -1440, ifFlat: -260.8, ev: -45.99,
+          odds: { def: "追加的那一半到期浮盈", pct: 44.1, n: 204 }, pUp: 45.1, pDown: 47.1, pFlat: 7.8 },
+      ],
+    },
+  };
+  const paths = [{ sc: "up", text: "先按止盈处理，减一部分" }];
+  const drawCard = (over = {}) => optTable({ d, sel: "hold", onSel: () => {}, selPath: "up", onSelPath: () => {}, paths, ...over });
+  const txt = (el) => JSON.stringify(el);
+
+  const card = (el) => collectEls(el).find((x) => x.props?.className === "skd-op-card");
+  const c1 = card(drawCard());
+  if (process.env.DBG) console.log(JSON.stringify(c1, null, 1).slice(0, 1600));
+  check("卡片：默认就画出来（up 那条）", Boolean(c1), "");
+  check("卡片：data 属性写明是哪一行的哪条路径", c1?.props?.["data-op-card"] === "hold/up", c1?.props?.["data-op-card"]);
+  check("卡片：第一行给概率与样本量", txt(c1).includes("45.1%") && txt(c1).includes("204 次样本"), "");
+  check("卡片：第二行给这一行的金额", txt(c1).includes("+930"), "");
+  check("卡片：第三行给路上（天数 + 最深回撤）", txt(c1).includes("中位第 3 天到") && txt(c1).includes("-0.9%"), "");
+  check("卡片：第四行给「真发生了怎么办」", txt(c1).includes("先按止盈处理"), "");
+
+  const c2 = card(drawCard({ selPath: "down" }));
+  check("换一条路径，卡片跟着换（47.1% 与 −960）", txt(c2).includes("47.1%") && txt(c2).includes("-960"), "");
+  check("换路径后回撤那一行也是那一条的（-6.5%）", txt(c2).includes("-6.5%"), "");
+  check("没有解读文本时给兜底句，不留空", txt(card(drawCard({ selPath: "flat" }))).includes("按事实表里这几条的规则执行"), "");
+
+  // 三条路径的条：选中的那条带 data-op-bar-on=1，其余为 0
+  const bars = (el) => collectEls(el).filter((x) => x.props?.["data-op-bar"]);
+  check("三条路径的条都在", bars(drawCard()).length === 3, String(bars(drawCard()).length));
+  check("只有一条是选中态", bars(drawCard()).filter((x) => x.props["data-op-bar-on"] === "1").length === 1, "");
+  check("选中的就是传进来的那条", bars(drawCard({ selPath: "flat" })).find((x) => x.props["data-op-bar-on"] === "1")?.props["data-op-bar"] === "flat", "");
+}
+
+process.exitCode = fail === 0 ? 0 : 1;
+
+console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);
 process.exitCode = fail === 0 ? 0 : 1;
