@@ -396,7 +396,8 @@ window.__ModuleLoader__.load({
       pillUnit: "只",
       pillTotal: "合计",
       pillNoHeld: "自选里还没有勾「持有」的票 —— 在自选表里勾上「持有」，这里就会列出来",
-      pillWatchTitle: "自选（未持有）",
+      pillWatch: "自选",
+      pillNoWatch: "自选里只有这些已持有的票，没有别的",
       pillWatchMore: "还有 {n} 只没列出（去行情台看全部）",
       pillNotInList: "只不在自选，未计入",
       pillPrev: "上一个指数（←）",
@@ -809,7 +810,8 @@ window.__ModuleLoader__.load({
       pillUnit: "",
       pillTotal: "Total",
       pillNoHeld: "No watchlist stock is marked as held yet — tick \"held\" in the watchlist and it shows up here",
-      pillWatchTitle: "Watchlist (not held)",
+      pillWatch: "Watchlist",
+      pillNoWatch: "Nothing else in the watchlist besides the held ones",
       pillWatchMore: "{n} more not listed (see the desk page for all)",
       pillNotInList: "held stock(s) not in the watchlist, not counted",
       pillPrev: "Previous index (←)",
@@ -1301,12 +1303,14 @@ window.__ModuleLoader__.load({
 .skd-pc-rp,.skd-pc-rc{text-align:right;min-width:52px}
 .skd-pc-rt{text-align:right;min-width:78px}
 .skd-pc-empty{padding:10px 2px;color:var(--skd-dim)}
-/* 自选段：和持有段之间必须有一条明显的分界，否则两堆数字连在一起会被当成同一份持仓 */
-.skd-pc-sec{display:flex;justify-content:space-between;gap:8px;margin-top:6px;
-  padding:6px 2px 3px;border-top:1px dashed var(--dsw-alias-border-l2);
-  color:var(--skd-dim);font-size:10.5px}
-/* 自选行只有「名称 / 现价 / 涨跌」三列，且比持有行淡一档：它是观察名单，不是仓位 */
-.skd-pc-wrow{grid-template-columns:1fr auto auto;color:var(--skd-dim)}
+/* 左右切换：持有 / 自选。用分段控件而不是上下两段，自选再多也只占一屏 */
+.skd-pc-tabs{display:flex;gap:4px;padding:6px 0 5px}
+.skd-pc-tab{flex:1;appearance:none;border:1px solid transparent;background:var(--dsw-alias-bg-layer-2);
+  color:var(--skd-dim);border-radius:8px;padding:4px 0;font:inherit;font-size:11.5px;cursor:pointer}
+.skd-pc-tab[data-on="1"]{background:var(--dsw-alias-bg-overlay);border-color:var(--dsw-alias-border-l2);
+  color:var(--dsw-alias-label-primary);font-weight:600}
+/* 自选行只有「名称 / 现价 / 涨跌」三列 */
+.skd-pc-wrow{grid-template-columns:1fr auto auto}
 .skd-pc-wmore{padding:2px 2px 0;color:var(--skd-dim);font-size:10.5px}
 .skd-pc-foot{display:flex;justify-content:space-between;gap:8px;padding-top:6px;
   border-top:1px solid var(--dsw-alias-border-l2);color:var(--skd-dim);font-size:11px}
@@ -5178,6 +5182,15 @@ window.__ModuleLoader__.load({
      */
     function PillView(p) {
       const { data, code, open, anchor, onStep, onHide } = p;
+      /**
+       * 展开后看「持有」还是看「自选」。
+       *
+       * 不做上下两段堆着，是因为自选一多就必须往下滚，而药丸是浮在页面上的小块：
+       * 滚到底就看不到头部的指数了。左右切换永远只占一屏高度。
+       *
+       * 默认落在「持有」：药丸本来的用途就是看仓位，自选是补充。
+       */
+      const [tab, setTab] = React.useState("held");
       const cat = (data?.indexCatalog ?? []).find((c) => c.code === code);
       const q = (data?.parts?.indices?.items ?? []).find((x) => x.code === code);
       const wl = data?.parts?.watchlist?.items ?? [];
@@ -5235,46 +5248,56 @@ window.__ModuleLoader__.load({
             className: "skd-pc-arrow", "data-role": "next", type: "button", title: T("pillNext"),
             onClick: () => onStep(1),
           }, "\u203a")),
-        rows.length === 0
-          ? h("div", { className: "skd-pc-empty" }, T("pillNoHeld"))
-          : h("div", null,
-            // 列名。这一行四个数字，不标的话最后一个（今日盈亏）没人知道是什么，
-            // 容易被当成「涨跌额」或「市值」。文案复用自选表表头，两处叫法保持一致。
-            h("div", { className: "skd-pc-row skd-pc-th" },
-              h("span", { className: "skd-pc-rn" }, T("stock")),
-              h("span", { className: "skd-pc-rp" }, T("price")),
-              h("span", { className: "skd-pc-rc" }, T("pct")),
-              h("span", { className: "skd-pc-rt" }, T("todayPnl"))),
-            // 展开成兄弟节点而不是塞一个数组：数组子节点在 React 里要 key，
-            // 在自检的桩件里连遍历都进不去（它只走 children，不摊平数组）
-            ...rows.map((r) => h("div", { className: "skd-pc-row", key: r.q.code },
-              h("span", { className: "skd-pc-rn", title: r.q.name ?? r.q.code }, r.q.name ?? r.q.code),
-              h("span", { className: "skd-pc-rp" }, fieldText("price", r.price, r.q) ?? "—"),
-              h("span", { className: `skd-pc-rc ${dir(F(r.q).changePct)}` }, pct(F(r.q).changePct)),
-              h("span", { className: `skd-pc-rt ${r.todayPnl === null ? "skd-flat" : dir(r.todayPnl)}` },
-                r.todayPnl === null ? "—" : money(r.todayPnl)))),
-            // 合计放在明细下面，跟表格的合计行一个位置；放上面时它夹在列名与数据之间，
-            // 看着像第二行数据
-            h("div", { className: "skd-pc-sum" },
-              h("span", null, heldCount),
-              h("span", { className: total === null ? "skd-flat" : dir(total) },
-                `${T("pillTotal")} ${money(total)}`))),
-        // ---- 自选（未持有）-----------------------------------------------------
-        // 单独一段、带虚线与标题：和持有段混在一起，观察名单会被当成仓位
-        others.length > 0
-          ? h("div", null,
-            h("div", { className: "skd-pc-sec" },
-              h("span", null, T("pillWatchTitle")),
-              h("span", null, `${others.length} ${T("pillUnit")}`)),
-            ...othersShown.map((x) => h("div", { className: "skd-pc-row skd-pc-wrow", key: x.code },
-              h("span", { className: "skd-pc-rn", title: x.name ?? x.code }, x.name ?? x.code),
-              h("span", { className: "skd-pc-rp" }, fieldText("price", F(x).price, x) ?? "—"),
-              h("span", { className: `skd-pc-rc ${dir(F(x).changePct)}` }, pct(F(x).changePct)))),
-            others.length > othersShown.length
-              ? h("div", { className: "skd-pc-wmore" },
-                fill(T("pillWatchMore"), others.length - othersShown.length))
-              : null)
-          : null,
+        // 左右切换：持有 / 自选。两块都只占一屏高度，不会把头部指数顶出去
+        h("div", { className: "skd-pc-tabs" },
+          h("button", {
+            className: "skd-pc-tab", "data-tab": "held", "data-on": tab === "held" ? "1" : "0",
+            type: "button", onClick: () => setTab("held"),
+          }, `${T("pillHeld")} ${rows.length}`),
+          h("button", {
+            className: "skd-pc-tab", "data-tab": "watch", "data-on": tab === "watch" ? "1" : "0",
+            type: "button", onClick: () => setTab("watch"),
+          }, `${T("pillWatch")} ${others.length}`)),
+        tab === "held"
+          ? (rows.length === 0
+            ? h("div", { className: "skd-pc-empty" }, T("pillNoHeld"))
+            : h("div", null,
+              // 列名。这一行四个数字，不标的话最后一个（今日盈亏）没人知道是什么，
+              // 容易被当成「涨跌额」或「市值」。文案复用自选表表头，两处叫法保持一致。
+              h("div", { className: "skd-pc-row skd-pc-th" },
+                h("span", { className: "skd-pc-rn" }, T("stock")),
+                h("span", { className: "skd-pc-rp" }, T("price")),
+                h("span", { className: "skd-pc-rc" }, T("pct")),
+                h("span", { className: "skd-pc-rt" }, T("todayPnl"))),
+              // 展开成兄弟节点而不是塞一个数组：数组子节点在 React 里要 key，
+              // 在自检的桩件里连遍历都进不去（它只走 children，不摊平数组）
+              ...rows.map((r) => h("div", { className: "skd-pc-row", key: r.q.code },
+                h("span", { className: "skd-pc-rn", title: r.q.name ?? r.q.code }, r.q.name ?? r.q.code),
+                h("span", { className: "skd-pc-rp" }, fieldText("price", r.price, r.q) ?? "—"),
+                h("span", { className: `skd-pc-rc ${dir(F(r.q).changePct)}` }, pct(F(r.q).changePct)),
+                h("span", { className: `skd-pc-rt ${r.todayPnl === null ? "skd-flat" : dir(r.todayPnl)}` },
+                  r.todayPnl === null ? "—" : money(r.todayPnl)))),
+              // 合计放在明细下面，跟表格的合计行一个位置；放上面时它夹在列名与数据之间，
+              // 看着像第二行数据
+              h("div", { className: "skd-pc-sum" },
+                h("span", null, heldCount),
+                h("span", { className: total === null ? "skd-flat" : dir(total) },
+                  `${T("pillTotal")} ${money(total)}`))))
+          : (others.length === 0
+            ? h("div", { className: "skd-pc-empty" }, T("pillNoWatch"))
+            : h("div", null,
+              h("div", { className: "skd-pc-row skd-pc-th skd-pc-wrow" },
+                h("span", { className: "skd-pc-rn" }, T("stock")),
+                h("span", { className: "skd-pc-rp" }, T("price")),
+                h("span", { className: "skd-pc-rc" }, T("pct"))),
+              ...othersShown.map((x) => h("div", { className: "skd-pc-row skd-pc-wrow", key: x.code },
+                h("span", { className: "skd-pc-rn", title: x.name ?? x.code }, x.name ?? x.code),
+                h("span", { className: "skd-pc-rp" }, fieldText("price", F(x).price, x) ?? "—"),
+                h("span", { className: `skd-pc-rc ${dir(F(x).changePct)}` }, pct(F(x).changePct)))),
+              others.length > othersShown.length
+                ? h("div", { className: "skd-pc-wmore" },
+                  fill(T("pillWatchMore"), others.length - othersShown.length))
+                : null)),
         h("div", { className: "skd-pc-foot" },
           missing > 0
             ? h("span", { title: T("pillNotInList") }, `${missing} ${T("pillNotInList")}`)

@@ -2471,6 +2471,9 @@ check('详情面板与卡片边框之间留了横向间距（.skd-card-b 横向 
 
 const mountPill = globalThis.__mountLive;
 if (mountPill && PillView) {
+  // 行情时间必须是「今天」：pnlOf 把非今日的行情判为 stale，当日盈亏一律算不出来，
+  // 而这个用例正是在验当日盈亏与合计。写死日期的话到了第二天就会整组成对失败（原本就踩过）
+  const PILL_TD = `${todayKey().replace(/-/g, '')}140000`;
   const PILL_DATA = {
     at: 1792392256809,
     indexCatalog: [
@@ -2487,11 +2490,11 @@ if (mountPill && PillView) {
       },
       watchlist: {
         items: [
-          { code: 'sh600519', name: '贵州茅台', kind: 'stock', time: '20261020140000',
+          { code: 'sh600519', name: '贵州茅台', kind: 'stock', time: PILL_TD,
             fields: { price: 1324.52, prevClose: 1300, changePct: 1.89 } },
-          { code: 'sz159558', name: '半导体设备ETF易方达', kind: 'ETF', time: '20261020140000',
+          { code: 'sz159558', name: '半导体设备ETF易方达', kind: 'ETF', time: PILL_TD,
             fields: { price: 0.891, prevClose: 0.88, changePct: 1.25 } },
-          { code: 'sz002739', name: '儒意电影', kind: 'stock', time: '20261020140000',
+          { code: 'sz002739', name: '儒意电影', kind: 'stock', time: PILL_TD,
             fields: { price: 8.3, prevClose: 8.39, changePct: -1.07 } },
         ],
       },
@@ -2540,24 +2543,33 @@ if (mountPill && PillView) {
     JSON.stringify(thCells.map((c) => c?.props?.className)));
   const cardText = strings(card[0] ?? {}).join('|');
   check('面板里有持有的票名', cardText.includes('贵州茅台') && cardText.includes('半导体设备ETF'), cardText.slice(0, 80));
-  // 自选段：没持有的票也列出来，但必须和持仓分开
-  check('未持有的自选票列在「自选（未持有）」段',
-    cardText.includes('自选（未持有）') && cardText.includes('儒意电影'), cardText.slice(0, 120));
-  check('持有票不会在自选段重复出现（同票两段=看着像两笔仓位）',
-    m.all((n) => n.props?.className === 'skd-pc-rn')
-      .map((n) => String(n.children?.[0] ?? ''))
-      .filter((t) => t === '贵州茅台').length === 1,
-    JSON.stringify(m.all((n) => n.props?.className === 'skd-pc-rn').map((n) => String(n.children?.[0] ?? ''))));
-  check('自选段的行是独立样式，不与持有行同款',
-    m.all((n) => n.props?.className === 'skd-pc-row skd-pc-wrow').length === 1,
-    String(m.all((n) => n.props?.className === 'skd-pc-row skd-pc-wrow').length));
+  // 左右切换：默认落在「持有」，自选要切换才出现 —— 上下两段堆着会被自选顶出屏幕
+  const tabs = m.all((n) => String(n.props?.className ?? '') === 'skd-pc-tab');
+  check('面板里有「持有 / 自选」两个切换页签', tabs.length === 2,
+    JSON.stringify(tabs.map((t) => String(t.children?.[0] ?? ''))));
+  check('页签上带只数', tabs.map((t) => String(t.children?.[0] ?? '')).some((x) => /持有\s*2/.test(x))
+    && tabs.map((t) => String(t.children?.[0] ?? '')).some((x) => /自选\s*1/.test(x)),
+    JSON.stringify(tabs.map((t) => String(t.children?.[0] ?? ''))));
+  check('默认停在「持有」，未持有的自选票不出现在这一页',
+    !cardText.includes('儒意电影'), cardText.slice(0, 100));
+
+  // 切到「自选」：只剩没持有的票，持有票不重复出现
+  const watchTab = tabs.find((t) => t.props?.['data-tab'] === 'watch');
+  await m.click(watchTab);
+  const afterSwitch = strings(m.tree).join('|');
+  check('切到「自选」后列出未持有的票', afterSwitch.includes('儒意电影'), afterSwitch.slice(0, 100));
+  check('切到「自选」后不再显示持有票（同票两处=看着像两笔仓位）',
+    !afterSwitch.includes('贵州茅台'), afterSwitch.slice(0, 100));
+  check('切到「自选」后是三次列，没有今日盈亏列',
+    m.all((n) => String(n.props?.className ?? '') === 'skd-pc-row skd-pc-wrow').length >= 1,
+    '');
 
   // 自选可能几十只：全铺开会把面板顶到屏幕外，所以只列前 12 只，其余用一句话收口
   {
     const items = [
-      { code: 'sh600519', name: '贵州茅台', kind: 'stock', time: '20261020140000', fields: { price: 1324.52, changePct: 1.89 } },
+      { code: 'sh600519', name: '贵州茅台', kind: 'stock', time: PILL_TD, fields: { price: 1324.52, changePct: 1.89 } },
       ...Array.from({ length: 15 }, (_, i) => ({
-        code: `sz00000${i}`, name: `观察${i}`, kind: 'stock', time: '20261020140000',
+        code: `sz00000${i}`, name: `观察${i}`, kind: 'stock', time: PILL_TD,
         fields: { price: 10 + i, changePct: i % 2 ? 1 : -1 },
       })),
     ];
@@ -2567,9 +2579,13 @@ if (mountPill && PillView) {
       config: { pill: {}, positions: { sh600519: { held: true, cost: 1300, shares: 100 } } },
     };
     const m3 = await mountPill(entry, 'PillView', { data: many, code: 'sh000001', open: true, onStep() {}, onHide() {} });
-    const wrows = m3.all((n) => n.props?.className === 'skd-pc-row skd-pc-wrow').length;
+    // 先切到自选页签：默认在「持有」
+    const wtab = m3.all((n) => n.props?.['data-tab'] === 'watch')[0];
+    await m3.click(wtab);
+    const wrows = m3.all((n) => n.props?.className === 'skd-pc-row skd-pc-wrow')
+      .filter((n) => String(n.props?.className).indexOf('skd-pc-th') < 0).length;
     const txt3 = strings(m3.tree).join('|');
-    check('自选段最多列 12 只，其余用一句话收口', wrows === 12 && txt3.includes('还有 3 只'),
+    check('自选页签最多列 12 只，其余用一句话收口', wrows === 12 && txt3.includes('还有 3 只'),
       `${wrows} 行 / ${txt3.includes('还有 3 只')}`);
   }
   check('面板里的 ETF 价格保留 3 位小数', cardText.includes('0.891'), '');
@@ -2986,3 +3002,4 @@ console.log('\n【价格提醒】命中判定与交易时段门禁\n');
 // ---- 结论 -----------------------------------------------------------------
 console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);
 process.exitCode = fail === 0 ? 0 : 1;
+
