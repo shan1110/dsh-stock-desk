@@ -572,12 +572,16 @@ console.log('\n【弱档里再切一刀】相对大盘强度');
 
 // 结论站在边缘：三条边缘线各自能触发，且不误判
 {
-  check("边缘：期望贴着 0 算边缘", edgeOf({ ev: { point: -0.03 } }).edge === true, "");
-  check("边缘：期望够远不算边缘", edgeOf({ ev: { point: 0.6 } }).edge === false, "");
+  // 第一版按「期望绝对值 < 0.1」判，结果自选六只里五只都被标红 —— 这个口径没有区分度。
+  // 现在看区间是否跨过 0：跨过就是「正负都说得通」，这才是边缘。
+  check("边缘：区间跨过 0 算边缘", edgeOf({ ev: { point: 0.05, low: -0.18, high: 0.2 } }).edge === true, "");
+  check("边缘：区间不跨 0 不算边缘（哪怕点估计很小）", edgeOf({ ev: { point: 0.02, low: 0.001, high: 0.04 } }).edge === false, "");
+  check("边缘：没有区间时才退回绝对值口径", edgeOf({ ev: { point: -0.03 } }).edge === true, "");
+  check("边缘：期望够远且区间不跨 0 不算边缘", edgeOf({ ev: { point: 0.6, low: 0.2, high: 1.0 } }).edge === false, "");
   check("边缘：赔率贴着 1 倍算边缘", edgeOf({ ev: { point: 0.8 }, ratio: 0.95 }).edge === true, "");
   check("边缘：样本只比门槛多一点算边缘", edgeOf({ ev: { point: 0.8 }, n: 14 }).edge === true, "");
   check("边缘：三条都不沾就不算", edgeOf({ ev: { point: 0.8 }, ratio: 1.6, n: 60 }).edge === false, "");
-  const why = edgeOf({ ev: { point: 0.0 }, ratio: 1.0, n: 13 }).why;
+  const why = edgeOf({ ev: { point: 0.0, low: -0.1, high: 0.1 }, ratio: 1.0, n: 13 }).why;
   check("边缘：说清是哪几个数贴着改判线", /期望/.test(why) && /赔率/.test(why) && /样本/.test(why), why);
   check("边缘：数据缺失时不误报", edgeOf({}).edge === false, "");
 }

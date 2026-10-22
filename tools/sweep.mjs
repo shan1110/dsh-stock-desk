@@ -45,6 +45,7 @@ const SUITES = [
   ['test-analog', '相似历史日'],
   ['test-narrlog', '解读记录'],
   ['test-stopsens', '止损对照'],
+  ['test-screen', '自选一屏'],
   ['test-doc', '文档一致'],
   ['test-e2e', '端到端'],
 ];
