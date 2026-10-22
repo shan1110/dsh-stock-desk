@@ -10,6 +10,7 @@
  * 和「止损 3598.78」，三句话没有一句成立。
  */
 import { renderFacts, decisionLines, watchLines } from '../lib/facts.js';
+import { compareOptions } from '../lib/options.js';
 import { allowedIds, idLabels } from '../lib/narrate.js';
 
 let pass = 0;
@@ -138,7 +139,27 @@ function stockA() {
 
 /** 同一份数据换成指数：无决策、无涨跌停、无持仓 */
 function indexA() {
+  
+console.log('\n【四种做法的对比】');
+{
   const A = stockA();
+  // 持有 1000 股时的并排对比：四行，各有自己的编号
+  const table = compareOptions({
+    close: 8.05, shares: 1000, up: 8.35, down: 7.69,
+    tree: { pUp: 50.2, pDown: 33.7, pFlat: 16.1 },
+  });
+  const text = renderFacts({ ...A, options: table }).join('\n');
+  check('四种做法各一行', ['不动', '加一半', '减一半', '清仓'].every((w) => text.includes(w)));
+  check('每行都带编号（OP.hold / OP.add / OP.trim / OP.exit）',
+    ['OP.hold', 'OP.add', 'OP.trim', 'OP.exit'].every((id) => text.includes(id)));
+  check('写了「先到上方 / 先到下方 / 期望」三个数', /先到上方 \+?\d/.test(text) && /先到下方 [-−]/.test(text) && /期望 /.test(text));
+  check('点破「加仓不提高胜率」', /不提高胜率|只放大同一次下注/.test(text));
+  check('没有持仓时这一节整体不出现', !/【四种做法的对比】/.test(renderFacts(A).join('\n')));
+  check('边界不合法时不硬算', compareOptions({ close: 8.05, shares: 1000, up: 8.0, down: 7.69, tree: { pUp: 50, pDown: 34 } }) === null);
+  check('没有股数时返回 null（那是建仓问题）', compareOptions({ close: 8.05, shares: 0, up: 8.35, down: 7.69, tree: { pUp: 50, pDown: 34 } }) === null);
+}
+
+const A = stockA();
   return {
     ...A,
     code: 'sh000001', name: '上证指数', isIndex: true,

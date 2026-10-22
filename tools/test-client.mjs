@@ -15,6 +15,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import { compareOptions } from '../lib/options.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SRC = readFileSync(join(ROOT, 'client.js'), 'utf8');
@@ -3625,6 +3626,28 @@ console.log('\n【价格提醒】命中判定与交易时段门禁\n');
               check('写出合计与连亏', body5.includes('0.3 R') && body5.includes('连亏 4 次'), '');
               check('带上「不是十只票」的假设', body5.includes('不是十只票'), '');
             } finally { globalThis.fetch = old5; }
+          // 四种做法并排：四行、带 key、能看到「先到上方/下方/期望」三个数
+          {
+            const old6 = globalThis.fetch;
+            try {
+              const table = compareOptions({
+                close: 8.05, shares: 1000, up: 8.35, down: 7.69,
+                tree: { pUp: 50.2, pDown: 33.7, pFlat: 16.1 },
+              });
+              globalThis.fetch = async (url) => {
+                const payload = String(url).includes('/narrate')
+                  ? { narration: { summary: '测试摘要' } }
+                  : { ...MIN_ANA, decision: DEC, options: table };
+                return { ok: true, status: 200, json: async () => ({ ok: true, data: payload }) };
+              };
+              const m6 = await globalThis.__mountLive(entry, 'CanAdd', { code: 'sz002739', autoOpen: true });
+              const rows6 = m6.all((n) => n.props?.['data-op-row'] !== undefined).map((n) => n.props['data-op-row']);
+              check('四种做法一行一种', rows6.length === 4 && ['hold', 'add', 'trim', 'exit'].every((k2) => rows6.includes(k2)), rows6.join(','));
+              const body6 = JSON.stringify(m6.tree);
+              check('表头三列都在', body6.includes('先到上方') && body6.includes('先到下方') && body6.includes('期望'), '');
+              check('不动那一行写出了它的代价（不再是「没有代价的默认选项」）', body6.includes('"不动"'), '');
+            } finally { globalThis.fetch = old6; }
+          }
           }
           }
             } finally { globalThis.fetch = old3; }

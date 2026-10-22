@@ -370,6 +370,11 @@ window.__ModuleLoader__.load({
       ocMoney: "按单笔亏 {b}% 总资金算约 {a}%",
       ocStreak: "最坏要能扛住连亏 {a} 次（概率 {b}%）",
       ocNote: "假设：先碰到上下边界就按计划处理，都没碰按到期平仓；十次是同一套条件的重复抽样，不是十只票 —— 同一只票的连续交易高度相关，真实连亏会更集中",
+      opTitle: "四种做法放在一起",
+      opWhat: "做法",
+      opUp: "先到上方",
+      opDown: "先到下方",
+      opEv: "期望",
       ocTitle: "照着做十次会怎样",
       invTitle: "改口条件（只有一条）",
       invPrice: "{a} → 改成「{b}」",
@@ -942,6 +947,11 @@ window.__ModuleLoader__.load({
       ocMoney: "about {a}% of capital at {b}% risk per trade",
       ocStreak: "You must survive a {a}-trade losing streak (chance {b}%)",
       ocNote: "Assumes you act at the barriers and exit at the horizon otherwise; these are ten repeats of one setup, not ten different stocks — trades on the same stock are correlated, so real streaks are lumpier",
+      opTitle: "Four ways side by side",
+      opWhat: "Action",
+      opUp: "If up first",
+      opDown: "If down first",
+      opEv: "Expected",
       ocTitle: "If you did this ten times",
       invTitle: "One thing that changes the call",
       invPrice: "{a} → the call becomes {b}",
@@ -4562,6 +4572,38 @@ window.__ModuleLoader__.load({
       })();
 
       /**
+       * 四种做法的对比：不动 / 加一半 / 减一半 / 清仓。
+       *
+       * 为什么是表而不是句子：用户问的是「持有能不能加、能不能减」，那是比较题。
+       * 三段散文各说各的，读者得自己在脑子里并排；并排之后一眼就能看出
+       * 「加一半的期望与风险是同一倍数」—— 而那正是这一问的答案。
+       *
+       * 数字全部来自 lib/options.js，界面不乘任何东西。
+       */
+      const optBlock = (() => {
+        const t = d?.options;
+        if (!t?.rows?.length) return null;
+        const num = (v, tone) => h("td", { className: "skd-num " + (tone || "") }, (v > 0 ? "+" : "") + v);
+        return h("div", { className: "skd-ana-sec skd-op", "data-op": t.rows.length },
+          h("div", { className: "skd-d-gt" }, T("opTitle")),
+          h("table", { className: "skd-op-t" },
+            h("thead", null, h("tr", null,
+              h("th", null, T("opWhat")),
+              h("th", { className: "skd-num" }, T("opUp")),
+              h("th", { className: "skd-num" }, T("opDown")),
+              h("th", { className: "skd-num" }, T("opEv")))),
+            h("tbody", null, ...t.rows.map((r) => h("tr", {
+              className: r.key === t.best ? "skd-op-best" : "",
+              "data-op-row": r.key,
+            },
+            h("td", null, r.label),
+            num(r.ifUp, r.ifUp > 0 ? "skd-up" : ""),
+            num(r.ifDown, r.ifDown < 0 ? "skd-down" : ""),
+            num(r.ev, r.ev > 0 ? "skd-up" : ""))))),
+          h("div", { className: "skd-meta skd-dim" }, t.note));
+      })();
+
+      /**
        * 付费台账：一句话 + 展开看明细。
        *
        * 为什么要有：用户的原话是「付费分析和免费差不多」。这一块只回答「今天哪一条付费数据
@@ -4771,6 +4813,8 @@ window.__ModuleLoader__.load({
                 // 十次结果紧贴概率图：它就是把图上那三个百分比换成次数。
                 // 隔开的话，读图的人不会把它当成同一件事的另一种说法
                 ocBlock,
+                // 四种做法紧跟在「十次」后面：都属「照做会怎样」，并排才有比较价值
+                optBlock,
                 // 个股诊断排在概率图后面：先给「三种走法与概率」，再给「它在同行里的位置」，
                 // 顺序反了会让人以为四维得分是动作的依据（它不是）
                 dgBlock,
@@ -7124,6 +7168,7 @@ window.__ModuleLoader__.load({
     };
   },
 });
+
 
 
 

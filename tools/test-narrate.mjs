@@ -10,6 +10,7 @@ import {
   explainTerms, idLabels, humanize, plainWords, maxReasoningEffort, ADVICE_VERDICT,
 } from '../lib/narrate.js';
 import { outcomeStats } from '../lib/outcome.js';
+import { compareOptions } from '../lib/options.js';
 
 let pass = 0, fail = 0;
 const check = (name, cond, extra = '') => {
@@ -178,6 +179,23 @@ const ids = allowedIds(A);
     check("标签带上「不是十只票」这句假设", /不是十只票/.test(lb2), lb2.slice(-60));
     check("没有十次结果时不放行", !allowedIds(A4).has("OC.ten"));
     check("提示词禁止自己乘胜率", SYSTEM_PROMPT.includes("OC.ten") && SYSTEM_PROMPT.includes("不许自己拿胜率乘一遍"));
+  }
+
+  // 四种做法：编号放行、标签带三个数、提示词禁止自己乘股数
+  {
+    const table = compareOptions({
+      close: 8.05, shares: 1000, up: 8.35, down: 7.69,
+      tree: { pUp: 50.2, pDown: 33.7, pFlat: 16.1 },
+    });
+    const A12 = { ...A4, options: table, decision: { ...D, stance: { side: "hold", key: "hold" } } };
+    const ids12 = allowedIds(A12);
+    check('四种做法各自放行（OP.hold / OP.add / OP.trim / OP.exit）',
+      ['hold', 'add', 'trim', 'exit'].every((k3) => ids12.has('OP.' + k3)));
+    const lb3 = idLabels(A12).get("OP.add") ?? "";
+    check('标签带「先到上方 / 先到下方 / 期望」三个数',
+      /先到上方 \+\d/.test(lb3) && /先到下方 -\d/.test(lb3) && /期望 /.test(lb3), lb3);
+    check("没有对比表时不放行 OP.*", ![...allowedIds(A4)].some((x) => x.startsWith("OP.")));
+    check("提示词禁止自己拿股数再乘一遍", SYSTEM_PROMPT.includes("OP.hold") && SYSTEM_PROMPT.includes("不许自己拿股数再乘一遍"));
   }
 
   // 付费台账：编号放行、标签分清改了/参照、提示词三条纪律
