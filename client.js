@@ -3426,7 +3426,7 @@ window.__ModuleLoader__.load({
             className: "skd-btn", "data-xs": "1", "data-primary": "1", type: "button",
             "data-ok": "1",
             onClick: () => setConfirmed(true),
-          }, T("anaConfirmYes")),          h("button", {
+          }, fill(T("anaConfirmYes"), cost?.quota ?? 0)),          h("button", {
             className: "skd-btn", "data-xs": "1", type: "button",
             "data-free": "1",
             onClick: () => onSwitchFree?.(),

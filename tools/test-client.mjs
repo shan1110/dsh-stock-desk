@@ -240,6 +240,12 @@ check('没有声明了却用不上的词条', unused.length === 0, `多 ${unused
 const badPh = Object.entries(zh).filter(([, v]) => typeof v === 'string' && /\{\d+\}/.test(v)).map(([k]) => k);
 check('词条占位符只用 {n}，不用 {0}', badPh.length === 0, badPh.join(', '));
 
+// 另一半：词条里写了 {n}，渲染时忘了套 fill()，用户就会看到「（扣 {n} 次额度）」
+const needFill = Object.entries(zh)
+  .filter(([, v]) => typeof v === 'string' && v.includes('{n}')).map(([k]) => k);
+const unfilled = needFill.filter((k) => !new RegExp(`fill\\(T\\("${k}"\\)`).test(SRC));
+check('带 {n} 的词条渲染时都套了 fill()', unfilled.length === 0, unfilled.join(', '));
+
 // ---- 展示元数据（locale/*.json，与代码内字典是两回事）-----------------------
 for (const lang of ['zh', 'en']) {
   let meta = null;
