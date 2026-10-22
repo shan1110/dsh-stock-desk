@@ -179,7 +179,7 @@ console.log('== 个股：有决策时');
   check('止损写明依据是 S.lo20 再减一个 ATR 缓冲', /由 S\.lo20 再减一个 ATR 缓冲算出/.test(text));
   // 「如果这么操作会有什么情况」：止损这一档要能看见它省下的与它的成本
   check('给出止损之后还会低多少（中位 + 最差一成）', /SC\.downWorse/.test(text)
-    && /止损价下方 2\.9%（最差一成 9\.5%）/.test(text), text.match(/SC\.downWorse.*/)?.[0]);
+    && /止损价下方 2\.9%（最差一成还在下方 9\.5%）/.test(text), text.match(/SC\.downWorse.*/)?.[0]);
   check('同时给出「砍在地板上」的比例，与 downHoldPct 互补', /砍掉的那些里有 14%/.test(text));
   check('没有出现 index 专用说法', !/指数不能买卖/.test(text) && !/指数没有涨跌停/.test(text));
 }
@@ -344,6 +344,7 @@ console.log('\n== 决策行与盯盘行的单元形状');
 
 console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);
 process.exit(fail ? 1 : 0);
+
 
 
 
