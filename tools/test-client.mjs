@@ -279,7 +279,7 @@ const { quoteDate, todayKey, nextRefreshSec, RefreshMeter, applyDraftEdit, Quote
   BreadthBar, LimitGrid, BoardGrid, BoardDrill, Kline, klineChart, minuteChart, chartPick, chartYTicks, CH,
   DEFAULT_BARS, MIN_BARS, ZOOM_STEP, zoomWindow, panWindow,
   desk, DeskPage, DeskButton, Pill, SettingsTab, Settings, pillFlag, clampPillPos, sectorHint,
-  PillView, isPillClick, nextIndexCode, heldRows, pillAnchor, swipeStep, narrStore, groupOf, nextGroupName, renamedGroups, nextRowCode, narrHistory, narrEntry, narrStamp, splitView, AnalysisPane } = mod.__test ?? {};
+  PillView, isPillClick, nextIndexCode, heldRows, pillAnchor, swipeStep, narrStore, groupOf, nextGroupName, renamedGroups, nextRowCode, narrHistory, narrEntry, narrStamp, splitView, AnalysisPane, scenarioChart } = mod.__test ?? {};
 check('导出了自检入口 __test',
   Boolean(QuoteDetail && QuoteTable && IndexStrip && fieldText && positionRows
     && BreadthBar && LimitGrid && BoardGrid && BoardDrill && desk && DeskPage && DeskButton && Pill));
@@ -3307,9 +3307,130 @@ console.log('\n【价格提醒】命中判定与交易时段门禁\n');
     /onPick: \(code\) => \{ setSel\(code\); setFocusAna\(\(f\) => \(f === code \? f : null\)\); \}/.test(SRC), '');
 }
 
+// ---- 今日决策与三种走法 ---------------------------------------------------
+// 这一块是这一版新加的核心：结论由程序给、概率可点击。断言分三层 ——
+// 决策块的数字有没有落到界面上、概率图的三行与平衡线在不在、点开的那一行内容对不对。
+{
+  check('__test 暴露了三种走法的图', typeof (mod.__test ?? {}).scenarioChart === 'function');
+
+  const mkTree = (horizon, n, pUp, pDown, pFlat) => ({
+    horizon, ok: true, n, pUp, pDown, pFlat, both: 0,
+    ciUp: [Math.max(0, pUp - 12), Math.min(100, pUp + 12)],
+    ciDown: [Math.max(0, pDown - 11), Math.min(100, pDown + 11)],
+    ciR: [-0.2, 0.22], upHoldPct: 74, downHoldPct: 89,
+    medianUpDays: 2, medianDownDays: 5, medianFlatRet: -0.86,
+    winShare: 56,
+    byRegime: {
+      weak: { n: 16, pUp: 43.8, pDown: 50, pFlat: 6.2, ciUp: [23, 67], meanR: -0.24 },
+      calm: { n: 56, pUp: 51.8, pDown: 33, pFlat: 15.2, ciUp: [39, 64], meanR: 0.05 },
+    },
+  });
+  const DEC = {
+    ok: true, close: 8.06, atr: 0.26, primaryHorizon: 10, horizons: [5, 10, 20],
+    up: { id: 'R.ma20', price: 8.35, pct: 3.6, atrMult: 1.13 },
+    down: { id: 'S.lo20', price: 7.69, pct: -4.59, atrMult: 1.48 },
+    ratio: 0.78,
+    ev: { point: -0.01, low: -0.18, high: 0.2, beWin: 56.1 },
+    regime: { usable: true, now: 'weak', label: '大盘弱档', pos: 30, veto: true, n: 16, pUp: 43.8, pDown: 50, pFlat: 6.2, meanR: -0.24 },
+    stance: { side: 'wait', key: 'wait-regime', note: '这套赔率在历史上是正的，但当前这个大盘档位下它变成负的' },
+    watch: [{ id: 'S.lo20', role: 'stop', price: 7.69 }, { id: 'R.ma20', role: 'target', price: 8.35 }],
+    sizing: { riskBudgetPct: 1, riskPct: 4.59, maxPositionPct: 21.8 },
+    trees: [mkTree(5, 155, 34.2, 29.7, 36.1), mkTree(10, 77, 49.4, 36.4, 14.3), mkTree(20, 38, 55.3, 42.1, 2.6)],
+  };
+  const draw = (over = {}) => scenarioChart({
+    d: { decision: DEC }, held: false, hz: null, onHz: null, sel: 'up', onSel: null, ...over,
+  });
+  const rowsOf = (el) => collectEls(el).filter((x) => x.props?.className === 'skd-sc-row');
+  const rowJson = (el, sc) => JSON.stringify(rowsOf(el).find((x) => x.props?.['data-sc'] === sc) ?? {});
+
+  const g = draw();
+  check('三行按「先到上方 / 两边都没碰 / 先到下方」排', rowsOf(g).map((x) => x.props['data-sc']).join(',')
+    === 'up,flat,down', rowsOf(g).map((x) => x.props['data-sc']).join(','));
+  check('每行都带机会百分比', rowJson(g, 'up').includes('49.4%') && rowJson(g, 'down').includes('36.4%')
+    && rowJson(g, 'flat').includes('14.3%'));
+  check('概率条宽度就是机会本身', rowJson(g, 'up').includes('"width":"49.4%"'), rowJson(g, 'up').slice(0, 200));
+  check('先到上方那一行画了盈亏平衡线', (() => {
+    const be = collectEls(g).find((x) => x.props?.className === 'skd-sc-be');
+    return Boolean(be) && be.props.style.left === '56.1%';
+  })());
+  check('盈亏平衡线只画在上方那一行', rowsOf(g).filter((r) => JSON.stringify(r).includes('skd-sc-be')).length === 1);
+  check('默认点开的是「先到上方」', collectEls(g).some((x) => x.props?.['data-sc-detail'] === 'up'));
+  check('点开的详情里有「该做什么」的动作而不是只有数字',
+    JSON.stringify(collectEls(g).find((x) => x.props?.['data-sc-detail'] === 'up') ?? {}).includes('追进去是另一笔交易'));
+  check('空仓与持仓的动作不一样', JSON.stringify(draw({ held: true })).includes('按止盈处理')
+    && !JSON.stringify(draw({ held: true })).includes('追进去是另一笔交易'));
+  check('三个持有期都能切，按钮带 data-hz',
+    collectEls(g).filter((x) => x.type === 'button' && x.props?.['data-hz']).map((x) => x.props['data-hz']).join(',')
+    === '5,10,20');
+  check('切到 20 日就用 20 日那棵树的样本量', JSON.stringify(draw({ hz: 20 })).includes('n=38'));
+  check('点「先到下方」时详情换成下沿的动作', (() => {
+    const s = draw({ sel: 'down' });
+    const el = collectEls(s).find((x) => x.props?.['data-sc-detail'] === 'down');
+    return Boolean(el) && JSON.stringify(el).includes('等到更低再看');
+  })());
+  check('持仓时点「先到下方」说的是止损离场', (() => {
+    const s = draw({ sel: 'down', held: true });
+    const el = collectEls(s).find((x) => x.props?.['data-sc-detail'] === 'down');
+    return Boolean(el) && JSON.stringify(el).includes('止损离场');
+  })());
+  check('大盘分档那一行写出当前档位与它的机会',
+    JSON.stringify(g).includes('大盘弱档') && JSON.stringify(g).includes('43.8%'));
+  check('分档被用于否决时明说降了一档', JSON.stringify(g).includes('降了一档'));
+  check('样本不够时整块换成一句说明', JSON.stringify(draw({ hz: 5, d: { decision: { ...DEC, trees: [{ ...mkTree(5, 9, 0, 0, 0), ok: false }] } } }))
+    .includes('样本不够'));
+  check('没有决策数据时整块不渲染', draw({ d: {} }) === null);
+
+  // 决策块本身：动作、依据、四组数必须都落到界面上，且动作带规则名供追溯
+  const MIN_ANA = {
+    plan: {
+      ok: false, addWhy: [], addZone: null, stop: null, target: null,
+      four: { edge: false, pos: false, trigger: false, ratio: false },
+      detail: { pos: { id: 'S.lo20', price: 7.95 }, trigger: { ok: false, note: '' }, ratio: { value: null } },
+    },
+    hold: { state: 'hold' },
+    rows: [], baselines: [], keys: [], hits: { day: [], week: [] },
+    levels: {
+      items: [
+        { id: 'S.lo20', price: 7.95, side: 'support', distPct: -4.33 },
+        { id: 'R.ma20', price: 8.38, side: 'resistance', distPct: 0.84 },
+      ],
+      support: [], resistance: [],
+    },
+    position: { held: false },
+    exit: { stop: 7.69, stopId: 'S.lo20', stopNote: '' },
+    settings: {}, meta: {}, primary: null, primaryPeriod: 'day', edgeRow: null,
+  };
+  if (globalThis.__mountLive) {
+    const oldFetch = globalThis.fetch;
+    try {
+      // narrate 也要能返回：这一屏是「表格 + 解读」一起出的
+      globalThis.fetch = async (url) => {
+        const payload = String(url).includes('/narrate')
+          ? { narration: { summary: '测试摘要' } }
+          : { ...MIN_ANA, decision: DEC };
+        return { ok: true, status: 200, json: async () => ({ ok: true, data: payload }) };
+      };
+      const m = await globalThis.__mountLive(entry, 'CanAdd', { code: 'sz002739', autoOpen: true });
+      const body = JSON.stringify(m.tree);
+      const decEl = m.all((n) => n.props?.['data-dec'] !== undefined)[0];
+      check('决策块渲染出来，并带触发它的规则名', Boolean(decEl) && decEl.props['data-dec'] === 'wait-regime',
+        decEl ? decEl.props['data-dec'] : '没找到 data-dec');
+      check('决策块把动作写成中文，不是 build / wait 这种键', body.includes('暂时不动手'), '');
+      check('决策块给出五个数：风险单位、赔率、盈亏平衡、期望值、仓位上限',
+        body.includes('7.69') && body.includes('0.78') && body.includes('56.1') && body.includes('21.8'), '');
+      check('决策块说清这条动作是对谁说的（空仓）', body.includes('要不要建仓'), '');
+      check('分档否决时决策块里点了一句', body.includes('降了一档'), '');
+      check('概率图跟着决策块一起出来（三行概率条）',
+        m.all((n) => n.props?.className === 'skd-sc-row').length === 3,
+        String(m.all((n) => n.props?.className === 'skd-sc-row').length));
+    } finally { globalThis.fetch = oldFetch; }
+  }
+}
+
 // ---- 结论 -----------------------------------------------------------------
 console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);
 process.exitCode = fail === 0 ? 0 : 1;
+
 
 
 

@@ -44,6 +44,117 @@ const ids = allowedIds(A);
   check('提示词要求线与触发条件必须带数', SYSTEM_PROMPT.includes('K.xxx') && SYSTEM_PROMPT.includes('等信号'));
 }
 
+// ------------------------------------------------ 今日决策：编号、标签、三条走法
+// 这一版新增的两段（decision / paths）全靠这一组编号才能说人话：
+// 不给编号，模型只能写「概率约五成」这种看起来像分析、其实什么都没说的话。
+{
+  const D = {
+    close: 8.06, primaryHorizon: 10,
+    up: { id: 'R.ma20', price: 8.35, pct: 3.6 },
+    down: { id: 'S.lo20', price: 7.69, pct: -4.59 },
+    ratio: 0.78,
+    ev: { point: -0.01, low: -0.18, high: 0.2, beWin: 56.1 },
+    sizing: { riskBudgetPct: 1, riskPct: 4.59, maxPositionPct: 21.8 },
+    stance: { side: 'wait', key: 'wait-ev', note: '' },
+    regime: { usable: true, now: 'weak', label: '大盘弱档', veto: true, n: 16, pUp: 43.8 },
+    watch: [{ id: 'S.lo20', role: 'stop', price: 7.69 }, { id: 'R.ma20', role: 'target', price: 8.35 }],
+    trees: [
+      { horizon: 5, n: 155, pUp: 34.2, pDown: 29.7, pFlat: 36.1, ciUp: [27, 42], ciDown: [23, 37], both: 0, upHoldPct: 79, downHoldPct: 93, winShare: 50 },
+      { horizon: 10, n: 77, pUp: 49.4, pDown: 36.4, pFlat: 14.3, ciUp: [38, 60], ciDown: [27, 48], both: 0, upHoldPct: 74, downHoldPct: 89, winShare: 56 },
+      { horizon: 20, n: 38, pUp: 55.3, pDown: 42.1, pFlat: 2.6, ciUp: [40, 70], ciDown: [28, 58], both: 0, upHoldPct: 62, downHoldPct: 88, winShare: 55 },
+    ],
+  };
+  // rows / baselines 要补齐 cond 与 horizon：idLabels 会拿它们拼人话，缺字段会抛错
+  const A4 = {
+    ...A,
+    rows: [{ id: 'C2.1d', cond: 'C2', horizon: 1, period: 'day' }, { id: 'C2.1w.A', cond: 'C2', horizon: 1, period: 'week' }],
+    baselines: [{ id: 'BASE.1d', horizon: 1, period: 'day' }],
+    decision: D,
+  };
+  const ids4 = allowedIds(A4);
+  check('决策编号进白名单', ['DEC.action', 'DEC.ev', 'DEC.ratio', 'DEC.beWin', 'DEC.size', 'DEC.r'].every((x) => ids4.has(x)));
+  check('三条走法的编号进白名单', ['SC.up', 'SC.down', 'SC.flat', 'SC.upAfter', 'SC.downAfter', 'SC.both'].every((x) => ids4.has(x)));
+  check('另外两档持有期各有一对编号', ids4.has('SC5.up') && ids4.has('SC20.down') && !ids4.has('SC10.up'));
+  check('大盘分档与盯盘价的编号进白名单', ids4.has('REG.p') && ids4.has('REG.veto') && ids4.has('W.stop') && ids4.has('W.target'));
+  check('分档否决时给出 DEC.veto', ids4.has('DEC.veto'));
+  check('分档没否决时不给 DEC.veto', !allowedIds({ ...A, decision: { ...D, regime: { ...D.regime, veto: false } } }).has('DEC.veto'));
+  check('没有决策数据时这些编号一个都不放行', !allowedIds(A).has('DEC.ev') && !allowedIds(A).has('SC.up'));
+
+  const lbl = idLabels(A4);
+  check('DEC.action 渲染成带引号的动作词', lbl.get('DEC.action') === '「暂时不动手」', lbl.get('DEC.action'));
+  check('DEC.ev 渲染成「平均几 R，区间多少」', /平均.*个风险单位.*区间/.test(lbl.get('DEC.ev') ?? ''), lbl.get('DEC.ev'));
+  check('SC.up 的标签带样本量与区间', /样本 77 次/.test(lbl.get('SC.up') ?? '') && /38% 到 60%/.test(lbl.get('SC.up') ?? ''),
+    lbl.get('SC.up'));
+  check('W.stop 渲染成价位', lbl.get('W.stop') === '7.69 元', lbl.get('W.stop'));
+
+  // 两条走法的正文能写出编号且不触发裸数字
+  check('走法正文可以只写编号', checkText('先到 SC.up 的机会有 SC.up', ids4).ok);
+  check('走法正文里编一个 SC.mid 会被拦', checkText('先到 SC.mid 的机会更大', ids4).badIds.includes('SC.mid'));
+}
+
+// ------------------------------------------------ 今日决策：结论段与三条走法
+{
+  const base = {
+    summary: '先别动手',
+    decision: { text: '这个位置赔率不够，先看着' },
+    paths: [
+      { sc: 'down', text: '先去下沿就止损离场' },
+      { sc: 'up', text: '先到上沿就减一半' },
+      { sc: 'flat', text: '都没碰就拿着不动' },
+    ],
+  };
+  const r = validateNarration(JSON.stringify(base), ids);
+  check('结论段原样保留', r.narration?.decision?.text === '这个位置赔率不够，先看着', JSON.stringify(r.narration?.decision));
+  check('三条走法按「上/下/平」固定顺序排', (r.narration?.paths ?? []).map((p) => p.sc).join(',') === 'up,down,flat',
+    (r.narration?.paths ?? []).map((p) => p.sc).join(','));
+  check('结论段与走法都不算「丢弃」', r.dropped === 0, String(r.dropped));
+
+  const bad = { ...base, paths: [...base.paths, { sc: 'sideways', text: '横盘' }] };
+  const r2 = validateNarration(JSON.stringify(bad), ids);
+  check('不认识的走法键被丢掉，其余照常', r2.narration.paths.length === 3 && r2.dropped === 1,
+    `${r2.narration.paths.length}/${r2.dropped}`);
+
+  const dup = { ...base, paths: [...base.paths, { sc: 'up', text: '重复的一条' }] };
+  check('重复的走法键只留第一条', validateNarration(JSON.stringify(dup), ids).narration.paths.filter((p) => p.sc === 'up').length === 1);
+
+  const noText = { ...base, decision: { text: 123 } };
+  const r3 = validateNarration(JSON.stringify(noText), ids);
+  check('结论段类型不对时置空，且不额外记一次丢弃', r3.narration.decision === null && r3.dropped === 0,
+    `${JSON.stringify(r3.narration.decision)}/${r3.dropped}`);
+
+  check('老格式（没有结论段与走法）仍然通过', (() => {
+    const r4 = validateNarration(JSON.stringify({ summary: '只有摘要' }), ids);
+    return r4.narration !== null && r4.narration.decision === null && r4.narration.paths.length === 0;
+  })());
+}
+
+// ------------------------------------------------ 五问与程序结论对齐
+// 以前只拦财务层那一侧；技术面的结论由模型自己拿主意，拦不住。
+// 现在结论由 decision.js 算出，buy / add / sell 三问都要压回与它一致的范围内。
+{
+  const mk = (q, verdict) => ({ summary: 'x', advice: [{ q, verdict, text: '依据' }] });
+  const buyWith = (side, verdict) => validateNarration(JSON.stringify(mk('buy', verdict)), ids, { stance: { side } })
+    .narration.advice[0].verdict;
+
+  check('动作是「等」时，buy 不许写「可以」', buyWith('wait', '可以') === '等一下', buyWith('wait', '可以'));
+  check('动作是「等」时，buy 写「不行」保持不动（更保守是允许的）', buyWith('wait', '不行') === '不行');
+  check('动作是「建仓」时，buy 可以写「可以」', buyWith('build', '可以') === '可以');
+  check('动作是「减半」时，buy 只能写「不行」', buyWith('trim', '可以') === '不行', buyWith('trim', '可以'));
+  check('不给 stance 时保持原样（兼容旧调用）',
+    validateNarration(JSON.stringify(mk('buy', '可以')), ids).narration.advice[0].verdict === '可以');
+
+  const sellWith = (side, verdict) => validateNarration(JSON.stringify(mk('sell', verdict)), ids, { stance: { side } })
+    .narration.advice[0].verdict;
+  check('动作是「清仓」时，sell 必须写「该卖」', sellWith('exit', '继续拿') === '该卖', sellWith('exit', '继续拿'));
+  check('动作是「减半」时，sell 至少要写「分批减」', sellWith('trim', '继续拿') === '分批减');
+  check('动作是「持有」时，sell 说「继续拿」不受影响', sellWith('hold', '继续拿') === '继续拿');
+
+  const addWith = (side, verdict) => validateNarration(JSON.stringify(mk('add', verdict)), ids, { stance: { side } })
+    .narration.advice[0].verdict;
+  check('动作是「等」时，add 不许写「可以」', addWith('wait', '可以') === '等一下');
+  check('数据不够不参与压档（它表示没有数据可判）', buyWith('trim', '数据不够') === '数据不够');
+}
+
 // ------------------------------------------------ 数字规则
 {
   // 这条是踩过的坑：编号自带数字（R.ma20、C2.1d、S.atr1），
@@ -467,3 +578,6 @@ const ids = allowedIds(A);
 
 console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);
 process.exit(fail ? 1 : 0);
+
+
+

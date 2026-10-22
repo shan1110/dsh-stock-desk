@@ -1,0 +1,210 @@
+/**
+ * 今日决策引擎自检（开发用）
+ * 用法：node tools/test-decision.mjs
+ *
+ * 重点有三块，都是「错了就整节结论失效」的地方：
+ * 1. 先达概率的计数口径 —— 非重叠、同日双触怎么算、三种走法的样本对不对得上；
+ * 2. 期望值的算法 —— 每样本一个 R 结果求均值，而不是拿两个比例相乘；
+ * 3. 结论规则的顺序 —— 破止损必须压过一切，大盘分档只能降档不能升档。
+ */
+import {
+  firstPassage, rates, expectedValue, barriers, treeAt, stanceOf, buildDecision,
+  DECISION_HORIZONS, PRIMARY_HORIZON, MIN_REGIME_N, MIN_TREE_N, MAX_RISK_ATR, MAX_UP_ATR,
+} from '../lib/decision.js';
+
+let pass = 0, fail = 0;
+const check = (name, cond, extra = '') => {
+  if (cond) { pass++; console.log('  PASS  ' + name + (extra ? '  → ' + extra : '')); }
+  else { fail++; console.log('  FAIL  ' + name + (extra ? '  → ' + extra : '')); }
+};
+const near = (a, b, eps = 1e-6) => Math.abs(a - b) < eps;
+
+const series = (n, fn) => Array.from({ length: n }, (_, i) => {
+  const v = fn(i);
+  return {
+    date: `d${String(i).padStart(3, '0')}`,
+    open: v.close, close: v.close,
+    high: v.high ?? v.close * 1.005,
+    low: v.low ?? v.close * 0.995,
+    volume: v.volume ?? 1000,
+  };
+});
+/** 每天固定涨跌 pct% 的序列；高低点各放宽 0.5%，避免恰好等于边界 */
+const trend = (n, pct, base = 10) => series(n, (i) => ({ close: base * (1 + pct / 100) ** i }));
+
+console.log('【1】先达概率：一直涨的序列先碰到上沿');
+{
+  const cs = trend(100, 2);
+  const c = firstPassage(cs, { horizon: 5, upPct: 3, downPct: 3, ratio: 1, from: 0 });
+  check('每个样本都判成先到上沿', c.up === c.n && c.down === 0 && c.flat === 0, `${c.up}/${c.n}`);
+  check('没有同日双触', c.both === 0);
+  check('非重叠取样：100 根、5 日窗 → 19 个样本', c.n === 19, String(c.n));
+  check('先达天数中位是第 2 天', near(c.upDays[0], 2), String(c.upDays[0]));
+  const r = rates(c);
+  check('胜率 100%', near(r.pUp, 100), String(r.pUp));
+  check('三种走法加起来是 100%', near(r.pUp + r.pDown + r.pFlat, 100), String(r.pUp + r.pDown + r.pFlat));
+  check('每样本 R 记成 +赔率', r.meanR === 1, String(r.meanR));
+  check('标准差为 0 时区间退化成一个点', r.ciR[0] === 1 && r.ciR[1] === 1, JSON.stringify(r.ciR));
+}
+
+console.log('\n【2】先达概率：一直跌的序列先碰到下沿，记 −1R');
+{
+  const cs = trend(100, -2);
+  const c = firstPassage(cs, { horizon: 5, upPct: 3, downPct: 3, ratio: 2, from: 0 });
+  check('全部判成先到下方', c.down === c.n, `${c.down}/${c.n}`);
+  const r = rates(c);
+  check('败率 100%', near(r.pDown, 100), String(r.pDown));
+  check('每样本 R 记成 −1，与赔率无关', r.meanR === -1, String(r.meanR));
+  check('正收益占比为 0', r.winShare === 0, String(r.winShare));
+}
+
+console.log('\n【3】先达概率：横盘不动 → 两边都没碰，结果是期末变化折成 R');
+{
+  const cs = series(100, () => ({ close: 10, high: 10.1, low: 9.9 }));
+  const c = firstPassage(cs, { horizon: 10, upPct: 3, downPct: 3, ratio: 1, from: 0 });
+  check('全部是「都没碰」', c.flat === c.n, `${c.flat}/${c.n}`);
+  const r = rates(c);
+  check('第三种走法不是零结果，而是期末收益 ÷ 下方距离', r.meanR === 0 && r.n > 0, String(r.meanR));
+}
+
+console.log('\n【4】先达概率：同一天两条线都碰到 → 算亏损，并单独计数');
+{
+  const cs = series(60, () => ({ close: 10, high: 10.5, low: 9.5 }));
+  const c = firstPassage(cs, { horizon: 5, upPct: 3, downPct: 3, ratio: 2, from: 0 });
+  check('每个样本都双触', c.both === c.n, `${c.both}/${c.n}`);
+  check('双触不计入「先到上方」', c.up === 0, String(c.up));
+  check('双触计入「先到下方」', c.down === c.n, String(c.down));
+  const r = rates(c);
+  check('双触的样本 R 是 −1', r.meanR === -1, String(r.meanR));
+}
+
+console.log('\n【5】先达概率：样本不足与区间切片');
+{
+  const cs = trend(30, 1);
+  const c = firstPassage(cs, { horizon: 20, upPct: 3, downPct: 3, ratio: 1, from: 20 });
+  check('30 根跑 20 日窗几乎没样本', c.n <= 1, String(c.n));
+  const regimeAt = cs.map((_, i) => (i % 2 ? 'weak' : 'calm'));
+  const big = trend(100, 2);
+  const c2 = firstPassage(big, { horizon: 5, upPct: 3, downPct: 3, ratio: 1, from: 0, regimeAt: big.map((_, i) => (i % 2 ? 'weak' : 'calm')) });
+  check('大盘分档的两组样本加起来等于总数', c2.byRegime.weak.n + c2.byRegime.calm.n === c2.n,
+    `${c2.byRegime.weak.n}+${c2.byRegime.calm.n}=${c2.n}`);
+  check('没有分档数据时两组都是空的', firstPassage(big, { horizon: 5, upPct: 3, downPct: 3, ratio: 1 }).byRegime.weak.n === 0);
+}
+
+console.log('\n【6】期望值：点估计取每样本均值，盈亏平衡胜率 = 1 ÷（1+赔率）');
+{
+  const ev = expectedValue({ meanR: 0.3, ciR: [0.1, 0.5] }, 2);
+  check('点估计直接用均值', ev.point === 0.3, String(ev.point));
+  check('区间跟着传下去', ev.low === 0.1 && ev.high === 0.5, JSON.stringify([ev.low, ev.high]));
+  check('赔率 2:1 需要 33.3% 的胜率', near(ev.beWin, 100 / 3, 0.01), ev.beWin.toFixed(2));
+  check('赔率 0.5:1 需要 66.7% 的胜率', near(expectedValue({ meanR: 0 }, 0.5).beWin, 200 / 3, 0.01));
+  const no = expectedValue({ meanR: null }, 2);
+  check('没有样本时点估计为 null，但阈值仍然给', no.point === null && no.beWin > 33, JSON.stringify(no));
+}
+
+console.log('\n【7】边界：上沿取够远的最近压力，太远就退 ATR 通道');
+{
+  const close = 10;
+  const atr = 0.4;
+  const mk = (id, price) => ({ id, price, personal: false });
+  const lv = (items) => ({ items, resistance: items.filter((x) => x.price > close), support: [] });
+  // 0.2 元的压力太近（不到 0.5 个 ATR），跳过它取下一个
+  const b1 = barriers({ close, atr, levels: lv([mk('R.near', 10.2), mk('R.ok', 10.6)]), exit: { stop: 9.5 } });
+  check('太近的压力不当目标', b1.up.id === 'R.ok', b1.up.id);
+  check('上沿距离按百分比给出来', near(b1.up.distPct, 6, 0.01), b1.up.distPct.toFixed(2));
+  // 最近的压力在 3 个 ATR 之外 → 退回 ATR 通道并标出来
+  const b2 = barriers({ close, atr, levels: lv([mk('R.far', 12)]), exit: { stop: 9.5 } });
+  check('超过 3 个 ATR 的压力不当目标', b2.up.id === 'U.atr3' && b2.up.synthetic === true, b2.up.id);
+  check('退到 3 个 ATR 处', near(b2.up.price, close + atr * MAX_UP_ATR, 0.01), String(b2.up.price));
+  // 支撑太远：止损要封在 2.5 个 ATR
+  const b3 = barriers({ close, atr, levels: lv([mk('R.ok', 10.6)]), exit: { stop: 8, stopId: 'S.lo20' } });
+  check('荒唐远的止损被封在 2.5 个 ATR', near(b3.down.price, close - atr * MAX_RISK_ATR, 0.01), String(b3.down.price));
+  check('封住时编号换成 K.stopCap', b3.down.id === 'K.stopCap' && b3.down.capped === true, b3.down.id);
+  const b4 = barriers({ close, atr, levels: lv([mk('R.ok', 10.6)]), exit: { stop: 9.5, stopId: 'S.lo20' } });
+  check('止损本身够近时原样用', b4.down.id === 'S.lo20' && b4.down.price === 9.5, `${b4.down.id}@${b4.down.price}`);
+}
+
+console.log('\n【8】结论规则：破止损压过一切');
+{
+  const tree = { ok: true, downPrice: 9 };
+  const ev = { point: 1, low: 0.5, beWin: 33 };
+  const s1 = stanceOf({ held: true, close: 8.9, exit: { stop: 9 }, hold: { state: 'trim' }, plan: { ok: true }, ev, tree });
+  check('持仓 + 收盘破止损 → 离场，不看形态', s1.side === 'exit' && s1.key === 'exit-stop', `${s1.side}/${s1.key}`);
+  const s2 = stanceOf({ held: true, close: 10, exit: { stop: 9 }, hold: { state: 'trim' }, plan: { ok: true }, ev, tree });
+  check('持仓 + 浮盈破十天线 → 减半', s2.side === 'trim' && s2.key === 'trim-trail', `${s2.side}/${s2.key}`);
+  const s3 = stanceOf({ held: true, close: 10, exit: { stop: 9 }, hold: { state: 'hold' }, plan: { ok: true }, ev, tree });
+  check('没破止损、期望值为正、四门成立 → 加仓', s3.side === 'add' && s3.key === 'add-ok', `${s3.side}/${s3.key}`);
+  const s4 = stanceOf({ held: true, close: 10, exit: { stop: 9 }, hold: { state: 'hold' }, plan: { ok: false }, ev: { point: 0.1, low: 0.01, beWin: 33 }, tree });
+  check('四门不成立 → 只拿着，不补仓', s4.side === 'hold' && s4.key === 'hold', `${s4.side}/${s4.key}`);
+  const s4b = stanceOf({ held: true, close: 10, exit: { stop: 9 }, hold: { state: 'hold' }, plan: { ok: true }, ev: { point: 0.1, low: -0.05, beWin: 33 }, tree });
+  check('四门成立但区间下沿为负 → 拿着等确认', s4b.side === 'hold' && s4b.key === 'hold-add-thin', `${s4b.side}/${s4b.key}`);
+  const s5 = stanceOf({ held: true, close: 10, exit: { stop: 9 }, hold: { state: 'hold' }, plan: { ok: true }, ev, tree, regimeVeto: true });
+  check('大盘那一档是负的 → 不加仓，降为拿着', s5.side === 'hold' && s5.key === 'hold-regime', `${s5.side}/${s5.key}`);
+}
+
+console.log('\n【9】结论规则：空仓的五条路径');
+{
+  const tree = { ok: true, downPrice: 9 };
+  const base = { held: false, close: 10, tree };
+  const evOk = { point: 0.3, low: 0.1, beWin: 33 };
+  check('跌停收盘 → 等', stanceOf({ ...base, ev: evOk, limit: { closedAtDown: true } }).key === 'wait-limit');
+  check('止损离现价不到 1% → 等', stanceOf({ ...base, close: 9.05, ev: evOk, tree: { ok: true, downPrice: 9 } }).key === 'wait-risk');
+  check('期望值为负 → 不买', stanceOf({ ...base, ev: { point: -0.1, low: -0.3, beWin: 33 } }).key === 'wait-ev');
+  check('点估计正、下沿负 → 只能试仓', stanceOf({ ...base, ev: { point: 0.2, low: -0.05, beWin: 33 } }).key === 'build-thin');
+  check('点估计与下沿都正 → 可以建仓', stanceOf({ ...base, ev: evOk }).key === 'build');
+  check('大盘那一档是负的 → 不建仓', stanceOf({ ...base, ev: evOk, regimeVeto: true }).key === 'wait-regime');
+  check('样本不足 → 等，且说明是样本问题', stanceOf({ ...base, ev: evOk, tree: { ok: false } }).key === 'wait-sample');
+  check('算不出赔率 → 等，且说明是距离问题', stanceOf({ ...base, ev: { point: null, beWin: null }, tree }).key === 'wait-barrier');
+}
+
+console.log('\n【10】总装：规则顺序与大盘分档只降不升');
+{
+  const candles = trend(300, 0.3);
+  const close = candles.at(-1).close;
+  const levels = {
+    close,
+    items: [{ id: 'R.ma20', price: close * 1.04, personal: false }],
+    resistance: [{ id: 'R.ma20', price: close * 1.04, personal: false }],
+    support: [],
+  };
+  const d = buildDecision({
+    candles, close, atr: close * 0.01, levels,
+    exit: { stop: close * 0.96, stopId: 'S.lo20', breached: false, stopNote: '' },
+    hold: { state: 'hold' }, plan: { ok: false }, position: { held: false }, limit: {},
+  });
+  check('算得出结论', Boolean(d?.ok));
+  check('三个持有期都算了', d.trees.length === DECISION_HORIZONS.length && d.trees.map((t) => t.horizon).join(',') === DECISION_HORIZONS.join(','));
+  check('样本够时主口径就是 10 日', d.primaryHorizon === PRIMARY_HORIZON, String(d.primaryHorizon));
+  check('赔率 = 上方距离 ÷ 下方距离', near(d.ratio, d.up.pct / d.down.pct, 0.02), `${d.ratio} vs ${d.up.pct}/${d.down.pct}`);
+  check('结论里带规则名，能被界面与文本引用', typeof d.stance.key === 'string' && d.stance.key.length > 0, d.stance.key);
+  check('盯盘价里一定有止损与目标', d.watch.some((w) => w.role === 'stop') && d.watch.some((w) => w.role === 'target'));
+  check('仓位口径 = 风险预算 ÷ 风险百分比', near(d.sizing.maxPositionPct, 100 / d.sizing.riskPct, 0.2), String(d.sizing.maxPositionPct));
+  check('K 线太少时直接返回 null', buildDecision({ candles: trend(10, 1), close: 10, atr: 0.1, levels, exit: {}, hold: {}, plan: {} }) === null);
+}
+
+console.log('\n【11】总装：大盘分档不足 MIN_REGIME_N 时不参与结论');
+{
+  const candles = trend(300, 0.3);
+  const close = candles.at(-1).close;
+  const levels = {
+    close, items: [{ id: 'R.ma20', price: close * 1.04, personal: false }],
+    resistance: [{ id: 'R.ma20', price: close * 1.04, personal: false }], support: [],
+  };
+  const idx = trend(candles.length, 0.1);
+  const d = buildDecision({
+    candles, indexCandles: idx, close, atr: close * 0.01, levels,
+    exit: { stop: close * 0.96, stopId: 'S.lo20' }, hold: { state: 'hold' }, plan: { ok: false },
+    position: { held: false }, limit: {},
+  });
+  const main = d.trees.find((t) => t.horizon === d.primaryHorizon);
+  const bucket = d.regime.now ? main.byRegime[d.regime.now] : { n: 0 };
+  check('分档样本数与真实切分一致', bucket.n <= main.n, `${bucket.n} ≤ ${main.n}`);
+  check('分档样本不够时 regime.usable 为 false', d.regime.usable === (bucket.n >= MIN_REGIME_N),
+    `n=${bucket.n} usable=${d.regime.usable}`);
+  check('分档只能降档：没有否决时结论不受影响', d.regime.veto === false || d.stance.key.endsWith('regime'),
+    `${d.regime.veto}/${d.stance.key}`);
+  check('MIN_TREE_N 是整棵树的门槛', d.trees.every((t) => t.ok === (t.n >= MIN_TREE_N)));
+}
+
+console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);
+process.exit(fail ? 1 : 0);

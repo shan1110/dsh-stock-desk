@@ -186,7 +186,7 @@ window.__ModuleLoader__.load({
       analyzeFree: "免费分析",
       analyzePaid: "付费分析",
       analyzeFreeHint: "只用本站数据（行情、K 线、形态统计、位置、大盘、量化引擎），不取今日投资，0 额度。估值、机构预期、资金、公告、财务体检这一档没有。",
-      analyzePaidHint: "加上今日投资的估值分位、机构预期、资金筹码、公告、财务体检与买卖点下限，一次约 49 次额度（≈¥0.14）；当天已经取过则命中缓存，0 额度。",
+      analyzePaidHint: "加上今日投资的估值分位、机构预期、资金筹码、公告、财务体检与买卖点下限，一次约 63 次额度（≈¥0.18）；当天已经取过则命中缓存，0 额度。",
       anaModeFree: "免费档",
       anaModePaid: "付费档",
       anaModePaidCached: "付费档 · 命中缓存",
@@ -217,7 +217,7 @@ window.__ModuleLoader__.load({
       narrMake: "生成解读",
       narrRetry: "重新生成",
       narrRefetch: "重新取数",
-      narrRefetchHint: "忽略今日已经缓存的取数结果，重新向数据商取一次（约 49 次额度，≈¥0.14），并重新生成解读。数据看着不对时再用。",
+      narrRefetchHint: "忽略今日已经缓存的取数结果，重新向数据商取一次（约 63 次额度，≈¥0.18），并重新生成解读。数据看着不对时再用。",
       narrFreeNote: "这一档是免费分析：只用了本站行情与历史统计，没有买估值、机构预期、资金、公告、财务体检。所以「贵不贵」「机构怎么看」「有没有雷」这类问题会答「数据不够」—— 想要答案，点「付费分析」。",
       narrLoading: "正在生成…（十几秒）",
       narrNoModel: "当前 profile 没有配置默认模型，无法生成",
@@ -339,6 +339,48 @@ window.__ModuleLoader__.load({
       anaBaseShort: "基准",
       anaWhy: "历史频率不等于未来概率；区间跨过基准的格子等于没有信号。",
       hintAna: "四条同时成立才给加仓位：① 这个形态在这只票历史上显著好于基准 ② 支撑离现价够远（≥1 个 ATR）③ 有触发而不是挂死单 ④ 盈亏比 ≥ 2:1。任一条不成立就不给位置 —— 位置对、形态错是最常见的亏钱路径。",
+      // ---- 今日决策与三种走法（2026-10-22）
+      decTitle: "今日结论",
+      decAction: "今天该做的",
+      decRisk: "一个风险单位",
+      decRatio: "赔率",
+      decBeWin: "盈亏平衡胜率",
+      decEv: "期望值",
+      decSize: "仓位上限",
+      decHeld: "你有这只票：上面的动作是对已有仓位说的。",
+      decEmpty: "你没有这只票：上面的动作是「要不要建仓」说的。",
+      decVeto: "全样本算出来是正，但当前大盘档位下是负的，所以结论降了一档。",
+      scTitle: "三种走法与概率",
+      hintSc: "把「上方多少、下方多少」这两个距离套到历史上每一个收盘价上，看那一天之后先碰到哪一边。非重叠取样，所以样本量比 K 线根数少。",
+      scUp: "先到上方",
+      scDown: "先到下方",
+      scFlat: "两边都没碰",
+      scBoth: "同日双触",
+      scProb: "机会",
+      scAfterUp: "先到之后，到期末仍高于起点的占",
+      scAfterDown: "先到之后，到期末仍在起点之下的占",
+      scDays: "中位第 {n} 天到",
+      scFlatRet: "这一档到期末涨跌中位",
+      scClick: "点一行看处理方式与后果",
+      scActHeld: "该做什么",
+      scActUpHeld: "到这儿按止盈处理：先减一半，剩下的一半交给移动止盈。不要在这里加。",
+      scActUpEmpty: "上方那道压力被消化了。但这时追进去是另一笔交易，不是现在这笔 —— 现在这笔的入场条件已经过去了。",
+      scActDownHeld: "止损离场，不要再往下挪止损。挪一次，这套纪律就废了。",
+      scActDownEmpty: "这正好是「等到更低再看」的那种情况。到底之后要看形态还在不在，不要提前挂单。",
+      scActFlatHeld: "拿着不动，让价格自己选方向。这段时间的成本是你被锁住的资金。",
+      scActFlatEmpty: "继续等。在中间位置猜方向，是赔率最差的一种做法。",
+      scRegime: "大盘档位",
+      scRegimeHint: "这一档只用来把结论降一档，不用来抬高：样本只有几十个，没资格说服你动手，有资格劝你住手。",
+      scNoTree: "这只票的历史样本不够，这一节算不出来。",
+      scSample: "样本",
+      scNeed: "这个赔率要 {p} 的胜率才不亏",
+      decBuild: "建仓（分批买）",
+      decTrial: "只用小仓位试",
+      decAdd: "加仓（补一档）",
+      decHold: "持有不动",
+      decTrim: "减半",
+      decExit: "清仓",
+      decWait: "暂时不动手",
       c1Name: "放量突破",
       c2Name: "缩量回踩",
       c3Name: "跌破均线",
@@ -793,6 +835,48 @@ window.__ModuleLoader__.load({
       anaBaseShort: "base",
       anaWhy: "Frequency is not probability; a CI that straddles the base rate is no signal.",
       hintAna: "All four must hold: edge better than base, level at least 1 ATR away, a trigger, and R:R >= 2:1. If any fails, no zone is returned.",
+      // ---- Today's decision and the three paths (2026-10-22)
+      decTitle: "Today's call",
+      decAction: "What to do",
+      decRisk: "Risk unit",
+      decRatio: "Reward / risk",
+      decBeWin: "Break-even win rate",
+      decEv: "Expected value",
+      decSize: "Position cap",
+      decHeld: "You hold this stock: the action above is about the existing position.",
+      decEmpty: "You do not hold this stock: the action above is about whether to build one.",
+      decVeto: "Positive on the full sample, negative in the current market bucket, so the call was downgraded one step.",
+      scTitle: "Three paths and their odds",
+      hintSc: "The current up and down distances are applied to every historical close, counting which side was touched first. Windows do not overlap, so n is smaller than the bar count.",
+      scUp: "High first",
+      scDown: "Low first",
+      scFlat: "Neither",
+      scBoth: "Same-day both",
+      scProb: "Odds",
+      scAfterUp: "Of those that hit the high, still above the start at the end",
+      scAfterDown: "Of those that hit the low, still below the start at the end",
+      scDays: "median day {n}",
+      scFlatRet: "Median move by the end in this path",
+      scClick: "Click a row for the action and what follows",
+      scActHeld: "What to do",
+      scActUpHeld: "Take the profit here: cut half, let the trailing stop manage the rest. Do not add at this price.",
+      scActUpEmpty: "The overhead supply got absorbed. Chasing here is a different trade than this one; this trade's entry has already passed.",
+      scActDownHeld: "Stop out. Do not move the stop lower; do it once and the whole rule set is dead.",
+      scActDownEmpty: "This is the 'wait for a lower price' case. Check whether the setup still exists when it gets there; do not pre-place the order.",
+      scActFlatHeld: "Hold and let price choose. The cost of this path is your capital staying locked up.",
+      scActFlatEmpty: "Keep waiting. Guessing direction in the middle of the range has the worst odds.",
+      scRegime: "Market bucket",
+      scRegimeHint: "This bucket can only downgrade the call, never upgrade it: a few dozen samples cannot argue you into a trade, only out of one.",
+      scNoTree: "Not enough history for this stock to compute this section.",
+      scSample: "n",
+      scNeed: "Break-even win rate for this reward/risk: {p}",
+      decBuild: "Build (in parts)",
+      decTrial: "Probe size only",
+      decAdd: "Add one tranche",
+      decHold: "Hold",
+      decTrim: "Cut half",
+      decExit: "Exit",
+      decWait: "Do nothing for now",
       c1Name: "Breakout",
       c2Name: "Pullback",
       c3Name: "Break below MA",
@@ -1204,6 +1288,32 @@ window.__ModuleLoader__.load({
 .skd-bar-row[data-judge="neg"] .skd-bar-fill { background: var(--dsw-alias-state-error-primary); }
 .skd-bar-base { position: absolute; top: -2px; bottom: -2px; width: 0; border-left: 1px dashed var(--dsw-alias-label-secondary); }
 .skd-bar-val { font-size: 10.5px; text-align: right; color: var(--dsw-alias-label-secondary); font-variant-numeric: tabular-nums; }
+/* 今日决策：动作那一行要比其它行显眼，它是整屏唯一的「结论」 */
+.skd-dec .skd-ana-kv { align-items: baseline; }
+/* 三种走法：可点的概率条。行本身是按钮，选中态用底色 + 内描边，
+   不用边框 —— 加边框会让三行的宽度差一像素，条的长度就不能横向比了 */
+.skd-sc { margin-top: 8px; }
+.skd-sc-hd { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.skd-sc-tabs { display: flex; gap: 4px; margin-left: auto; }
+.skd-sc-tabs .skd-btn[data-on="1"] { border-color: var(--dsw-alias-brand-primary); color: var(--dsw-alias-brand-primary); }
+.skd-sc-rows { margin-top: 6px; display: flex; flex-direction: column; gap: 2px; }
+.skd-sc-row { display: grid; grid-template-columns: 62px 1fr 96px; align-items: center; gap: 6px;
+  padding: 3px 4px; border-radius: 3px; cursor: pointer; }
+.skd-sc-row:hover { background: var(--dsw-alias-bg-layer-2); }
+.skd-sc-row[data-sel="1"] { background: var(--dsw-alias-bg-layer-2); box-shadow: inset 0 0 0 1px var(--dsw-alias-border-l1); }
+.skd-sc-name { font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.skd-sc-track { position: relative; height: 14px; border-radius: 3px; background: var(--dsw-alias-bg-layer-2); }
+.skd-sc-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; background: var(--dsw-alias-label-secondary); }
+.skd-sc-row[data-sc="up"] .skd-sc-fill { background: var(--dsw-alias-state-success-primary); }
+.skd-sc-row[data-sc="down"] .skd-sc-fill { background: var(--dsw-alias-state-error-primary); }
+/* 虚线是盈亏平衡胜率：上沿那根条短于它，就说明这个赔率不值当 */
+.skd-sc-be { position: absolute; top: -3px; bottom: -3px; width: 0; border-left: 1px dashed var(--dsw-alias-state-warn-primary); }
+.skd-sc-val { font-size: 11px; text-align: right; font-variant-numeric: tabular-nums; }
+.skd-sc-n { font-style: normal; color: var(--dsw-alias-label-secondary); font-size: 10px; }
+.skd-sc-detail { margin-top: 6px; padding: 6px; border-radius: 3px; background: var(--dsw-alias-bg-layer-2); }
+.skd-sc-detail .skd-ana-kv { display: grid; grid-template-columns: 62px 1fr; gap: 6px; align-items: baseline; }
+.skd-sc-foot { margin-top: 6px; }
+.skd-sc-regime { margin-top: 4px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .skd-ana-lv { display: grid; grid-template-columns: 1fr 56px 56px; align-items: baseline; gap: 6px; font-size: 11px; padding: 1px 0; }
 .skd-ana-lvname { color: var(--dsw-alias-label-primary); }
 .skd-ana-sub2 { font-size: 11px; color: var(--dsw-alias-label-secondary); margin: 4px 0 1px; }
@@ -3517,7 +3627,7 @@ window.__ModuleLoader__.load({
       const make = (noCache = false) => {
         setSt({ phase: "loading", data: null, err: null });
         // 90 秒：实测一次生成 6~14 秒，但模型排队时可能更久；行情那 15 秒的默认值会把正常的慢请求判成失败
-        // noCache：绕过今日投资的当日缓存重取一次（会重新扣约 49 次额度）
+        // noCache：绕过今日投资的当日缓存重取一次（会重新扣约 63 次额度）
         // paid=0：免费档，后端不取付费数据，这一屏的「数据不够」是真的没买这份数据
         const qs = [];
         if (noCache) qs.push("nocache=1");
@@ -3637,15 +3747,124 @@ window.__ModuleLoader__.load({
         body);
     }
 
+    /**
+     * 三种走法与概率：可点的概率条。
+     *
+     * 为什么做成可点而不是直接铺三行表：用户的原话是「有没有可能利用图标可点击的方式展示
+     * 每种情况的可能性、概率」。三行表的读法是「一堆数字」，而一行一根条 + 点开看处理方式，
+     * 读法是「如果这样，我就那样」。差别在于是让人看见概率，还是让人去用概率。
+     *
+     * 默认选中「先到上方」：面板一出现就有内容，不点也不会是一块空白。
+     * 竖线是盈亏平衡胜率 —— 上沿那根条短于它，就说明这个赔率不值当，一眼能看出来。
+     *
+     * 选中的行与持有期由 CanAdd 用 useState 管，这里写成普通函数（不用 hooks）：
+     * 测试可以直接调用它拿渲染结果，与别的组件测法一致；也避免把整份 A 当成 props
+     * 挂到一棵「函数节点」上，那样 JSON 序列化出来的树里会混进原始数据，看不出界面上有什么。
+     */
+    function scenarioChart({ d, held, hz, onHz, sel, onSel }) {
+      const dec = d?.decision ?? null;
+      if (!dec) return null;
+      const trees = dec.trees ?? [];
+      const tree = trees.find((t) => t.horizon === hz)
+        ?? trees.find((t) => t.horizon === dec.primaryHorizon) ?? trees[0] ?? null;
+      if (!tree || !tree.ok) {
+        return h("div", { className: "skd-ana-sec" },
+          h("div", { className: "skd-d-gt" }, T("scTitle")),
+          h("div", { className: "skd-meta" }, T("scNoTree")));
+      }
+      const pct = (v) => (Number.isFinite(v) ? `${v.toFixed(1)}%` : "—");
+      const px = (v) => (Number.isFinite(v) ? v.toFixed(2) : "—");
+      const ci = (c) => (Array.isArray(c) ? `${Math.round(c[0])}~${Math.round(c[1])}%` : "—");
+      const beWin = Number.isFinite(dec.ev?.beWin) ? dec.ev.beWin : null;
+      const ROWS = [
+        { sc: "up", name: T("scUp"), p: tree.pUp, ci: tree.ciUp, price: dec.up.price, id: dec.up.id, act: held ? T("scActUpHeld") : T("scActUpEmpty"), after: `${T("scAfterUp")} ${pct(tree.upHoldPct)}`, days: tree.medianUpDays },
+        { sc: "flat", name: T("scFlat"), p: tree.pFlat, ci: null, price: null, id: null, act: held ? T("scActFlatHeld") : T("scActFlatEmpty"), after: `${T("scFlatRet")} ${Number.isFinite(tree.medianFlatRet) ? `${tree.medianFlatRet.toFixed(2)}%` : "—"}`, days: null },
+        { sc: "down", name: T("scDown"), p: tree.pDown, ci: tree.ciDown, price: dec.down.price, id: dec.down.id, act: held ? T("scActDownHeld") : T("scActDownEmpty"), after: `${T("scAfterDown")} ${pct(tree.downHoldPct)}`, days: tree.medianDownDays },
+      ];
+      const cur = ROWS.find((r) => r.sc === sel) ?? ROWS[0];
+
+      // 分成几块分别构建再拼：这一段嵌套了六层 h()，一次性写成一个表达式时
+      // 括号数错一个就是整个插件加载失败（踩过一次），拆开后每块自己平衡
+      const hd = h("div", { className: "skd-sc-hd" },
+        h("span", { className: "skd-d-gt" }, T("scTitle")),
+        h(Hint, { text: T("hintSc") }),
+        h("span", { className: "skd-sc-tabs" },
+          ...trees.map((t) => h("button", {
+            key: `hz${t.horizon}`, type: "button", className: "skd-btn", "data-xs": "1",
+            "data-hz": String(t.horizon), "data-on": t.horizon === tree.horizon ? "1" : "0",
+            disabled: !t.ok, title: t.ok ? "" : T("scNoTree"),
+            onClick: () => onHz?.(t.horizon),
+          }, `${t.horizon}${T("unitD")}`))));
+
+      const rowsEl = h("div", { className: "skd-sc-rows" },
+        ...ROWS.map((r) => h("div", {
+          key: r.sc, className: "skd-sc-row", "data-sc": r.sc,
+          "data-sel": sel === r.sc ? "1" : "0",
+          role: "button", tabIndex: 0,
+          title: T("scClick"),
+          onClick: () => onSel?.(r.sc),
+          onKeyDown: (e) => { if (e.key === "Enter" || e.key === " ") onSel?.(r.sc); },
+        },
+        h("span", { className: "skd-sc-name" }, r.name),
+        h("span", { className: "skd-sc-track" },
+          h("span", { className: "skd-sc-fill", style: { width: `${Math.max(0, Math.min(100, r.p ?? 0))}%` } }),
+          // 盈亏平衡线只画在「先到上方」那一条上：它是「这个机会要多大才够本」的参照
+          r.sc === "up" && beWin !== null
+            ? h("span", {
+              className: "skd-sc-be",
+              style: { left: `${Math.max(0, Math.min(100, beWin))}%` },
+              title: fill(T("scNeed"), `${beWin}%`),
+            })
+            : null),
+        h("span", { className: "skd-sc-val" }, `${pct(r.p)}`, h("em", { className: "skd-sc-n" }, ` n=${tree.n}`)))));
+
+      const detail = h("div", { className: "skd-sc-detail", "data-sc-detail": cur.sc },
+        h("div", { className: "skd-ana-kv" },
+          h("span", { className: "skd-ana-k" }, T("scProb")),
+          h("span", { className: "skd-ana-v" },
+            `${pct(cur.p)}（${cur.ci ? `${ci(cur.ci)}，` : ""}${T("scSample")} ${tree.n}）`)),
+        cur.price !== null ? h("div", { className: "skd-ana-kv" },
+          // 用大白话名称而不是 R.ma20 这种代号：代号是给模型与程序看的，
+          // 摆在界面上等于把内部编码泄露给用户，用户还得自己去猜哪条是哪条
+          h("span", { className: "skd-ana-k" }, LEVEL_NAME(cur.id)),
+          h("span", { className: "skd-ana-v" },
+            `${px(cur.price)}　${cur.after}${Number.isFinite(cur.days) ? `　${fill(T("scDays"), String(cur.days))}` : ""}`)) : null,
+        h("div", { className: "skd-ana-kv" },
+          h("span", { className: "skd-ana-k" }, T("scActHeld")),
+          h("span", { className: "skd-ana-v" }, cur.act)));
+
+      const foot = h("div", { className: "skd-sc-foot" },
+        h("span", { className: "skd-meta" },
+          `${T("decEv")} ${Number.isFinite(dec.ev?.point) ? `${dec.ev.point > 0 ? "+" : ""}${dec.ev.point}` : "—"} R`
+          + `${Array.isArray(tree.ciR) ? `（${tree.ciR[0]} ~ ${tree.ciR[1]}）` : ""}　·　`
+          + (beWin === null ? "" : fill(T("scNeed"), `${beWin}%`))
+          + `　·　${T("scBoth")} ${tree.both}`));
+
+      const regimeEl = dec.regime?.now ? h("div", { className: "skd-sc-regime" },
+        h("span", { className: "skd-meta" },
+          // 档位名单独成一个文本节点，不塞进带占位符的模板：模板要靠 fill 替换，
+          // 一旦哪个语言少了占位符，档位名就会静默消失（自检里正是这么发现的）
+          `${T("scRegime")} `, dec.regime.label ?? "—", `　${T("scUp")} ${pct(dec.regime.pUp)}（${T("scSample")} ${dec.regime.n}）`,
+          dec.regime.veto ? `　${T("decVeto")}` : ""),
+        h(Hint, { text: T("scRegimeHint") })) : null;
+
+      return h("div", { className: "skd-ana-sec skd-sc", "data-sc-hz": String(tree.horizon) },
+        hd, rowsEl, detail, foot, regimeEl);
+    }
+
     function CanAdd({ code, autoOpen, paid = true, onSwitchFree, narrKey = 0, onNarrConsumed }) {
       const [st, setSt] = React.useState({ loading: true, err: null, data: null });
+      // 三种走法那张图的两处交互状态放在这里而不是图内部：图是普通函数，
+      // 好让测试直接调用它拿渲染结果（详见 scenarioChart 的注释）
+      const [scHz, setScHz] = React.useState(null);
+      const [scSel, setScSel] = React.useState("up");
       const [open, setOpen] = React.useState(Boolean(autoOpen));
       const [raw, setRaw] = React.useState(false);
       /**
        * 这一档点下去要不要花钱。
        *
        * 付费档先问一次价（`/iv-cost` 只读缓存，0 额度）：命中今天的缓存就直接跑；
-       * 没命中就停在确认条上，用户点「继续」才真的取数扣 49 次。
+       * 没命中就停在确认条上，用户点「继续」才真的取数扣 63 次。
        * 以前是「点完才知道花了钱」，这里把话说在花钱之前。
        */
       const [cost, setCost] = React.useState(null);
@@ -3972,6 +4191,35 @@ window.__ModuleLoader__.load({
         h("div", { className: "skd-ana-intraday-t" }, T("intradayTitle")),
         h("div", { className: "skd-ana-intraday-n" }, T("intradayNote"))) : null;
 
+      /**
+       * 今日结论：整屏第一块。
+       *
+       * 为什么放在模型那一段前面：这一段是**程序算的动作**，模型那段是对它的解释。
+       * 顺序反了，用户会以为动作是模型给的 —— 那样他换一个模型就会得到另一个结论，
+       * 而这恰好是这套东西想避免的事。
+       */
+      const decBlock = d?.decision ? (() => {
+        const x = d.decision;
+        const WORD = {
+          build: T("decBuild"), "build-trial": T("decTrial"), add: T("decAdd"),
+          hold: T("decHold"), trim: T("decTrim"), exit: T("decExit"), wait: T("decWait"),
+        };
+        const side = x.stance?.side ?? "wait";
+        const tone = side === "build" || side === "add" ? "skd-ana-yes"
+          : side === "trim" || side === "exit" ? "skd-ana-no" : "skd-ana-warn";
+        const r = (v) => (Number.isFinite(v) ? `${v > 0 ? "+" : ""}${v.toFixed(2)}` : "—");
+        return h("div", { className: "skd-ana-sec skd-dec", "data-dec": x.stance?.key ?? "" },
+          h("div", { className: "skd-d-gt" }, T("decTitle")),
+          kv(T("decAction"), WORD[side] ?? side, tone, "d1"),
+          kv("", x.stance?.note ?? "", "skd-ana-rule", "d2"),
+          kv(T("decRisk"), `${px(x.down.price)} → ${px(x.close)}（${Math.abs(x.down.pct).toFixed(2)}%）`, "", "d3"),
+          kv(T("decRatio"), `${x.ratio} : 1　${T("decBeWin")} ${x.ev.beWin}%`, "", "d4"),
+          kv(T("decEv"), `${r(x.ev.point)} R（${r(x.ev.low)} ~ ${r(x.ev.high)}）`, "", "d5"),
+          kv(T("decSize"), Number.isFinite(x.sizing?.maxPositionPct) ? `${x.sizing.maxPositionPct}%` : "—", "", "d6"),
+          h("div", { className: "skd-meta" }, x.position?.held ? T("decHeld") : T("decEmpty")),
+          x.regime?.veto ? h("div", { className: "skd-meta" }, T("decVeto")) : null);
+      })() : null;
+
       // 花钱之前先说清楚：没命中缓存就停在这里，用户点「继续」才真的取数
       const confirmBar = st.needConfirm ? h("div", { className: "skd-ana-confirm" },
         h("div", { className: "skd-ana-confirm-t" }, fill(T("anaConfirmPaid"), cost?.quota ?? 0)),
@@ -4007,6 +4255,8 @@ window.__ModuleLoader__.load({
               : h("div", null,
                 // 模型那一段排在最前面：它的五问就是这一屏的结论
                 narr.phase === "err" ? h("div", { className: "skd-meta" }, `${T("narrFailed")}：${narr.err}`) : null,
+                decBlock,
+                scenarioChart({ d, held: Boolean(d.position?.held), hz: scHz, onHz: setScHz, sel: scSel, onSel: setScSel }),
                 h(NarrBlock, { code, paid, seed: narr.data }),
                 intraday, holdBlock, patternBlock, unlock, path, gates, hist, lv,
                 raw ? h("div", { className: "skd-meta skd-ana-why" }, T("anaWhy")) : null);
@@ -6338,6 +6588,9 @@ window.__ModuleLoader__.load({
         narrHistory, narrEntry, narrStamp,
         // 分栏：两栏与三栏是同一份逻辑，自检要能单独验「加了第三栏会不会挤掉前两栏」
         splitView, AnalysisPane,
+        // 三种走法那张图是普通函数：可以直接喂一份假决策拿渲染结果，
+        // 断言「三行概率条 + 平衡线 + 点开的详情」都在
+        scenarioChart,
         // 配置页现在有两个入口，独立那个要能单独渲染出来才算数 ——
         // 它自己取 /state，跟整页那条路径不共享状态，整页绿了不代表它也绿。
         SettingsTab,
@@ -6354,6 +6607,12 @@ window.__ModuleLoader__.load({
     };
   },
 });
+
+
+
+
+
+
 
 
 

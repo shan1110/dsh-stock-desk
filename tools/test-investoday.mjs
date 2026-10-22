@@ -53,6 +53,62 @@ console.log('\n【1】数值清洗：null 不许变成 0');
   check('一条都拼不出来时返回 null（上层据此落空这一节）', slimSnapshot({}) === null);
 }
 
+// 融资融券 / 龙虎榜 / 研报舆情：三节的形状与单位（实盘 sz002739 抓到的问题都要能挡住）
+{
+  // 21 个交易日，余额从 12.0 亿降到 11.5 亿；最近 5 日净买入 -2928.8 万
+  const day = (i) => `2026-${String(10 - Math.floor(i / 30)).padStart(2, '0')}-${String(21 - i).padStart(2, '0')} 00:00:00`;
+  const marginRows = Array.from({ length: 21 }, (_, i) => ({
+    date: `2026-09-${String(15 + i).padStart(2, '0')} 00:00:00`,
+    marginBalance: 1_200_000_000 - i * 2_500_000,
+    marginBuyAmount: 50_000_000 - i * 100_000,
+    marginRepayAmount: 55_000_000 - i * 100_000,
+    shortBalanceVolume: 344_950,
+  }));
+  const mg = slimSnapshot({ marginRows }).margin;
+  // 行按日期倒序排过再取最新：上面造的序列里 i 越大日期越晚，余额也随之下降
+  check('融资余额按日期取最新一日（不是数组第一条）', mg.balance === 1_150_000_000, String(mg.balance));
+  check('余额比 20 日前是负的（余额在降）', mg.chg20 < 0 && mg.chg20 > -10, String(mg.chg20));
+  check('融资净买入是「买入 − 偿还」，逐行配对', mg.net === -5_000_000, String(mg.net));
+  check('融资净买入不会因为缺字段而伪造成 0',
+    slimSnapshot({ marginRows: [{ date: '2026-10-20 00:00:00', marginBalance: 1e9 }] }).margin.net === null);
+  check('没有融资融券数据时整节落空', slimSnapshot({ flowRows: [{ date: '2026-10-20', mainNetInflow: 1 }] }).margin === null);
+
+  // 同一个上榜日给 5 条记录：不能写成「5 次上榜」
+  const dtRows = [
+    { date: '2026-08-17 00:00:00', abnormalType: '日跌幅偏离值达7%', deviationPct: -10.55, amount: '2108485917' },
+    { date: '2026-08-17 00:00:00', abnormalType: '日跌幅偏离值达7%', deviationPct: -10.55, amount: '2108485917' },
+    { date: '2026-08-17 00:00:00', abnormalType: '连续三日跌幅偏离累计达20%', deviationPct: -20.01, amount: '2108485917' },
+    { date: '2026-06-02 00:00:00', abnormalType: '日涨幅偏离值达7%', deviationPct: 9.1, amount: '1000000000' },
+  ];
+  // 只有龙虎榜时不单独出快照：这份数据的价值是「配合别的节解释异动」，
+  // 单独一节凑不出结论，上层据此落空整块（而不是显示一份只有一行龙虎榜的体检）
+  check('只有龙虎榜时整份快照仍是 null', slimSnapshot({ dtRows }) === null);
+  const dt = slimSnapshot({ dtRows, flowRows: [{ date: '2026-10-20 00:00:00', mainNetInflow: 1 }] }).dtBoard;
+  check('同一天的同类型异动只算一条', dt.n === 3, String(dt.n));
+  check('上榜日数与记录条数分开算', dt.days === 2, String(dt.days));
+  check('成交额是字符串也能转成数', dt.latest.amount === 2108485917, String(dt.latest.amount));
+  check('不再输出量（单位存疑，实测量与成交额对不上）', !('volume' in dt.latest), JSON.stringify(dt.latest));
+
+  // 舆情原文带 markdown 与 <br/>：进事实表之前必须剥干净
+  const st = slimSnapshot({
+    sentRows: [{
+      date: '2026-10-12 00:00:00',
+      title: 'AI浪潮下传媒内容与聚合平台价值重估',
+      comScore: 3.2, sentiment: 5, minRelevance: 3,
+      keyReason: 'AI智能复利，内容资产复用',
+      investmentOpportunity: '- **智能复利机制**：关注建立AIOS系统的企业。<br/>- **优质IP内容资产**：边际改善。',
+      investmentRisk: '- **AI产品商业化不及预期**：若未如期显现。<br/>- **地缘政治变化**：政策波动。',
+    }, { date: '2026-09-28 00:00:00', comScore: -1, sentiment: -2 }],
+  }).sentiment;  check('情绪分与均值都保留', st.latest.score === 3.2 && Math.abs(st.avgScore - 1.1) < 1e-9, String(st.avgScore));
+  check('偏正面 / 偏负面分别计数', st.pos === 1 && st.neg === 1, `${st.pos}/${st.neg}`);
+  check('机会里的加粗与 <br/> 被剥掉', !/\*|<br/i.test(st.latest.opportunity), st.latest.opportunity);
+  check('列表符号换成空格后仍是通顺的一句话',
+    st.latest.opportunity.startsWith('智能复利机制'), st.latest.opportunity);
+  check('风险同样处理', !/\*|<br/i.test(st.latest.risk) && st.latest.risk.includes('AI产品商业化不及预期'), st.latest.risk);
+  check('机会与风险都截断到 80 字以内', st.latest.opportunity.length <= 81 && st.latest.risk.length <= 81,
+    `${st.latest.opportunity.length}/${st.latest.risk.length}`);
+}
+
 console.log('\n【2】分位：自己算的那一份');
 {
   const vals = Array.from({ length: 100 }, (_, i) => i + 1);
@@ -173,7 +229,7 @@ console.log('\n【7】缓存：按「数据的日期」失效，不按「缓存�
   const at = (s) => new Date(s).getTime();
   check('数据就是今天的 → 不重取', isStaleByDate({ date: '2026-10-21' }, at('2026-10-21T14:00:00')) === false);
   // 这条是实盘纠正的：数据商盘中给的最新日期仍是前一日（17:35 才入库），
-  // 门槛写成 09:15 会让同一只票每点一次都重取 —— 缓存等于不存在，一次 49 次额度
+  // 门槛写成 09:15 会让同一只票每点一次都重取 —— 缓存等于不存在，一次 63 次额度
   check('盘中数据是昨天 → 不重取（数据商还没入库，不是缓存过期）',
     isStaleByDate({ date: '2026-10-20' }, at('2026-10-21T10:00:00')) === false);
   check('17:20 还没到入库时点 → 先不重取', isStaleByDate({ date: '2026-10-20' }, at('2026-10-21T17:20:00')) === false);
@@ -194,15 +250,15 @@ console.log('\n【7】缓存：按「数据的日期」失效，不按「缓存�
     cacheStillFresh(hit(at('2026-10-21T17:00:00'), '2026-10-20'), at('2026-10-21T17:40:00')) === false);
   check('没有缓存条目 → 不命中', cacheStillFresh(undefined, at('2026-10-21T10:00:00')) === false);
 
-  // 「先问价」与「真取数」必须用同一个键：两处各写一遍，界面说 0 额度、点下去却扣 49，
-  // 比不提示更让人不信任。这个键就是 investodaySnapshot 里那个 v2:…:p
-  check('问价用的缓存键与取数时逐字一致', ivCacheKey('002739', {}) === 'v2:002739:3:20:30:20:p', ivCacheKey('002739', {}));
-  check('整份体检 = 49 次额度', IV_FULL_QUOTA === 49, String(IV_FULL_QUOTA));
+  // 「先问价」与「真取数」必须用同一个键：两处各写一遍，界面说 0 额度、点下去却扣 63，
+  // 比不提示更让人不信任。这个键就是 investodaySnapshot 里那个 v3:…:p
+  check('问价用的缓存键与取数时逐字一致', ivCacheKey('002739', {}) === 'v3:002739:3:20:30:20:p', ivCacheKey('002739', {}));
+  check('整份体检 = 63 次额度', IV_FULL_QUOTA === 63, String(IV_FULL_QUOTA));
 }
 
 console.log('\n【8】缓存写入：有分块失败就不写，别把「少一节」锁住');
 {
-  // 用源码级断言：这条太贵了（要真打 49 次额度）不值得用实盘测，
+  // 用源码级断言：这条太贵了（要真打 63 次额度）不值得用实盘测，
   // 而它恰恰是最容易在重构时被写回去的一行（原来就是无条件的 memo.set）
   const src = readFileSync(new URL('../lib/investoday.js', import.meta.url), 'utf8');
   check('memo.set 被 errors 为空挡着',
@@ -259,11 +315,11 @@ console.log('\n【9】落盘缓存：重载后还能命中，结构变了就整�
       file);
     const saved = JSON.parse(await readFile(file, 'utf8'));
     check('文件里带 schemaVersion', saved.schemaVersion === IV_CACHE_VERSION, String(saved.schemaVersion));
-    check('文件里按同一套键存了这条快照', Object.keys(saved.entries ?? {}).includes('v2:601127:3:20:30:20:p'),
+    check('文件里按同一套键存了这条快照', Object.keys(saved.entries ?? {}).includes('v3:601127:3:20:30:20:p'),
       Object.keys(saved.entries ?? {}).join(','));
 
     // 模拟「插件重载」：内存清空、磁盘还在。没有再打一次 fetch 也必须命中 ——
-    // 这正是落盘缓存存在的唯一理由（重开 DSH 不该重复扣 49 次额度）
+    // 这正是落盘缓存存在的唯一理由（重开 DSH 不该重复扣 63 次额度）
     resetInvestodayMemory();
     calls = 0;
     globalThis.fetch = async () => { throw new Error('不该发请求'); };
@@ -281,7 +337,7 @@ console.log('\n【9】落盘缓存：重载后还能命中，结构变了就整�
     resetInvestodayMemory();
     await writeFile(ivCacheFilePath(), JSON.stringify({
       schemaVersion: IV_CACHE_VERSION + 1,
-      entries: { 'v2:601127:3:20:30:20:p': { at: Date.now(), data: { date: today, basic: { name: '旧结构' } } } },
+      entries: { 'v3:601127:3:20:30:20:p': { at: Date.now(), data: { date: today, basic: { name: '旧结构' } } } },
     }), 'utf8');
     const stale = await investodaySnapshot('601127', { apiKey: 'k' });
     check('缓存文件版本不符时整份丢弃', stale.ok === false && !stale.cached, String(stale.code));
@@ -317,3 +373,4 @@ if (process.env.IV_LIVE === '1') {
 
 console.log(`\n结果：${pass} 通过 / ${fail} 失败`);
 process.exit(fail ? 1 : 0);
+
