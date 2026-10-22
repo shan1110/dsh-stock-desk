@@ -3755,7 +3755,7 @@ console.log('\n【价格提醒】命中判定与交易时段门禁\n');
               globalThis.fetch = async (url) => {
                 const payload = String(url).includes("/narrate")
                   ? { narration: { summary: "测试摘要" } }
-                  : { ...MIN_ANA, decision: DEC, options, prevView: { date: "2026-10-21", diff: { changed: true, from: "build-thin", to: "wait-ev", fromSide: "build-trial", toSide: "wait", diffs: [{ key: "ev", text: "期望 0.05R → -0.11R（跨过 0，方向变了）" }] } } };
+                  : { ...MIN_ANA, decision: DEC, options, hist: { day: { years: 3.3, pct: 16.5, fromHigh: -24.38 } }, liq: { avgLots: 374515, ratioPct: 0.53 }, prevView: { date: "2026-10-21", diff: { changed: true, from: "build-thin", to: "wait-ev", fromSide: "build-trial", toSide: "wait", diffs: [{ key: "ev", text: "期望 0.05R → -0.11R（跨过 0，方向变了）" }] } } };
                 return { ok: true, status: 200, json: async () => ({ ok: true, data: payload }) };
               };
               const m11 = await globalThis.__mountLive(entry, "CanAdd", { code: "sz002739", autoOpen: true });
@@ -3772,7 +3772,20 @@ console.log('\n【价格提醒】命中判定与交易时段门禁\n');
                 const wc = withWc.all((n) => n.props?.["data-wc"] !== undefined);
                 check("有 prevView 时渲染一行改口对比", wc.length === 1 && wc[0].props["data-wc"] === "1", JSON.stringify(wc.map((x) => x.props["data-wc"])));
                 const txt = JSON.stringify(wc[0]?.children ?? "");
-                check("改口行写出中文从哪到哪（不印英文 key）", /改口/.test(txt) && /（2026-10-21）/.test(txt) && /→/.test(txt) && !/build-thin/.test(txt), txt.slice(0, 90));
+  
+              // 长期位置与可执行性：这两条必须与事实表同源，且没数据时不要印空行
+              {
+                const withCtx = await globalThis.__mountLive(entry, "CanAdd", { code: "sz002739", autoOpen: true });
+                const hist = withCtx.all((n) => n.props?.["data-hist"] !== undefined);
+                const liq = withCtx.all((n) => n.props?.["data-liq"] !== undefined);
+                check("卡片给了长期位置一行", hist.length === 1, String(hist.length));
+                check("卡片给了可执行性一行", liq.length === 1, String(liq.length));
+                const htxt = JSON.stringify(hist[0]?.children ?? "");
+                check("长期位置写明了「近几年」与分位", /年/.test(htxt) && /%/.test(htxt), htxt.slice(0, 80));
+                const ltxt = JSON.stringify(liq[0]?.children ?? "");
+                check("可执行性写明了日均与占比", /手/.test(ltxt) && /%/.test(ltxt), ltxt.slice(0, 80));
+              }
+              check("改口行写出中文从哪到哪（不印英文 key）", /改口/.test(txt) && /（2026-10-21）/.test(txt) && /→/.test(txt) && !/build-thin/.test(txt), txt.slice(0, 90));
               }
               // 途中：终点金额会把回撤藏起来，所以点开的行还要给「过程中位最深浮亏」
               const mae0 = m11.all((n) => n.props?.["data-op-mae"] !== undefined).map((n) => ({ k: n.props["data-op-mae"], t: JSON.stringify(n.children ?? n.props?.children ?? "") }));

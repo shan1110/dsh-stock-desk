@@ -351,6 +351,10 @@ window.__ModuleLoader__.load({
       // ---- 今日决策与三种走法（2026-10-22）
       decTitle: "今日结论",
       decAction: "今天该做的",
+      histLine: "长期位置：近 {a}，现在的价高于 {b}% 的收盘价",
+      histFromHigh: "距那段最高",
+      liqLine: "可执行性：日均 {a}，你这笔占 {b}",
+      liqLineNoPos: "可执行性：日均 {a}（填上股数才能算占比）",
       wcChanged: "改口：{a} → {b}，原因见右",
       wcSame: "没改口：仍是 {a}（{b} 也是这样）",
       decRisk: "一个风险单位",
@@ -989,6 +993,10 @@ window.__ModuleLoader__.load({
       // ---- Today's decision and the three paths (2026-10-22)
       decTitle: "Today's call",
       decAction: "What to do",
+      histLine: "Long-term: last {a}, price above {b}% of closes",
+      histFromHigh: "From that high",
+      liqLine: "Tradability: avg {a}/day, your order is {b}",
+      liqLineNoPos: "Tradability: avg {a}/day (add share count for the ratio)",
       wcChanged: "Changed: {a} → {b}",
       wcSame: "Unchanged: still {a} (also {b})",
       decRisk: "Risk unit",
@@ -5003,6 +5011,21 @@ window.__ModuleLoader__.load({
                 : null);
           })(),
           kv("", x.stance?.note ?? "", "skd-ana-rule", "d2"),
+          // 长期位置与可执行性：这两条在事实表里已经有了，卡片上也给一行 ——
+          // 同一件事只在一处说，等于没说（144 节同一条约束）
+          d.hist?.day
+            ? h("div", { className: "skd-meta skd-dim", "data-hist": "1" },
+              fill(T("histLine"), `${d.hist.day.years ?? "—"} 年`, `${d.hist.day.pct}`),
+              Number.isFinite(d.hist.day.fromHigh)
+                ? h("span", { className: "skd-dim" }, `　${T("histFromHigh")} ${d.hist.day.fromHigh.toFixed(2)}%`)
+                : null)
+            : null,
+          d.liq
+            ? h("div", { className: "skd-meta skd-dim", "data-liq": "1" },
+              Number.isFinite(d.liq.ratioPct)
+                ? fill(T("liqLine"), `${Math.round(d.liq.avgLots).toLocaleString("zh-CN")} 手`, `${d.liq.ratioPct.toFixed(2)}%`)
+                : fill(T("liqLineNoPos"), `${Math.round(d.liq.avgLots).toLocaleString("zh-CN")} 手`))
+            : null,
           kv(T("decRisk"), `${px(x.down.price)} → ${px(x.close)}（${Math.abs(x.down.pct).toFixed(2)}%）`, "", "d3"),
           kv(T("decRatio"), `${x.ratio} : 1　${T("decBeWin")} ${x.ev.beWin}%`, "", "d4"),
           kv(T("decEv"), `${r(x.ev.point)} R（${r(x.ev.low)} ~ ${r(x.ev.high)}）`, "", "d5"),
