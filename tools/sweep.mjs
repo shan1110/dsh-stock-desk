@@ -28,6 +28,7 @@ const SUITES = [
   ['test-facts', '事实表'],
   ['test-analysis', '单股分析'],
   ['test-client', '界面'],
+  ['test-css', '样式覆盖'],
   ['test-actions', '交易动作'],
   ['test-investoday', '付费接口'],
   ['check-finance', '财务判定'],

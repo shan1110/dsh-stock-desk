@@ -1608,6 +1608,25 @@ window.__ModuleLoader__.load({
 .skd-op-seg-up { background: var(--dsw-alias-state-success-primary); }
 .skd-op-seg-flat { background: var(--dsw-alias-label-secondary); }
 .skd-op-seg-down { background: var(--dsw-alias-state-error-primary); }
+/* 可点的两处以前完全没有样式：点下去什么都没变，看起来就像不可点。
+   这不是美观问题 —— 界面上明明能点、却没有可点的样子，等于把功能藏起来了。
+   统一用「悬停变底色 + 选中描边」这一套，与 .skd-sc-row 的选中态一致。 */
+/* 筛选结果行同理：能点、但没有可点的样子 */
+.skd-scr-row { cursor: pointer; border-radius: 3px; padding: 2px 4px; }
+.skd-scr-row:hover { background: var(--dsw-alias-bg-layer-2); }
+.skd-pb-row, .skd-op-bar-row { border-radius: 3px; transition: background .12s; }
+.skd-pb-click { cursor: pointer; }
+.skd-pb-click:hover, .skd-op-bar-row:hover { background: var(--dsw-alias-bg-layer-2); }
+.skd-pb-on, .skd-op-bar-on { background: var(--dsw-alias-bg-layer-2); box-shadow: inset 0 0 0 1px var(--dsw-alias-brand-primary); }
+/* 状态直接挂在 data-* 上：以后改选中态只要改属性，样式自动跟上，不会出现「属性变了、样式没变」 */
+.skd-op-bar-row[data-op-bar-on="1"], .skd-pb-row[data-pb-sel="1"] {
+  background: var(--dsw-alias-bg-layer-2); box-shadow: inset 0 0 0 1px var(--dsw-alias-brand-primary); }
+/* 三格条的选中态：属性名是 data-op-seg-on，选择器必须照着它写，
+   写错就成了「点了没反应」—— 上一版 CSS 用 [data-on] 就是这么错的，已改 */
+.skd-op-seg[data-op-seg-on="1"] { box-shadow: inset 0 0 0 2px var(--dsw-alias-label-primary); }
+/* 概率详情块：以前没有底色，与上面的三格条糊在一起 */
+.skd-op-detail { margin-top: 6px; padding: 6px; border-radius: 3px; background: var(--dsw-alias-bg-layer-2); }
+.skd-op-odds { font-variant-numeric: tabular-nums; }
 .skd-sc-tabs { display: flex; gap: 4px; margin-left: auto; }
 .skd-sc-tabs .skd-btn[data-on="1"] { border-color: var(--dsw-alias-brand-primary); color: var(--dsw-alias-brand-primary); }
 .skd-sc-rows { margin-top: 6px; display: flex; flex-direction: column; gap: 2px; }
