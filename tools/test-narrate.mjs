@@ -92,6 +92,13 @@ const ids = allowedIds(A);
   check('SC.downWorse 的标签把「省下的」与「砍在地板上」一起说清',
     /止损价下方 2\.9%/.test(lbl.get('SC.downWorse') ?? '') && /11% 砍完又收回/.test(lbl.get('SC.downWorse') ?? ''),
     lbl.get('SC.downWorse'));
+  // 止损已跌破时决策层改用 ATR 兜的临时尺度：标签必须自报家门，
+  // 否则「DEC.down 7.65 元，跌破就走」会和【我的持仓】的「已跌破止损位」打架
+  const lblSyn = idLabels({ ...A4, decision: { ...D, down: { ...D.down, id: 'D.atr', price: 7.65, synthetic: true, pct: 4.85, distPct: -4.85 } } });
+  check('临时尺度的 DEC.down 标签写清「不是你原本的止损位」',
+    /临时尺度/.test(lblSyn.get('DEC.down') ?? '') && !/跌破就走/.test(lblSyn.get('DEC.down') ?? ''),
+    lblSyn.get('DEC.down'));
+  check('真止损时 DEC.down 还是「跌破就走」', /跌破就走/.test(lbl.get('DEC.down') ?? ''), lbl.get('DEC.down'));
 
   // 两条走法的正文能写出编号且不触发裸数字
   check('走法正文可以只写编号', checkText('先到 SC.up 的机会有 SC.up', ids4).ok);

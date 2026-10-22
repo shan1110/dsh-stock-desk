@@ -3633,6 +3633,27 @@ console.log('\n【价格提醒】命中判定与交易时段门禁\n');
       check('回本行有源码闸门（没 rows 就不画）', /if \(!rc\?\.rows\?\.length\) return null/.test(SRC), '');
     } finally { globalThis.fetch = oldFetch; }
   }
+
+  // ---- 止损已跌破：概率图里那个更低的价必须标明是临时尺度
+  if (globalThis.__mountLive) {
+    const oldFetch = globalThis.fetch;
+    try {
+      const D2 = { ...DEC, down: { ...DEC.down, id: 'D.atr', price: 7.65, synthetic: true, pct: 4.85, distPct: -4.85 } };
+      globalThis.fetch = async (url) => {
+        const payload = String(url).includes('/narrate')
+          ? { narration: { summary: '测试摘要' } }
+          : { ...MIN_ANA, decision: D2 };
+        return { ok: true, status: 200, json: async () => ({ ok: true, data: payload }) };
+      };
+      const m = await globalThis.__mountLive(entry, 'CanAdd', { code: 'sz002739', autoOpen: true });
+      const syn = m.all((n) => n.props?.['data-syn'] === '1');
+      // 默认选中的是「先到上方」，所以要切到 down 才看得到这一行 —— 这里只验证：存在闸门、
+      // 且切到 down 时会出现。直接用源码闸门 + 静态断言，避免依赖点击状态
+      check('临时尺度说明有源码闸门（down 且 synthetic 才画）',
+        /cur\.sc === "down" && dec\.down\.synthetic/.test(SRC), String(syn.length));
+      check('文案里说清「不是你原本的止损位」', /不是你原本的止损位/.test(SRC), '');
+    } finally { globalThis.fetch = oldFetch; }
+  }
 }
 
 // ---- 五问判定词 ↔ 颜色：宿主侧词表与客户端颜色表必须对得上 ---------------------

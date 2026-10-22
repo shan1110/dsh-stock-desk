@@ -237,6 +237,32 @@ console.log('\n== 个股：浮盈 / 空仓 / 指数都不该有这一节');
   check('指数即使带着 recovery 数据也不印（指数没有持仓这回事）', !/【被套回本概率】/.test(renderFacts(idx).join('\n')));
 }
 
+console.log('\n== 个股：止损已跌破时，那两个「止损」不许打架');
+// 实测踩到的：成本 8.90、stopBase=cost → 止损位 8.46 已被跌破（在现价上方），决策层改用
+// 1.5 倍 ATR 兜一个 7.65 当风险单位。旧文案在这一行统一写「按纪律止损 7.65」，
+// 与同一屏【我的持仓】的「已跌破止损位（8.46）」直接矛盾。
+{
+  const A = stockA();
+  A.position = { held: true, cost: 8.9, shares: 1000, todayBuy: null, prevClose: 8.32, floatAmt: -860, todayPnl: -280 };
+  A.floatPct = -9.66;
+  A.hold = { state: 'stop', close: 8.04, stop: 8.46, stopId: 'cost×0.95', cost: 8.9, floatPct: -9.66, inProfit: false };
+  A.exit = { ...A.exit, stop: 8.46, stopId: 'cost×0.95', stopNote: '已跌破，现价比它低 4.96%', breached: true };
+  A.decision = {
+    ...A.decision,
+    close: 8.04,
+    down: { id: 'D.atr', price: 7.65, synthetic: true, capped: false, breached: true, distPct: -4.85, distAtr: -1.51, pct: 4.85, atrMult: 1.51 },
+    up: { ...A.decision.up, price: 8.35, pct: 3.86 },
+  };
+  const text = renderFacts(A).join('\n');
+  const rLine = text.match(/DEC\.r\s+.*/)?.[0] ?? '';
+  const downLine = text.match(/DEC\.down\s+.*/)?.[0] ?? '';
+  check('DEC.down 写明这是临时尺度，不是他的止损位', /临时尺度/.test(downLine), downLine);
+  check('DEC.down 点出原本的止损价与依据（8.46 / cost×0.95）', /8\.46（cost×0\.95）/.test(downLine), downLine);
+  check('DEC.down 不再把临时尺度说成「按纪律止损」', !/按纪律止损/.test(downLine), downLine);
+  check('DEC.r 也说明这个数是临时尺度', /临时尺度/.test(rLine), rLine);
+  check('两个价位在同一屏都出现（8.46 是他真正的止损，7.65 是尺度）', /8\.46/.test(text) && /7\.65/.test(text));
+}
+
 console.log('\n== 个股：算不出决策时');
 {
   const A = stockA();

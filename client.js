@@ -383,6 +383,8 @@ window.__ModuleLoader__.load({
       dgDiag: "最靠上的是{a}，最靠下的是{b}",
       dgNote: "参照值不是同行平均值（实测传媒、食品饮料、银行、电力设备四个行业的「赛道」参照都是 53.06，财务都在 60 附近），只能当刻度用",
       recTitle: "多久能回到成本之上",
+      scSynK: "这个价位是什么",
+      scSynV: "按 ATR 兜的临时尺度，不是你原本的止损位 —— 原来那道已经跌破了，所以在现价上方，没法再当「往下还有多远」的尺子",
       recIn10: "10 个交易日内",
       recIn20: "20 个交易日内",
       recN: "（历史样本 {n} 次）",
@@ -907,6 +909,8 @@ window.__ModuleLoader__.load({
       dgDiag: "Highest is {a}, lowest is {b}",
       dgNote: "the reference is not a peer average (measured: the \"theme\" reference is 53.06 for media, food & beverage, banks and power equipment alike, and fundamentals all sit near 60), so read it as a scale only",
       recTitle: "Time to get back to your cost",
+      scSynK: "What this price is",
+      scSynV: "An ATR stand-in, not your original stop: that one is already broken and now sits above the price, so it can no longer measure how far down the next leg goes",
       recIn10: "within 10 sessions",
       recIn20: "within 20 sessions",
       recN: "(over {n} historical samples)",
@@ -3947,6 +3951,11 @@ window.__ModuleLoader__.load({
         h("div", { className: "skd-ana-kv" },
           h("span", { className: "skd-ana-k" }, T("scActHeld")),
           h("span", { className: "skd-ana-v" }, cur.act)),
+        // 止损已跌破时这一步的价位是按 ATR 兜的临时尺度。不标出来的话，上面【我的持仓】
+        // 写着「已跌破止损位」，这里又出现一个更低的价，用户会以为这里才是他的止损
+        cur.sc === "down" && dec.down.synthetic ? h("div", { className: "skd-ana-kv", "data-syn": "1" },
+          h("span", { className: "skd-ana-k" }, T("scSynK")),
+          h("span", { className: "skd-ana-v" }, T("scSynV"))) : null,
         // 止损之后还会低多少：点开「先到下方」这一行，最该看到的不是概率，
         // 而是「按纪律走掉之后它又跌了多少」—— 这才是止损这个动作的后果
         cur.sc === "down" && Number.isFinite(tree.downWorseMedian) ? h("div", { className: "skd-ana-kv" },
@@ -6822,6 +6831,7 @@ window.__ModuleLoader__.load({
     };
   },
 });
+
 
 
 
