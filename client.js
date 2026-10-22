@@ -186,7 +186,7 @@ window.__ModuleLoader__.load({
       analyzeFree: "免费分析",
       analyzePaid: "付费分析",
       analyzeFreeHint: "只用本站数据（行情、K 线、形态统计、位置、大盘、量化引擎），不取今日投资，0 额度。估值、机构预期、资金、公告、财务体检这一档没有。",
-      analyzePaidHint: "加上今日投资的估值分位、机构预期、资金筹码、公告、财务体检与买卖点下限，一次约 63 次额度（≈¥0.18）；当天已经取过则命中缓存，0 额度。",
+      analyzePaidHint: "加上今日投资的估值分位、机构预期、资金筹码、公告、财务体检与买卖点下限，一次约 73 次额度（≈¥0.21）；当天已经取过则命中缓存，0 额度。",
       anaModeFree: "免费档",
       anaModePaid: "付费档",
       anaModePaidCached: "付费档 · 命中缓存",
@@ -218,7 +218,7 @@ window.__ModuleLoader__.load({
       narrMake: "生成解读",
       narrRetry: "重新生成",
       narrRefetch: "重新取数",
-      narrRefetchHint: "忽略今日已经缓存的取数结果，重新向数据商取一次（约 63 次额度，≈¥0.18），并重新生成解读。数据看着不对时再用。",
+      narrRefetchHint: "忽略今日已经缓存的取数结果，重新向数据商取一次（约 73 次额度，≈¥0.21），并重新生成解读。数据看着不对时再用。",
       narrFreeNote: "这一档是免费分析：只用了本站行情与历史统计，没有买估值、机构预期、资金、公告、财务体检。所以「贵不贵」「机构怎么看」「有没有雷」这类问题会答「数据不够」—— 想要答案，点「付费分析」。",
       narrLoading: "正在生成…（十几秒）",
       narrNoModel: "当前 profile 没有配置默认模型，无法生成",
@@ -370,6 +370,18 @@ window.__ModuleLoader__.load({
       scDownWorseV: "到期末的最低收盘价中位还在止损价下方 {n}",
       scDownBack: "砍掉的那些里有 {n} 后来又收回了起点之上（纪律的成本，不是纪律错了）",
       scAfterDown: "先到之后，到期末仍在起点之下的占",
+      dgTitle: "个股诊断 —— 外部机构给的四维得分，不是本站判定",
+      dgTotal: "综合",
+      dgFin: "财务面",
+      dgTech: "技术面",
+      dgEmotion: "情绪面",
+      dgInd: "赛道",
+      dgRef: "参照",
+      dgUp: "高 {n} 分",
+      dgDown: "低 {n} 分",
+      dgFlat: "持平",
+      dgDiag: "最靠上的是{a}，最靠下的是{b}",
+      dgNote: "参照值不是同行平均值（实测传媒、食品饮料、银行、电力设备四个行业的「赛道」参照都是 53.06，财务都在 60 附近），只能当刻度用",
       scDays: "中位第 {n} 天到",
       scFlatRet: "这一档到期末涨跌中位",
       scClick: "点一行看处理方式与后果",
@@ -877,6 +889,18 @@ window.__ModuleLoader__.load({
       scDownWorseV: "median lowest close before the end is {n} below the stop",
       scDownBack: "{n} of the stop-outs later recovered above the start (the cost of discipline, not a mistake)",
       scAfterDown: "Of those that hit the low, still below the start at the end",
+      dgTitle: "Stock scorecard — four scores from an outside provider, not our own verdict",
+      dgTotal: "Overall",
+      dgFin: "Fundamentals",
+      dgTech: "Technicals",
+      dgEmotion: "Sentiment",
+      dgInd: "Theme",
+      dgRef: "ref",
+      dgUp: "{n} above",
+      dgDown: "{n} below",
+      dgFlat: "on par",
+      dgDiag: "Highest is {a}, lowest is {b}",
+      dgNote: "the reference is not a peer average (measured: the \"theme\" reference is 53.06 for media, food & beverage, banks and power equipment alike, and fundamentals all sit near 60), so read it as a scale only",
       scDays: "median day {n}",
       scFlatRet: "Median move by the end in this path",
       scClick: "Click a row for the action and what follows",
@@ -1301,6 +1325,18 @@ window.__ModuleLoader__.load({
 /* 「不行」「清仓」是答案里最重的一档，不能和「数据不够」一样只是一块淡灰 —— 以前就这样，越重的结论越看不见 */
 .skd-adv-v-no { color: var(--dsw-alias-state-error-primary); border-color: var(--dsw-alias-state-error-primary); }
 .skd-adv-v-muted { opacity: .75; }
+/* 个股诊断：四条「本股得分 vs 参照值」对照条。参照是一条竖线，填色条比它长就是高于参照 */
+.skd-dg-row { display: grid; grid-template-columns: 56px 1fr 84px 62px; gap: 6px; align-items: center; padding: 2px 0; }
+.skd-dg-k { font-size: 11px; color: var(--dsw-alias-label-secondary); }
+.skd-dg-bar { position: relative; height: 8px; border-radius: 4px; background: var(--dsw-alias-bg-layer-2); overflow: hidden; }
+.skd-dg-fill { position: absolute; left: 0; top: 0; bottom: 0; background: currentColor; opacity: .55; border-radius: 4px; }
+.skd-dg-ref { position: absolute; top: -1px; bottom: -1px; width: 1px; background: var(--dsw-alias-label-secondary); opacity: .9; }
+.skd-dg-total { display: flex; align-items: baseline; gap: 6px; font-size: 12px; margin: 2px 0 6px; }
+.skd-dg-total b { font-size: 15px; font-variant-numeric: tabular-nums; }
+.skd-dg-v { font-size: 11px; font-variant-numeric: tabular-nums; }
+.skd-dg-v b { font-size: 12px; }
+.skd-dg-r { font-size: 10px; color: var(--skd-dim); margin-left: 4px; }
+.skd-dg-d { font-size: 11px; text-align: right; font-variant-numeric: tabular-nums; }
 .skd-adv-v-info { color: var(--dsw-alias-brand-primary); border-color: var(--dsw-alias-brand-primary); }
 .skd-adv-t { font-size: 12px; line-height: 1.65; margin-top: 2px; color: var(--dsw-alias-label-primary); }
 /* 报表层判定那一行：虚线分隔，让它看起来像「脚注」而不是第六问 */
@@ -1824,9 +1860,14 @@ window.__ModuleLoader__.load({
      *
      * ctx.locale 没有插值能力，硬拼字符串又会让中英文语序绑死在代码里，
      * 所以保留 {n} 占位、在这里补一个最小的替换。
+     *
+     * 两个占位的情况用 {a}/{b}（例如「最靠上的是 {a}，最靠下的是 {b}」）：
+     * 一个句子里有两处取值时，语序在中英文里相反，只能两个都留在词条里。
      */
-    function fill(text, n) {
-      return String(text ?? "").replace("{n}", String(n));
+    function fill(text, n, b) {
+      const s = String(text ?? "");
+      if (b === undefined) return s.replace("{n}", String(n));
+      return s.replace("{a}", String(n)).replace("{b}", String(b));
     }
 
     function money(v) {
@@ -3675,7 +3716,7 @@ window.__ModuleLoader__.load({
       const make = (noCache = false) => {
         setSt({ phase: "loading", data: null, err: null });
         // 90 秒：实测一次生成 6~14 秒，但模型排队时可能更久；行情那 15 秒的默认值会把正常的慢请求判成失败
-        // noCache：绕过今日投资的当日缓存重取一次（会重新扣约 63 次额度）
+        // noCache：绕过今日投资的当日缓存重取一次（会重新扣约 73 次额度）
         // paid=0：免费档，后端不取付费数据，这一屏的「数据不够」是真的没买这份数据
         const qs = [];
         if (noCache) qs.push("nocache=1");
@@ -3935,7 +3976,7 @@ window.__ModuleLoader__.load({
        * 这一档点下去要不要花钱。
        *
        * 付费档先问一次价（`/iv-cost` 只读缓存，0 额度）：命中今天的缓存就直接跑；
-       * 没命中就停在确认条上，用户点「继续」才真的取数扣 63 次。
+       * 没命中就停在确认条上，用户点「继续」才真的取数扣 73 次。
        * 以前是「点完才知道花了钱」，这里把话说在花钱之前。
        */
       const [cost, setCost] = React.useState(null);
@@ -4293,6 +4334,70 @@ window.__ModuleLoader__.load({
           x.regime?.veto ? h("div", { className: "skd-meta" }, T("decVeto")) : null);
       })() : null;
 
+      /**
+       * 个股诊断：外部机构给的四维得分与参照值，画成四条对照条。
+       *
+       * 为什么要有这一块：这是付费档里唯一「免费拿不到」的东西 —— 本站的财务判定只说
+       * 绝对值好坏（毛利率多少算及格），说不了「这只票在同行里算强还是弱」。四条条子把
+       * 本股得分与参照值画在同一行，用户一眼能看出哪一项在参照之上、哪一项在下面。
+       *
+       * 三条硬约束：① 参照值不是同行平均值（实测四个行业的「赛道」参照都是 53.06），
+       * 所以文案只写「参照」不写「同行」；② 它不是本站判定，块头必须写明出处；
+       * ③ 分数不参与任何动作，只作为解读的证据。
+       */
+      const dgBlock = (() => {
+        const dg = d?.iv?.diagnosis;
+        if (!dg || !Array.isArray(dg.items) || !dg.items.length) return null;
+        const NAME = { fin: T("dgFin"), tech: T("dgTech"), emotion: T("dgEmotion"), ind: T("dgInd") };
+        const diff = (v) => {
+          if (!Number.isFinite(v)) return "—";
+          if (Math.abs(v) < 0.05) return T("dgFlat");
+          const n = Math.abs(v).toFixed(1);
+          // 两个分支各写一遍 fill(T(...))：静态检查按 `fill(T("键"))` 的形状找未套 fill 的词条
+          return v > 0 ? fill(T("dgUp"), n) : fill(T("dgDown"), n);
+        };
+        const row = (it) => {
+          const sc = Number.isFinite(it.score) ? it.score : 0;
+          const rf = Number.isFinite(it.ref) ? it.ref : null;
+          const up = Number.isFinite(it.delta) && it.delta > 0.05;
+          const down = Number.isFinite(it.delta) && it.delta < -0.05;
+          return h("div", { className: "skd-dg-row", "data-dg": "row", "data-k": it.key ?? "", key: it.key ?? it.label },
+            h("span", { className: "skd-dg-k" }, NAME[it.key] ?? it.label ?? ""),
+            h("span", { className: "skd-dg-bar" },
+              h("span", {
+                className: `skd-dg-fill ${up ? "skd-ana-yes" : down ? "skd-ana-no" : ""}`,
+                style: { width: `${Math.max(2, Math.min(100, sc))}%` },
+              }),
+              rf === null ? null : h("span", {
+                className: "skd-dg-ref",
+                style: { left: `${Math.max(0, Math.min(100, rf))}%` },
+                title: `${T("dgRef")} ${rf.toFixed(1)}`,
+              })),
+            h("span", { className: "skd-dg-v" },
+              h("b", null, Number.isFinite(it.score) ? it.score.toFixed(1) : "—"),
+              rf === null ? null : h("span", { className: "skd-dg-r" }, `${T("dgRef")} ${rf.toFixed(1)}`)),
+            h("span", { className: `skd-dg-d ${up ? "skd-ana-yes" : down ? "skd-ana-no" : ""}` }, diff(it.delta)));
+        };
+        const ind = [dg.industry?.lv1, dg.industry?.lv2, dg.industry?.lv3].filter(Boolean).join("/");
+        const nameOf = (label) => NAME[dg.items.find((x) => x.label === label)?.key] ?? label;
+        return h("div", { className: "skd-ana-sec skd-dg", "data-dg": "1" },
+          h("div", { className: "skd-d-gt" }, T("dgTitle")),
+          Number.isFinite(dg.total) ? h("div", { className: "skd-dg-total" },
+            h("span", { className: "skd-dg-k" }, T("dgTotal")),
+            h("b", null, dg.total.toFixed(1)),
+            Number.isFinite(dg.totalRef) ? h("span", { className: "skd-dg-r" }, `${T("dgRef")} ${dg.totalRef.toFixed(1)}`) : null,
+            h("span", { className: `skd-dg-d ${dg.total > (dg.totalRef ?? 0) ? "skd-ana-yes" : dg.total < (dg.totalRef ?? 0) ? "skd-ana-no" : ""}` },
+              diff(Number.isFinite(dg.totalRef) ? dg.total - dg.totalRef : null))) : null,
+          // 四条对照条包一层：渲染器的 collectEls 不展开「数组里的数组」，dg.items.map(row) 直接当子节点
+          // 会让这四行在遍历里消失（测试与无障碍都拿不到），包一层 div 就稳了
+          h("div", { className: "skd-dg-rows" }, ...dg.items.map(row)),
+          dg.best && dg.worst
+            ? h("div", { className: "skd-meta skd-dg-diag", "data-dg": "diag" },
+              fill(T("dgDiag"), `${nameOf(dg.best.label)}（${diff(dg.best.delta)}）`, `${nameOf(dg.worst.label)}（${diff(dg.worst.delta)}）`))
+            : null,
+          h("div", { className: "skd-meta skd-dg-note" }, `${T("dgNote")}${ind ? `　${T("dgInd")} ${ind}` : ""}`));
+      })();
+
       // 花钱之前先说清楚：没命中缓存就停在这里，用户点「继续」才真的取数
       const confirmBar = st.needConfirm ? h("div", { className: "skd-ana-confirm" },
         h("div", { className: "skd-ana-confirm-t" }, fill(T("anaConfirmPaid"), cost?.quota ?? 0)),
@@ -4333,6 +4438,9 @@ window.__ModuleLoader__.load({
                 narr.phase === "err" ? h("div", { className: "skd-meta" }, `${T("narrFailed")}：${narr.err}`) : null,
                 decBlock,
                 scenarioChart({ d, held: Boolean(d.position?.held), hz: scHz, onHz: setScHz, sel: scSel, onSel: setScSel }),
+                // 个股诊断排在概率图后面：先给「三种走法与概率」，再给「它在同行里的位置」，
+                // 顺序反了会让人以为四维得分是动作的依据（它不是）
+                dgBlock,
                 h(NarrBlock, { code, paid, seed: narr.data }),
                 intraday, holdBlock, patternBlock, unlock, path, gates, hist, lv,
                 raw ? h("div", { className: "skd-meta skd-ana-why" }, T("anaWhy")) : null);
@@ -6683,6 +6791,10 @@ window.__ModuleLoader__.load({
     };
   },
 });
+
+
+
+
 
 
 

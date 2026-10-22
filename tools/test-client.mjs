@@ -3535,6 +3535,57 @@ console.log('\n【价格提醒】命中判定与交易时段门禁\n');
         /const gates = d && open && !d\.isIndex/.test(SRC) && /d\?\.isIndex\) return null/.test(SRC), '');
     } finally { globalThis.fetch = oldFetch; }
   }
+
+  // ---- 个股诊断：付费档独有的四维得分对照条
+  if (globalThis.__mountLive) {
+    const oldFetch = globalThis.fetch;
+    try {
+      const DG = {
+        total: 61.6703, totalRef: 63.5289,
+        items: [
+          { key: 'fin', label: '财务面', score: 67.2487, ref: 59.7682, delta: 7.4805 },
+          { key: 'tech', label: '技术面', score: 57.0862, ref: 68.6865, delta: -11.6003 },
+          { key: 'emotion', label: '情绪面', score: 54.1032, ref: 70.558, delta: -16.4548 },
+          { key: 'ind', label: '赛道', score: 37.7902, ref: 53.0644, delta: -15.2742 },
+        ],
+        best: { label: '财务面', delta: 7.4805 },
+        worst: { label: '情绪面', delta: -16.4548 },
+        industry: { lv1: '传媒', lv2: '影视院线', lv3: '院线' },
+      };
+      const mountWith = async (extra) => {
+        globalThis.fetch = async (url) => {
+          const payload = String(url).includes('/narrate')
+            ? { narration: { summary: '测试摘要' } }
+            : { ...MIN_ANA, decision: DEC, ...extra };
+          return { ok: true, status: 200, json: async () => ({ ok: true, data: payload }) };
+        };
+        return globalThis.__mountLive(entry, 'CanAdd', { code: 'sz002739', autoOpen: true });
+      };
+      const withDg = await mountWith({ iv: { diagnosis: DG, errors: {} } });
+      const rows = withDg.all((n) => n.props?.['data-dg'] === 'row');
+      check('个股诊断画出四行，键是 fin/tech/emotion/ind',
+        rows.map((r) => r.props['data-k']).join(',') === 'fin,tech,emotion,ind',
+        rows.map((r) => r.props['data-k']).join(','));
+      check('条宽就是得分本身，参照线画在参照值的位置', (() => {
+        const fin = rows.find((r) => r.props['data-k'] === 'fin');
+        const s = JSON.stringify(fin);
+        return s.includes('"width":"67.2487%"') && s.includes('"left":"59.7682%"');
+      })(), JSON.stringify(rows.find((r) => r.props['data-k'] === 'fin') ?? {}).slice(0, 260));
+      const dgText = JSON.stringify(withDg.tree);
+      check('块头写明这是外部评分，不是本站判定', dgText.includes('不是本站判定'));
+      check('给出综合分与参照', dgText.includes('61.7') && dgText.includes('63.5'));
+      check('差额写成「高/低多少分」，不写成「强于/弱于同行」',
+        dgText.includes('高 7.5 分') && dgText.includes('低 16.5 分') && !dgText.includes('强于同行'), '');
+      check('最靠上/最靠下那一句用中文名而不是键', dgText.includes('最靠上的是财务面'), (dgText.match(/最靠上[^"]{0,40}/) ?? ['没找到'])[0]);
+      check('注明参照值不是同行平均值', dgText.includes('参照值不是同行平均值'), '');
+      check('带上所属行业（申万三级）', dgText.includes('传媒/影视院线/院线'), '');
+      // 免费档与空数据：整块不出现，不许留一个空壳
+      const noDg = await mountWith({});
+      check('没有诊断数据时整块不出现', noDg.all((n) => n.props?.['data-dg'] !== undefined).length === 0,
+        String(noDg.all((n) => n.props?.['data-dg'] !== undefined).length));
+      check('诊断块有源码闸门（没 diagnosis 就 return null）', /if \(!dg \|\| !Array\.isArray\(dg\.items\)/.test(SRC), '');
+    } finally { globalThis.fetch = oldFetch; }
+  }
 }
 
 // ---- 五问判定词 ↔ 颜色：宿主侧词表与客户端颜色表必须对得上 ---------------------
@@ -3564,6 +3615,11 @@ console.log('\n【价格提醒】命中判定与交易时段门禁\n');
 // ---- 结论 -----------------------------------------------------------------
 console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);
 process.exitCode = fail === 0 ? 0 : 1;
+
+
+
+
+
 
 
 

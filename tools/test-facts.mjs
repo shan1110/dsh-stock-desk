@@ -194,6 +194,39 @@ console.log('\n== 个股：算不出决策时');
   check('决策缺失时不套用指数那套说法', !/指数不做买卖动作/.test(text) && !/指数不能买卖/.test(text));
 }
 
+// 个股诊断：付费档里唯一「免费拿不到」的一节 —— 四维得分与参照值的差。
+// 它不参与任何判定，但必须能查到编号，且不许把「参照」说成「同行平均」
+{
+  const A = stockA();
+  const DG = {
+    total: 61.6703, totalRef: 63.5289,
+    items: [
+      { key: 'fin', label: '财务面', score: 67.2487, ref: 59.7682, delta: 7.4805 },
+      { key: 'tech', label: '技术面', score: 57.0862, ref: 68.6865, delta: -11.6003 },
+      { key: 'emotion', label: '情绪面', score: 54.1032, ref: 70.558, delta: -16.4548 },
+      { key: 'ind', label: '赛道', score: 37.7902, ref: 53.0644, delta: -15.2742 },
+    ],
+    best: { label: '财务面', delta: 7.4805 },
+    worst: { label: '情绪面', delta: -16.4548 },
+    industry: { lv1: '传媒', lv2: '影视院线', lv3: '院线' },
+  };
+  const text = renderFacts({ ...A, iv: { diagnosis: DG, errors: {} } }).join('\n');
+  check('印出四维各自的编号（IV.scoreFin / Tech / Emotion / Ind）',
+    ['IV.scoreFin', 'IV.scoreTech', 'IV.scoreEmotion', 'IV.scoreInd'].every((k) => text.includes(k)));
+  check('每一条都写出得分与参照，并给出方向', /财务面 67\.2（参照 59\.8，高于参照 7\.5 分）/.test(text),
+    text.match(/IV\.scoreFin.*/)?.[0]);
+  check('「低于参照」也写得出来', /情绪面 54\.1（参照 70\.6，低于参照 16\.5 分）/.test(text));
+  check('最靠上/最靠下由代码给，不留给人猜', /最靠上的是财务面（高于参照 7\.5 分）/.test(text),
+    text.match(/IV\.scoreDiag.*/)?.[0]);
+  check('块头说明这是外部评分，不是本站判定', /外部评分/.test(text) && /不是本站判定/.test(text));
+  check('带出申万三级行业（本站第一次知道它属于哪个行业）', /传媒\/影视院线\/院线/.test(text));
+  // 参照值不是同行均值这条实测结论必须写在数据旁边，否则会被读成「强于同行」
+  check('写明参照值不是同行平均值，并给出实测依据', /参照值只当刻度用/.test(text) && /四个行业/.test(text));
+  check('没有诊断数据时整节不出现', !/【个股诊断】/.test(renderFacts(A).join('\n')));
+  check('接口挂了时写清「这一节没拿到」', /这一节没拿到：TIMEOUT/.test(
+    renderFacts({ ...A, iv: { errors: { score: 'TIMEOUT：请求超时' } } }).join('\n')));
+}
+
 console.log('\n== 指数：不该有任何买卖动作');
 {
   const A = indexA();

@@ -73,6 +73,38 @@ console.log('\n【1】数值清洗：null 不许变成 0');
     slimSnapshot({ marginRows: [{ date: '2026-10-20 00:00:00', marginBalance: 1e9 }] }).margin.net === null);
   check('没有融资融券数据时整节落空', slimSnapshot({ flowRows: [{ date: '2026-10-20', mainNetInflow: 1 }] }).margin === null);
 
+  // ---- 个股诊断（股票综合得分）：四维 + 参照
+  // 真数据取自 2026-10-22 的 sz002739，字段名与顺序与接口返回一致
+  const SCORE = {
+    stockCode: '002739', stockName: '儒意电影',
+    idu4Lv1Name: '传媒', idu4Lv2Name: '影视院线', idu4Lv3Name: '院线',
+    score: '61.6703', scoreAvg: '63.5289',
+    skillScore: '57.0862', skillScoreAvg: '68.6865',
+    emotionScore: '54.1032', emotionScoreAvg: '70.5580',
+    financeScore: '67.2487', financeScoreAvg: '59.7682',
+    industryScore: '37.7902', industryScoreAvg: '53.0644',
+  };
+  const dg = slimSnapshot({ scoreRow: SCORE }).diagnosis;
+  check('四维都解析出来，顺序是 财务/技术/情绪/赛道',
+    dg.items.map((x) => x.key).join(',') === 'fin,tech,emotion,ind', dg.items.map((x) => x.key).join(','));
+  check('每项都算出了与参照的差（不得只搬数值）',
+    dg.items.every((x) => Number.isFinite(x.delta)), JSON.stringify(dg.items.map((x) => x.delta)));
+  check('差额方向正确：财务高于参照、其余低于参照',
+    dg.items.find((x) => x.key === 'fin').delta > 0 && dg.items.filter((x) => x.key !== 'fin').every((x) => x.delta < 0));
+  check('字符串数字被转成数（接口全部返回 String）', typeof dg.total === 'number' && typeof dg.items[0].score === 'number');
+  check('最靠上/最靠下由代码排序得出，不是写死的',
+    dg.best.label === '财务面' && dg.worst.label === '情绪面', `${dg.best.label}/${dg.worst.label}`);
+  check('行业三级名都留下', dg.industry.lv1 === '传媒' && dg.industry.lv3 === '院线', JSON.stringify(dg.industry));
+  check('只有一维有差值时不说「最靠下」（避免把同一项说两遍）',
+    (() => {
+      const one = slimSnapshot({ scoreRow: { ...SCORE, skillScore: null, skillScoreAvg: null, emotionScore: null, emotionScoreAvg: null, industryScore: null, industryScoreAvg: null } }).diagnosis;
+      return one.items.length === 1 && one.best && one.worst === null;
+    })());
+  check('整行空时这一节落空（不许造一个全 0 的诊断）',
+    slimSnapshot({ scoreRow: { stockName: '空壳' } }).diagnosis === null);
+  check('个股诊断能单独撑起一份快照（别的接口全挂也不许整份落空）',
+    slimSnapshot({ scoreRow: SCORE }) !== null);
+
   // 同一个上榜日给 5 条记录：不能写成「5 次上榜」
   const dtRows = [
     { date: '2026-08-17 00:00:00', abnormalType: '日跌幅偏离值达7%', deviationPct: -10.55, amount: '2108485917' },
@@ -229,7 +261,7 @@ console.log('\n【7】缓存：按「数据的日期」失效，不按「缓存�
   const at = (s) => new Date(s).getTime();
   check('数据就是今天的 → 不重取', isStaleByDate({ date: '2026-10-21' }, at('2026-10-21T14:00:00')) === false);
   // 这条是实盘纠正的：数据商盘中给的最新日期仍是前一日（17:35 才入库），
-  // 门槛写成 09:15 会让同一只票每点一次都重取 —— 缓存等于不存在，一次 63 次额度
+  // 门槛写成 09:15 会让同一只票每点一次都重取 —— 缓存等于不存在，一次 73 次额度
   check('盘中数据是昨天 → 不重取（数据商还没入库，不是缓存过期）',
     isStaleByDate({ date: '2026-10-20' }, at('2026-10-21T10:00:00')) === false);
   check('17:20 还没到入库时点 → 先不重取', isStaleByDate({ date: '2026-10-20' }, at('2026-10-21T17:20:00')) === false);
@@ -250,15 +282,15 @@ console.log('\n【7】缓存：按「数据的日期」失效，不按「缓存�
     cacheStillFresh(hit(at('2026-10-21T17:00:00'), '2026-10-20'), at('2026-10-21T17:40:00')) === false);
   check('没有缓存条目 → 不命中', cacheStillFresh(undefined, at('2026-10-21T10:00:00')) === false);
 
-  // 「先问价」与「真取数」必须用同一个键：两处各写一遍，界面说 0 额度、点下去却扣 63，
-  // 比不提示更让人不信任。这个键就是 investodaySnapshot 里那个 v3:…:p
-  check('问价用的缓存键与取数时逐字一致', ivCacheKey('002739', {}) === 'v3:002739:3:20:30:20:p', ivCacheKey('002739', {}));
-  check('整份体检 = 63 次额度', IV_FULL_QUOTA === 63, String(IV_FULL_QUOTA));
+  // 「先问价」与「真取数」必须用同一个键：两处各写一遍，界面说 0 额度、点下去却扣 73，
+  // 比不提示更让人不信任。这个键就是 investodaySnapshot 里那个 v4:…:p
+  check('问价用的缓存键与取数时逐字一致', ivCacheKey('002739', {}) === 'v4:002739:3:20:30:20:p', ivCacheKey('002739', {}));
+  check('整份体检 = 73 次额度', IV_FULL_QUOTA === 73, String(IV_FULL_QUOTA));
 }
 
 console.log('\n【8】缓存写入：有分块失败就不写，别把「少一节」锁住');
 {
-  // 用源码级断言：这条太贵了（要真打 63 次额度）不值得用实盘测，
+  // 用源码级断言：这条太贵了（要真打 73 次额度）不值得用实盘测，
   // 而它恰恰是最容易在重构时被写回去的一行（原来就是无条件的 memo.set）
   const src = readFileSync(new URL('../lib/investoday.js', import.meta.url), 'utf8');
   check('memo.set 被 errors 为空挡着',
@@ -315,11 +347,11 @@ console.log('\n【9】落盘缓存：重载后还能命中，结构变了就整�
       file);
     const saved = JSON.parse(await readFile(file, 'utf8'));
     check('文件里带 schemaVersion', saved.schemaVersion === IV_CACHE_VERSION, String(saved.schemaVersion));
-    check('文件里按同一套键存了这条快照', Object.keys(saved.entries ?? {}).includes('v3:601127:3:20:30:20:p'),
+    check('文件里按同一套键存了这条快照', Object.keys(saved.entries ?? {}).includes('v4:601127:3:20:30:20:p'),
       Object.keys(saved.entries ?? {}).join(','));
 
     // 模拟「插件重载」：内存清空、磁盘还在。没有再打一次 fetch 也必须命中 ——
-    // 这正是落盘缓存存在的唯一理由（重开 DSH 不该重复扣 63 次额度）
+    // 这正是落盘缓存存在的唯一理由（重开 DSH 不该重复扣 73 次额度）
     resetInvestodayMemory();
     calls = 0;
     globalThis.fetch = async () => { throw new Error('不该发请求'); };
@@ -337,7 +369,7 @@ console.log('\n【9】落盘缓存：重载后还能命中，结构变了就整�
     resetInvestodayMemory();
     await writeFile(ivCacheFilePath(), JSON.stringify({
       schemaVersion: IV_CACHE_VERSION + 1,
-      entries: { 'v3:601127:3:20:30:20:p': { at: Date.now(), data: { date: today, basic: { name: '旧结构' } } } },
+      entries: { 'v4:601127:3:20:30:20:p': { at: Date.now(), data: { date: today, basic: { name: '旧结构' } } } },
     }), 'utf8');
     const stale = await investodaySnapshot('601127', { apiKey: 'k' });
     check('缓存文件版本不符时整份丢弃', stale.ok === false && !stale.cached, String(stale.code));
@@ -373,4 +405,6 @@ if (process.env.IV_LIVE === '1') {
 
 console.log(`\n结果：${pass} 通过 / ${fail} 失败`);
 process.exit(fail ? 1 : 0);
+
+
 
