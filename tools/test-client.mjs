@@ -236,6 +236,10 @@ for (const lang of ['zh', 'en']) {
 const unused = Object.keys(zh).filter((k) => !used.includes(k) && !dynamic.includes(k));
 check('没有声明了却用不上的词条', unused.length === 0, `多 ${unused.join(', ')}`);
 
+// fill() 只认 {n}：写成 {0} 不会被替换，会把「已等 {0} 秒」原样显示给用户（漏过一次）
+const badPh = Object.entries(zh).filter(([, v]) => typeof v === 'string' && /\{\d+\}/.test(v)).map(([k]) => k);
+check('词条占位符只用 {n}，不用 {0}', badPh.length === 0, badPh.join(', '));
+
 // ---- 展示元数据（locale/*.json，与代码内字典是两回事）-----------------------
 for (const lang of ['zh', 'en']) {
   let meta = null;
