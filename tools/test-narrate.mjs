@@ -31,6 +31,19 @@ const ids = allowedIds(A);
   check('allowedIds 不含派生词', !ids.has('S.lo30'));
 }
 
+// ------------------------------------------------ 关键价位编号（K.*）
+// 用户点名的两处含糊：「跌破二十天平均成本，这个成本多少？」「信号是什么，能不能明示？」
+// 以前均线、加仓触发价、止损位都是裸数字没有编号，模型想引也引不了，只能写成语焉不详的方向。
+{
+  const A3 = { levels: { items: [] }, keys: [{ id: 'K.ma20', price: 10.02, label: '二十日均价（日线）', unit: '元' }] };
+  const ids2 = allowedIds(A3);
+  check('关键价位编号进白名单', ids2.has('K.ma20'));
+  check('K 编号能写进正文且不算裸数字', checkText('收盘站上 K.ma20 才算触发', ids2).ok);
+  const label = idLabels(A3).get('K.ma20');
+  check('K 编号渲染成「数值 + 单位 · 名称」', label === '10.02 元 · 二十日均价（日线）', label);
+  check('提示词要求线与触发条件必须带数', SYSTEM_PROMPT.includes('K.xxx') && SYSTEM_PROMPT.includes('等信号'));
+}
+
 // ------------------------------------------------ 数字规则
 {
   // 这条是踩过的坑：编号自带数字（R.ma20、C2.1d、S.atr1），
