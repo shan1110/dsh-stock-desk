@@ -184,6 +184,59 @@ console.log('== 个股：有决策时');
   check('没有出现 index 专用说法', !/指数不能买卖/.test(text) && !/指数没有涨跌停/.test(text));
 }
 
+console.log('\n== 个股：被套回本概率（持仓 + 浮亏才有）');
+{
+  const A = stockA();
+  A.position = { held: true, cost: 8.9, shares: 1000, todayBuy: null, prevClose: 8.15, floatAmt: -860, todayPnl: -110 };
+  A.floatPct = -9.66;
+  A.hold = { ...A.hold, state: 'hold', cost: 8.9, floatPct: -9.66, inProfit: false };
+  A.recovery = {
+    dropPct: 9.6629,
+    rows: [
+      { id: 'REC.5d', horizon: 5, n: 155, rate: 4.5161, ci: [2.2045, 9.0278], medianDays: 3, ddMedian: -11.68, ddWorstDecile: -15.43 },
+      { id: 'REC.10d', horizon: 10, n: 77, rate: 11.6883, ci: [6.2725, 20.7453], medianDays: 6, ddMedian: -12.78, ddWorstDecile: -18.38 },
+      { id: 'REC.20d', horizon: 20, n: 38, rate: 23.6842, ci: [12.9936, 39.2071], medianDays: 10, ddMedian: -13.84, ddWorstDecile: -22.37 },
+      { id: 'REC.60d', horizon: 60, n: 12, rate: 50, ci: [25.3778, 74.6222], medianDays: 29.5, ddMedian: -20.63, ddWorstDecile: -28.06 },
+    ],
+  };
+  const text = renderFacts(A).join('\n');
+  check('印出【被套回本概率】那一节', /【被套回本概率】/.test(text));
+  check('节头写明现在浮亏多少', /现在浮亏 9\.66%/.test(text));
+  check('四个持有期各一行、编号可引', ['REC.5d', 'REC.10d', 'REC.20d', 'REC.60d'].every((k) => text.includes(k)));
+  check('每行都给比例 + 区间 + 样本量', /REC\.20d\s+20 个交易日内回到成本之上 23\.7%（区间 13~39%，样本 38 次）/.test(text),
+    text.match(/REC\.20d.*/)?.[0]);
+  check('样本不足 15 次的那档标注「偏少」', /REC\.60d.*样本 12 次，偏少/.test(text), text.match(/REC\.60d.*/)?.[0]);
+  check('给「回本的那些里中位第几天」', /REC\.days\s+回本的那些里，中位第 10 天（按 20 日这一档算）/.test(text),
+    text.match(/REC\.days.*/)?.[0]);
+  check('给「没回本还要再扛多深」（中位 + 最差一成）', /REC\.dd.*中位再跌 13\.8%.*最差一成再跌 22\.4%/.test(text),
+    text.match(/REC\.dd.*/)?.[0]);
+  check('口径写清是「历史上每一天都当成同样浮亏」，不是按真实买入日', /把历史上每一天都当成/.test(text) && /不是按你真实的买入日/.test(text));
+  check('口径写清各档样本量为何不同', /各档持有期各自做非重叠取样/.test(text));
+}
+
+console.log('\n== 个股：浮盈 / 空仓 / 指数都不该有这一节');
+{
+  const win = stockA();
+  win.position = { held: true, cost: 7.0, shares: 1000, todayBuy: null, prevClose: 8.15, floatAmt: 1050, todayPnl: -110 };
+  win.floatPct = 15;
+  win.hold = { ...win.hold, cost: 7.0, floatPct: 15, inProfit: true };
+  win.recovery = null;
+  check('浮盈时没有【被套回本概率】', !/【被套回本概率】/.test(renderFacts(win).join('\n')));
+
+  const empty = stockA();
+  empty.recovery = null;
+  check('空仓时没有【被套回本概率】', !/【被套回本概率】/.test(renderFacts(empty).join('\n')));
+
+  const idx = stockA();
+  idx.isIndex = true;
+  idx.position = { held: false, cost: null, shares: null, todayBuy: null };
+  idx.recovery = {
+    dropPct: 9,
+    rows: [{ id: 'REC.20d', horizon: 20, n: 38, rate: 23, ci: [13, 39], medianDays: 10, ddMedian: -13.8, ddWorstDecile: -22.4 }],
+  };
+  check('指数即使带着 recovery 数据也不印（指数没有持仓这回事）', !/【被套回本概率】/.test(renderFacts(idx).join('\n')));
+}
+
 console.log('\n== 个股：算不出决策时');
 {
   const A = stockA();

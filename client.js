@@ -382,6 +382,11 @@ window.__ModuleLoader__.load({
       dgFlat: "持平",
       dgDiag: "最靠上的是{a}，最靠下的是{b}",
       dgNote: "参照值不是同行平均值（实测传媒、食品饮料、银行、电力设备四个行业的「赛道」参照都是 53.06，财务都在 60 附近），只能当刻度用",
+      recTitle: "多久能回到成本之上",
+      recIn10: "10 个交易日内",
+      recIn20: "20 个交易日内",
+      recN: "（历史样本 {n} 次）",
+      recTiny: "样本偏少 ",
       scDays: "中位第 {n} 天到",
       scFlatRet: "这一档到期末涨跌中位",
       scClick: "点一行看处理方式与后果",
@@ -901,6 +906,11 @@ window.__ModuleLoader__.load({
       dgFlat: "on par",
       dgDiag: "Highest is {a}, lowest is {b}",
       dgNote: "the reference is not a peer average (measured: the \"theme\" reference is 53.06 for media, food & beverage, banks and power equipment alike, and fundamentals all sit near 60), so read it as a scale only",
+      recTitle: "Time to get back to your cost",
+      recIn10: "within 10 sessions",
+      recIn20: "within 20 sessions",
+      recN: "(over {n} historical samples)",
+      recTiny: "small sample ",
       scDays: "median day {n}",
       scFlatRet: "Median move by the end in this path",
       scClick: "Click a row for the action and what follows",
@@ -4104,6 +4114,8 @@ window.__ModuleLoader__.load({
 
       // ---- 持仓：结论 / 成本 / 线在哪 -----------------------------------------------------
       // 指数没有持仓这回事，这一段整块不出现（实测旧版会给上证指数印出「止损 3598.78」）
+      // 回本比例保留一位小数：事实表里印的是 23.7%，界面上写 24% 就成了「两个数」，`pct()` 是取整的，不能共用
+      const pct1 = (v) => (Number.isFinite(v) ? `${v.toFixed(1)}%` : "—");
       const holdBlock = (() => {
         if (d?.isIndex) return null;
         const hp = d?.hold;
@@ -4124,7 +4136,26 @@ window.__ModuleLoader__.load({
           // 口径必须露出来：同一只票、同一天，换个口径结论可能从「拿着」变成「减半」
           d.settings ? kv(T("anaRuleTag"),
             `${d.settings.trailMode === "always" ? T("ruleTagAlways") : T("ruleTagProfit")}　·　${d.settings.stopBase === "level" ? T("ruleTagLevel") : T("ruleTagCost")}`,
-            "skd-ana-rule", "h4") : null);
+            "skd-ana-rule", "h4") : null,
+          // 套住了才有的那一行：多久能回到成本之上。这是「拿着等回本」唯一的量化依据，
+          // 所以紧挨着浮亏那一行放，中间不插别的东西
+          (() => {
+            const rc = d?.recovery;
+            if (!rc?.rows?.length) return null;
+            const r10 = rc.rows.find((r) => r.horizon === 10) ?? null;
+            const r20 = rc.rows.find((r) => r.horizon === 20) ?? null;
+            const bits = [];
+            if (r10) bits.push(`${T("recIn10")} ${pct1(r10.rate)}`);
+            if (r20) bits.push(`${T("recIn20")} ${pct1(r20.rate)}`);
+            if (!bits.length) return null;
+            const ref = r20 ?? rc.rows[rc.rows.length - 1];
+            // 样本偏少时明确标出来：12 次的 50% 与 77 次的 24% 不是同一件事
+            const tiny = Number.isFinite(ref?.n) && ref.n < 15;
+            return h("div", { className: "skd-ana-kv skd-rec", "data-rec": "1" },
+              h("span", { className: "skd-ana-k" }, T("recTitle")),
+              h("span", { className: "skd-ana-v" },
+                `${bits.join("　")}${Number.isFinite(ref?.n) ? `　${tiny ? T("recTiny") : ""}${fill(T("recN"), ref.n)}` : ""}`));
+          })());
       })();
 
       // ---- 形态：哪一条 / 规则 / 历史 / 结论 -----------------------------------------------
@@ -6791,6 +6822,9 @@ window.__ModuleLoader__.load({
     };
   },
 });
+
+
+
 
 
 

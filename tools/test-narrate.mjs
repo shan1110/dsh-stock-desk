@@ -492,6 +492,35 @@ const ids = allowedIds(A);
     !allowedIds({ levels: { items: [] }, rows: [], baselines: [] }).has('IV.score'));
 }
 
+// ------------------------------------------------ 被套回本：套住了才放行，标签带样本量
+{
+  const RC = {
+    dropPct: 9.6629,
+    rows: [
+      { id: 'REC.5d', horizon: 5, n: 155, rate: 4.5161, ci: [2.2045, 9.0278], medianDays: 3, ddMedian: -11.68, ddWorstDecile: -15.43 },
+      { id: 'REC.10d', horizon: 10, n: 77, rate: 11.6883, ci: [6.2725, 20.7453], medianDays: 6, ddMedian: -12.78, ddWorstDecile: -18.38 },
+      { id: 'REC.20d', horizon: 20, n: 38, rate: 23.6842, ci: [12.9936, 39.2071], medianDays: 10, ddMedian: -13.84, ddWorstDecile: -22.37 },
+      { id: 'REC.60d', horizon: 60, n: 12, rate: 50, ci: [25.3778, 74.6222], medianDays: 29.5, ddMedian: -20.63, ddWorstDecile: -28.06 },
+    ],
+  };
+  const AR = { levels: { items: [] }, rows: [], baselines: [], recovery: RC };
+  const idsRc = allowedIds(AR);
+  check('回本概率的编号都进白名单',
+    ['REC.5d', 'REC.10d', 'REC.20d', 'REC.60d', 'REC.days', 'REC.dd'].every((k) => idsRc.has(k)),
+    ['REC.5d', 'REC.10d', 'REC.20d', 'REC.60d', 'REC.days', 'REC.dd'].filter((k) => !idsRc.has(k)).join(','));
+  const lbRc = idLabels(AR);
+  check('回本标签带区间与样本量（只说「23%」会被当成保证）',
+    /20 个交易日内回到成本之上的比例 23\.7%（区间 13~39%，样本 38 次）/.test(lbRc.get('REC.20d') ?? ''), lbRc.get('REC.20d'));
+  check('中位天数标签说明是哪一档', /中位第 10 天（20 日这一档）/.test(lbRc.get('REC.days') ?? ''), lbRc.get('REC.days'));
+  check('还要再扛多深的标签带中位与最差一成', /中位再跌 13\.8%/.test(lbRc.get('REC.dd') ?? '') && /最差一成再跌 22\.4%/.test(lbRc.get('REC.dd') ?? ''),
+    lbRc.get('REC.dd'));
+  check('没有持仓 / 浮盈时这些编号一个都不放行',
+    !allowedIds({ levels: { items: [] }, rows: [], baselines: [] }).has('REC.20d'));
+  // 一次都没回本时不能印「中位第 null 天」
+  const lbNever = idLabels({ levels: { items: [] }, rows: [], baselines: [], recovery: { dropPct: 30, rows: [{ id: 'REC.20d', horizon: 20, n: 20, rate: 0, ci: [0, 16], medianDays: null, ddMedian: -35, ddWorstDecile: -40 }] } });
+  check('一次都没回本时标签说「一次都没回到成本之上」', /一次都没回到成本之上/.test(lbNever.get('REC.days') ?? ''), lbNever.get('REC.days'));
+}
+
 // ------------------------------------------------ 术语兜底（用户：术语太多，对小白不友好）
 {
   const n1 = validateNarration(JSON.stringify({

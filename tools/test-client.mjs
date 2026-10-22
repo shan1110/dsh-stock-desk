@@ -3586,6 +3586,53 @@ console.log('\n【价格提醒】命中判定与交易时段门禁\n');
       check('诊断块有源码闸门（没 diagnosis 就 return null）', /if \(!dg \|\| !Array\.isArray\(dg\.items\)/.test(SRC), '');
     } finally { globalThis.fetch = oldFetch; }
   }
+
+  // ---- 被套回本：套住了才有的那一行，紧挨着浮亏
+  if (globalThis.__mountLive) {
+    const oldFetch = globalThis.fetch;
+    try {
+      const RC = {
+        dropPct: 9.6629,
+        rows: [
+          { id: 'REC.5d', horizon: 5, n: 155, rate: 4.5161, ci: [2.2045, 9.0278], medianDays: 3, ddMedian: -11.68, ddWorstDecile: -15.43 },
+          { id: 'REC.10d', horizon: 10, n: 77, rate: 11.6883, ci: [6.2725, 20.7453], medianDays: 6, ddMedian: -12.78, ddWorstDecile: -18.38 },
+          { id: 'REC.20d', horizon: 20, n: 38, rate: 23.6842, ci: [12.9936, 39.2071], medianDays: 10, ddMedian: -13.84, ddWorstDecile: -22.37 },
+          { id: 'REC.60d', horizon: 60, n: 12, rate: 50, ci: [25.3778, 74.6222], medianDays: 29.5, ddMedian: -20.63, ddWorstDecile: -28.06 },
+        ],
+      };
+      const HELD = {
+        ...MIN_ANA, decision: DEC,
+        hold: { state: 'hold', cost: 8.9, floatPct: -9.66, stop: 7.69, ma10: 8.2, close: 8.05 },
+        position: { held: true, cost: 8.9, shares: 1000 },
+        recovery: RC,
+      };
+      globalThis.fetch = async (url) => {
+        const payload = String(url).includes('/narrate')
+          ? { narration: { summary: '测试摘要' } }
+          : HELD;
+        return { ok: true, status: 200, json: async () => ({ ok: true, data: payload }) };
+      };
+      const m = await globalThis.__mountLive(entry, 'CanAdd', { code: 'sz002739', autoOpen: true });
+      const row = m.all((n) => n.props?.['data-rec'] === '1');
+      check('套住时画出「多久能回到成本之上」一行', row.length === 1, String(row.length));
+      const t = JSON.stringify(m.tree);
+      check('10 日与 20 日两个回本比例都露出来了', t.includes('11.7%') && t.includes('23.7%'), '');
+      check('同时给样本量（23.7% 后面是 38 次）', t.includes('38'), '');
+      check('样本不足 15 次时标「样本偏少」（这一份 20 日档是 38 次，不该标）', !/样本偏少[^"]*38/.test(t), '');
+
+      // 空仓：整行不出现
+      globalThis.fetch = async (url) => {
+        const payload = String(url).includes('/narrate')
+          ? { narration: { summary: '测试摘要' } }
+          : { ...MIN_ANA, decision: DEC, recovery: null, position: { held: false } };
+        return { ok: true, status: 200, json: async () => ({ ok: true, data: payload }) };
+      };
+      const m2 = await globalThis.__mountLive(entry, 'CanAdd', { code: 'sz002739', autoOpen: true });
+      check('空仓时那一行不出现', m2.all((n) => n.props?.['data-rec'] !== undefined).length === 0,
+        String(m2.all((n) => n.props?.['data-rec'] !== undefined).length));
+      check('回本行有源码闸门（没 rows 就不画）', /if \(!rc\?\.rows\?\.length\) return null/.test(SRC), '');
+    } finally { globalThis.fetch = oldFetch; }
+  }
 }
 
 // ---- 五问判定词 ↔ 颜色：宿主侧词表与客户端颜色表必须对得上 ---------------------

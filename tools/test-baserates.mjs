@@ -15,6 +15,7 @@ import {
   CONDITIONS, HORIZONS, wilson, quantile, tier, buildContext, hitsAt, nonOverlap,
   forwardReturn, summarize, baselineStat, conditionStat, judge, buildTable,
   todayHits, isContradictory, condName, positionStats, alignIndex, regimeStats, holdingProfile,
+  recoveryStats,
 } from '../lib/baserates.js';
 
 let pass = 0, fail = 0;
@@ -300,5 +301,55 @@ try {
   console.log(`  SKIP  取不到真实数据（${err.message}），合成数据部分仍有效`);
 }
 
+// ------------------------------------------------ 被套回本：多久能回到成本之上
+// 用户的原始问题之一：「能不能等回本」。这一组全部用合成数据验口径，不依赖行情。
+{
+  // 一路阴跌：永远回不到成本 → 回本率必须是 0，而不是「样本里回本的次数 / 命中次数」
+  const down = series(200, (i) => 20 - i * 0.05);
+  const r1 = recoveryStats(down, { dropPct: 5, horizons: [5, 10] });
+  check('一路阴跌时各档回本率都是 0', r1 && r1.rows.every((r) => r.rate === 0), r1 && r1.rows.map((r) => r.rate).join(','));
+  check('回本率为 0 时中位天数给 null 而不是 0', r1 && r1.rows.every((r) => r.medianDays === null), r1 && String(r1.rows[0].medianDays));
+
+  // 单边上涨：每天 2%，5% 的浮亏 3 天就补回来 → 100%
+  // 注意这里必须是陡坡：原来的 `10 + i*0.05` 在 10 元基础上每天只涨 0.5%，5% 要走 10 天以上，
+  // 回本率 0 是**正确**结果，是测试的期望写错了。教训写在这儿，免得下次又以为是代码错。
+  const up = series(200, (i) => 10 * 1.02 ** i);
+  const r2 = recoveryStats(up, { dropPct: 5, horizons: [5, 10] });
+  check('每天涨 2% 时各档回本率 100%', r2 && r2.rows.every((r) => r.rate === 100), r2 && r2.rows.map((r) => r.rate).join(','));
+  check('单边上涨时中位回本天数落在第 1…h 天之内',
+    r2 && r2.rows.every((r) => r.medianDays >= 1 && r.medianDays <= r.horizon), r2 && r2.rows.map((r) => `${r.horizon}:${r.medianDays}`).join(','));
+
+  // 同一段行情、浮亏越深回本越难：这是这个统计必须满足的单调性，否则口径就是错的
+  const wiggle = series(400, (i) => 30 + Math.sin(i / 9) * 3 + Math.sin(i / 41) * 2);
+  const shallow = recoveryStats(wiggle, { dropPct: 2, horizons: [10] });
+  const deep = recoveryStats(wiggle, { dropPct: 15, horizons: [10] });
+  check('浮亏越深、回本率越低（单调性）', shallow && deep && shallow.rows[0].rate >= deep.rows[0].rate,
+    `${shallow?.rows[0].rate?.toFixed(1)}% vs ${deep?.rows[0].rate?.toFixed(1)}%`);
+
+  // 区间与样本：Wilson 已返回百分比，别再乘 100
+  const r3 = recoveryStats(wiggle, { dropPct: 5, horizons: [10, 20] });
+  check('区间是百分比且包住点估计',
+    r3 && r3.rows.every((r) => r.ci && r.ci[0] <= r.rate && r.rate <= r.ci[1] && r.ci[0] >= 0 && r.ci[1] <= 100),
+    r3 && r3.rows.map((r) => `[${r.ci.map((x) => Math.round(x)).join('~')}]`).join(','));
+  check('样本量按非重叠口径变小（20 日的样本少于 10 日的）',
+    r3 && r3.rows[1].n < r3.rows[0].n, r3 && r3.rows.map((r) => `${r.horizon}日 n=${r.n}`).join(' '));
+  check('样本量受「后面还有 h 天」约束，不会把末尾当样本', r3 && r3.rows.every((r) => r.n > 0 && r.n <= 400),
+    r3 && r3.rows.map((r) => r.n).join(','));
+
+  // 边界：浮盈 / 平 / 浮亏超过 100% 都不该硬算出一个成本价
+  check('浮亏 ≤ 0 时返回 null', recoveryStats(wiggle, { dropPct: 0 }) === null && recoveryStats(wiggle, { dropPct: -3 }) === null);
+  check('浮亏 ≥ 100% 时返回 null（成本价会变成无穷大）', recoveryStats(wiggle, { dropPct: 100 }) === null);
+  check('太短的序列不报错，只给空结果或 null', (() => {
+    const tiny = series(3, () => 10);
+    const r = recoveryStats(tiny, { dropPct: 5, horizons: [5] });
+    return r === null || r.rows.length === 0;
+  })());
+
+  // 还要再扛多深：一路阴跌的样本里，dd 必须为负（跌破成本），不能是 0
+  const dd = recoveryStats(down, { dropPct: 10, horizons: [10] });
+  check('「还要再扛多深」在阴跌样本里是负数', dd && dd.rows[0].ddMedian < 0, dd && dd.rows[0].ddMedian?.toFixed(2));
+}
+
 console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);
 process.exitCode = fail === 0 ? 0 : 1;
+
