@@ -32,6 +32,7 @@ const SUITES = [
   ['test-corpus', '41 只票通跑'],
   ['test-invariants', '全样本不变量'],
   ['test-liquidity', '可执行性'],
+  ['test-paid-impact', '付费数据分量（故障注入）'],
   ['test-actions', '交易动作'],
   ['test-investoday', '付费接口'],
   ['check-finance', '财务判定'],
