@@ -44,7 +44,16 @@ const ids = allowedIds(A);
   check('K 编号能写进正文且不算裸数字', checkText('收盘站上 K.ma20 才算触发', ids2).ok);
   const label = idLabels(A3).get('K.ma20');
   check('K 编号渲染成「数值 + 单位 · 名称」', label === '10.02 元 · 二十日均价（日线）', label);
-  check('提示词要求线与触发条件必须带数', SYSTEM_PROMPT.includes('K.xxx') && SYSTEM_PROMPT.includes('等信号'));
+  // 文案太局限的一个具体来源是骨架把字数与条数卡得太死：summary 四十字又不许有数字，
+// 于是只能写「今天先观察」；why 四条的配额被「大盘 + 位置历史 + 量化 + 持仓」占满，
+// 最关键的「谁在挡」反而没位置。这一组断言把放宽后的口径钉住。
+check('骨架允许 summary 引用一个编号（不然结论落不到价上）',
+  buildPrompt('表').includes('一个**编号**') || buildPrompt('表').includes('**一个**编号'));
+check('骨架把 summary 上限从四十字放到四十六字', buildPrompt('表').includes('46 字内'));
+check('why 的条数上限放到五条', buildPrompt('表').includes('最多 5 条'));
+check('提示词里有好/坏对照，不只给规则',
+  SYSTEM_PROMPT.includes('坏：summary') && SYSTEM_PROMPT.includes('好：summary'));
+check('提示词要求线与触发条件必须带数', SYSTEM_PROMPT.includes('K.xxx') && SYSTEM_PROMPT.includes('等信号'));
 }
 
 // ------------------------------------------------ 今日决策：编号、标签、三条走法
@@ -372,6 +381,13 @@ const ids = allowedIds(A);
     (r.narration?.paths ?? []).map((p) => p.sc).join(','));
   check('结论段与走法都不算「丢弃」', r.dropped === 0, String(r.dropped));
 
+  // summary 允许带一个编号：这是「文案太局限」的正解 —— 让结论落到价上，数字仍由程序说
+  const withId = validateNarration(JSON.stringify({ ...base, summary: '先不动手，跌到 S.lo20 再看' }), ids);
+  check('summary 里的编号被保留', withId.narration?.summary === '先不动手，跌到 S.lo20 再看', JSON.stringify(withId.narration?.summary));
+  const shown = humanize(withId.narration?.summary ?? '', new Map([['S.lo20', '7.95 元 · 二十期最低']]));
+  check('编号在显示前被换成一个真实数值', /\d/.test(shown) && !/S\.lo20/.test(shown), shown);
+  const withDigit = validateNarration(JSON.stringify({ ...base, summary: '站上 8.35 才买' }), ids);
+  check('summary 里直接写数字仍然被拒（数字只能由程序给）', !withDigit.narration?.summary, JSON.stringify(withDigit.narration?.summary));
   const bad = { ...base, paths: [...base.paths, { sc: 'sideways', text: '横盘' }] };
   const r2 = validateNarration(JSON.stringify(bad), ids);
   check('不认识的走法键被丢掉，其余照常', r2.narration.paths.length === 3 && r2.dropped === 1,
