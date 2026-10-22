@@ -2951,7 +2951,7 @@ console.log('\n【价格提醒】命中判定与交易时段门禁\n');
     /narrKey/.test(SRC) && /narrReq/.test(SRC) && /onNarrConsumed/.test(SRC));
   check('模型没回来时只显示进度，不先出结论',
     /waitingModel/.test(SRC) && /anaNarrating/.test(SRC));
-  check('解读块排在这一屏最前面', /h\(NarrBlock, \{ code, paid, hz: scHz, seed: narr\.data \}\)[\s\S]{0,200}intraday, holdBlock/
+  check('解读块排在这一屏最前面', /h\(NarrBlock, \{ code, paid, hz: scHz, seed: narr\.data, onPaths: setNPath \}\)[\s\S]{0,200}intraday, holdBlock/
     .test(SRC));
   // 回归：曾经用闭包 alive 判定回包，key 被消费后 effect 重跑会先执行 cleanup，
   // 在途请求的回包被丢掉，界面永远停在「正在让模型解读」
@@ -3766,6 +3766,20 @@ console.log('\n【价格提醒】命中判定与交易时段门禁\n');
               check("点开的面板里有概率与金额", body0.includes("50.2%") && body0.includes("+450"), "");
               const holdRow = m11.find((n) => n.props?.["data-op-row"] === "hold");
               check("表格行可点", Boolean(holdRow?.props?.onClick), String(Boolean(holdRow?.props?.onClick)));
+              // 上面那条只证明「挂了 onClick」，不证明点下去有用。这里真的点一次：
+              // 明细标题、金额、每根条都要换成那一行的，而且「期望最高」那一行的标记不能丢。
+              holdRow.props.onClick();
+              const after = await m11.flush?.() ?? m11;
+              const sel1 = after.all((n) => n.props?.["data-op-detail"] !== undefined).map((n) => n.props["data-op-detail"]);
+              check("点「不动」之后明细换成不动", sel1.join(",") === "hold", sel1.join(","));
+              const body1 = JSON.stringify(after.tree);
+              check("明细里的金额跟着换（+300 / -360）", body1.includes("+300") && body1.includes("-360"), "");
+              check("概率不因选择而变（这是「概率不动、金额变」那条设计）",
+                body1.includes("50.2%") && body1.includes("33.7%") && body1.includes("16.1%"), "");
+              const bestMark = after.all((n) => String(n.props?.className ?? "").includes("skd-op-best")).length;
+              check("换选之后「期望最高」的标记还在", bestMark >= 1, String(bestMark));
+              const curMark = after.all((n) => n.props?.["data-op-on"] === "1").map((n) => n.props?.["data-op-row"]);
+              check("当前选中的行只有一个", curMark.join(",") === "hold", curMark.join(","));
             } finally { globalThis.fetch = old11; }
           }
           }
@@ -3799,6 +3813,60 @@ console.log('\n【价格提醒】命中判定与交易时段门禁\n');
       check('指数时没有概率图', m.all((n) => n.props?.className === 'skd-sc-row').length === 0, '');
       check('指数时不画加仓四条门槛（源码闸门）',
         /const gates = d && open && !d\.isIndex/.test(SRC) && /d\?\.isIndex\) return null/.test(SRC), '');
+    } finally { globalThis.fetch = oldFetch; }
+  }
+
+  // ---- 四种做法 × 三种走法：点开一个做法，要同时看到「多大可能」和「真发生了怎么办」
+  //
+  // 用户的诉求是「点开每种情况看概率」，而概率在四种做法那块、做法在解读那块，
+  // 中间隔着一屏。把两边并排放进同一个点开动作里，才算回答了他的问题。
+  if (globalThis.__mountLive) {
+    const oldFetch = globalThis.fetch;
+    try {
+      const options = {
+        rows: [
+          { key: "hold", label: "不动", sharesAfter: 1000, ifUp: 300, ifDown: -360, ifFlat: -30.59, ev: 24.36, pUp: 50.2, pDown: 33.7, pFlat: 16.1 },
+          { key: "add", label: "加一半", sharesAfter: 1500, ifUp: 450, ifDown: -540, ifFlat: -45.89, ev: 36.53, pUp: 50.2, pDown: 33.7, pFlat: 16.1 },
+        ],
+        best: "add", note: "换做法只改金额，不改概率", pUp: 50.2, pDown: 33.7, pFlat: 16.1, flatPct: -0.38, flatKnown: true,
+      };
+      const mountWith = async (narration, code = "sz002739") => {
+        globalThis.fetch = async (url) => {
+          const payload = String(url).includes("/narrate")
+            ? { narration }
+            : { ...MIN_ANA, decision: DEC, options };
+          return { ok: true, status: 200, json: async () => ({ ok: true, data: payload }) };
+        };
+        return globalThis.__mountLive(entry, "CanAdd", { code, autoOpen: true });
+      };
+      // 先灌缓存：面板与 NarrBlock 的初始状态都从 narrStore 里取，
+      // 这样测的才是「解读已经在屏幕上」的真实情形，而不是「等它自己取」。
+      narrStore.set("sz002739", true, { narration: {
+        summary: "测试摘要",
+        paths: [
+          { sc: "up", text: "先到上方就别追，那段是它在消化压力" },
+          { sc: "down", text: "先去下方就等它到止损附近再看" },
+          { sc: "flat", text: "两边都没碰就继续等" },
+        ],
+      } }, null);
+      const withPaths = await mountWith({
+        summary: "测试摘要",
+        paths: [
+          { sc: "up", text: "先到上方就别追，那段是它在消化压力" },
+          { sc: "down", text: "先去下方就等它到止损附近再看" },
+          { sc: "flat", text: "两边都没碰就继续等" },
+        ],
+      });
+      const dos = withPaths.all((n) => n.props?.["data-op-do"] !== undefined).map((n) => n.props["data-op-do"]);
+      check("每种走法下面都写了「该做什么」", dos.join(",") === "up,flat,down", dos.join(","));
+      const body = JSON.stringify(withPaths.tree);
+      check("点开的面板里能同时看到概率与做法",
+        body.includes("50.2%") && body.includes("先到上方就别追"), "");
+      const noPaths = await mountWith({ summary: "测试摘要" }, "sh600519");
+      const dos2 = noPaths.all((n) => n.props?.["data-op-do"] !== undefined);
+      check("解读还没回来时只画概率，不画一条空的做法", dos2.length === 0, String(dos2.length));
+      const probRows = noPaths.all((n) => n.props?.["data-op-bar"] !== undefined).map((n) => n.props["data-op-bar"]);
+      check("没有解读时三根概率条照旧在", probRows.join(",") === "up,flat,down", probRows.join(","));
     } finally { globalThis.fetch = oldFetch; }
   }
 

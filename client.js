@@ -3825,7 +3825,7 @@ window.__ModuleLoader__.load({
      *   · 这次失败 → 留在原地给「重新生成」，不清空已经看到的代码结论
      *   · 内容为空 → 说「没给出可用的内容」，而不是显示一个空壳
      */
-    function NarrBlock({ code, paid = true, hz = null, seed = null }) {
+    function NarrBlock({ code, paid = true, hz = null, seed = null, onPaths = null }) {
       const [cap, setCap] = React.useState(null);
       // 挂载时先看缓存：切页回来不该让用户再等两分钟
       const [st, setSt] = React.useState(() => {
@@ -3883,6 +3883,16 @@ window.__ModuleLoader__.load({
 
       const n = st.data?.narration;
       const canMake = cap?.available !== false;
+      // 把「三种走法各怎么办」交给上层那四种做法的表：两边并排才回答得了
+      // 「点开一个做法，看每种情况多大可能、真发生了怎么办」。只在内容变了时才调，
+      // 否则每次重渲染都 setState 一次，父层会无限重渲染。
+      const pathsSig = (n?.paths ?? []).map((x) => `${x.sc}:${x.text}`).join("|");
+      const pathsRef = React.useRef("");
+      React.useEffect(() => {
+        if (!onPaths || pathsSig === pathsRef.current) return;
+        pathsRef.current = pathsSig;
+        onPaths(n?.paths ?? null);
+      }, [pathsSig, onPaths, n]);
 
       const btn = h("button", {
         className: "skd-btn", "data-xs": "1", type: "button",
@@ -4213,6 +4223,8 @@ window.__ModuleLoader__.load({
         const hit = narrStore.get(code, paid, scHz);
         return hit ? { phase: "ok", data: hit, err: null } : { phase: "idle", data: null, err: null };
       });
+      // 解读里的三种走法（由 NarrBlock 回填）。放在这一层是因为四种做法那张表要先画。
+      const [nPath, setNPath] = React.useState(() => narrStore.get(code, paid, scHz)?.narration?.paths ?? null);
       const narrKeyRef = React.useRef(0);
       /**
        * 在途请求的序号。
@@ -4679,19 +4691,27 @@ window.__ModuleLoader__.load({
        * 数字全部来自 lib/options.js，界面不乘任何东西。选中项由 CanAdd 用 useState 管，
        * 这里写成普通函数，测试可以直接调用它拿渲染结果（与 scenarioChart 同一个理由）。
        */
-      function optTable({ d, sel, onSel }) {
+      function optTable({ d, sel, onSel, paths }) {
         const t = d?.options;
         if (!t?.rows?.length) return null;
         const num = (v, tone) => h("td", { className: "skd-num " + (tone || "") }, (v > 0 ? "+" : "") + v);
         const cur = t.rows.find((r) => r.key === sel) ?? t.rows.find((r) => r.key === t.best) ?? t.rows[0];
         const pctOf = (v) => (Number.isFinite(v) ? `${v.toFixed(1)}%` : "—");
         const yuan = (v) => (Number.isFinite(v) ? `${v > 0 ? "+" : ""}${v}` : "—");
-        // 一根条 + 概率 + 金额：三种走法各一行，宽度就是概率
-        const bar = (tag, name, p, money, tone) => h("div", { className: "skd-sc-row", "data-op-bar": tag },
-          h("span", { className: "skd-sc-name" }, name),
-          h("span", { className: "skd-sc-track" },
-            h("span", { className: "skd-sc-fill " + (tone || ""), style: { width: `${Math.max(0, Math.min(100, p ?? 0))}%` } })),
-          h("span", { className: "skd-sc-val" }, `${pctOf(p)}　${yuan(money)}`));
+        // 一根条 + 概率 + 金额 + 这一档该做什么：四种做法共用同一组概率（设计如此：
+        // 换做法只改金额，不改「先碰到哪一边」的历史频率），所以「该做什么」也跟着同一组。
+        // 把两样并排放在一起，点一行就能同时看到「多大可能」和「真发生了怎么办」。
+        const pathOf = (sc) => (paths ?? []).find((x) => x.sc === sc)?.text ?? null;
+        const bar = (tag, name, p, money, tone) => {
+          const doText = pathOf(tag);
+          return h("div", { className: "skd-op-bar-row", "data-op-bar": tag },
+            h("div", { className: "skd-sc-row" },
+              h("span", { className: "skd-sc-name" }, name),
+              h("span", { className: "skd-sc-track" },
+                h("span", { className: "skd-sc-fill " + (tone || ""), style: { width: `${Math.max(0, Math.min(100, p ?? 0))}%` } })),
+              h("span", { className: "skd-sc-val" }, `${pctOf(p)}　${yuan(money)}`)),
+            doText ? h("div", { className: "skd-op-do skd-meta skd-dim", "data-op-do": tag }, doText) : null);
+        };
         return h("div", { className: "skd-ana-sec skd-op", "data-op": t.rows.length, "data-op-sel": cur.key },
           h("div", { className: "skd-d-gt" }, T("opTitle")),
           h("table", { className: "skd-op-t" },
@@ -4947,11 +4967,11 @@ window.__ModuleLoader__.load({
                 // 过程紧跟在结局后面：先看各有几成，再看那几成中间怎么走
                 pnBlock,
                 // 四种做法紧跟在「十次」后面：都属「照做会怎样」，并排才有比较价值
-                optTable({ d, sel: opSel, onSel: setOpSel }),
+                optTable({ d, sel: opSel, onSel: setOpSel, paths: nPath }),
                 // 个股诊断排在概率图后面：先给「三种走法与概率」，再给「它在同行里的位置」，
                 // 顺序反了会让人以为四维得分是动作的依据（它不是）
                 dgBlock,
-                h(NarrBlock, { code, paid, hz: scHz, seed: narr.data }),
+                h(NarrBlock, { code, paid, hz: scHz, seed: narr.data, onPaths: setNPath }),
                 intraday, holdBlock, patternBlock, unlock, path, gates, hist, lv,
                 raw ? h("div", { className: "skd-meta skd-ana-why" }, T("anaWhy")) : null);
 
