@@ -281,10 +281,13 @@ console.log('\n【10】事件否决：公告里的硬风险怎么变成一条规
   check('公告段里没有风险条目时返回 null', riskEvent({ announcements: ann([]), baseDate: base }) === null);
   check('最后一根 K 线日期缺失时返回 null', riskEvent({ announcements: ann([r('2026-10-08', '监管处罚-立案调查')]), baseDate: null }) === null);
 
-  const two = riskEvent({ announcements: ann([r('2026-10-01', '平仓风险'), r('2026-10-15', '退市风险')]), baseDate: base });
-  check('多条命中时按「最近优先」排序', two?.items?.[0]?.risk === '退市风险', two?.items?.map((x) => x.risk).join(','));
+  // 用「接口真的会产出的标签」做样本：退市语义在接口里是「ST风险」/「上市终止」，
+  // 没有「退市风险」这个词（这条以前写的就是那个词，规则写着、门却永远开不了）
+  const two = riskEvent({ announcements: ann([r('2026-10-01', '平仓风险'), r('2026-10-15', '上市终止')]), baseDate: base });
+  check('多条命中时按「最近优先」排序', two?.items?.[0]?.risk === '上市终止', two?.items?.map((x) => x.risk).join(','));
   check('规则文案写明窗口与类别', /30 天/.test(two?.rule ?? '') && /立案调查/.test(two?.rule ?? '') && /退市风险/.test(two?.rule ?? ''), two?.rule);
-  check('硬风险名单就是这三类', HARD_RISK_KINDS.join(',') === '立案调查,平仓风险,退市风险', HARD_RISK_KINDS.join(','));
+  check('硬风险名单是这四类，且每类都能被接口标签命中',
+    HARD_RISK_KINDS.join(',') === '立案调查,平仓风险,ST风险,上市终止', HARD_RISK_KINDS.join(','));
 }
 
 console.log('\n【11】总装：规则顺序与大盘分档只降不升');
