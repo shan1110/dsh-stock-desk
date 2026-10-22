@@ -59,8 +59,8 @@ const ids = allowedIds(A);
     regime: { usable: true, now: 'weak', label: '大盘弱档', veto: true, n: 16, pUp: 43.8 },
     watch: [{ id: 'S.lo20', role: 'stop', price: 7.69 }, { id: 'R.ma20', role: 'target', price: 8.35 }],
     trees: [
-      { horizon: 5, n: 155, pUp: 34.2, pDown: 29.7, pFlat: 36.1, ciUp: [27, 42], ciDown: [23, 37], both: 0, upHoldPct: 79, downHoldPct: 93, winShare: 50 },
-      { horizon: 10, n: 77, pUp: 49.4, pDown: 36.4, pFlat: 14.3, ciUp: [38, 60], ciDown: [27, 48], both: 0, upHoldPct: 74, downHoldPct: 89, winShare: 56 },
+      { horizon: 5, n: 155, pUp: 34.2, pDown: 29.7, pFlat: 36.1, ciUp: [27, 42], ciDown: [23, 37], both: 0, upHoldPct: 79, downHoldPct: 93, downWorseMedian: -3.1, downWorseWorst: -11, winShare: 50 },
+      { horizon: 10, n: 77, pUp: 49.4, pDown: 36.4, pFlat: 14.3, ciUp: [38, 60], ciDown: [27, 48], both: 0, upHoldPct: 74, downHoldPct: 89, downWorseMedian: -2.9, downWorseWorst: -9.5, winShare: 56 },
       { horizon: 20, n: 38, pUp: 55.3, pDown: 42.1, pFlat: 2.6, ciUp: [40, 70], ciDown: [28, 58], both: 0, upHoldPct: 62, downHoldPct: 88, winShare: 55 },
     ],
   };
@@ -75,6 +75,9 @@ const ids = allowedIds(A);
   check('决策编号进白名单', ['DEC.action', 'DEC.ev', 'DEC.ratio', 'DEC.beWin', 'DEC.size', 'DEC.r'].every((x) => ids4.has(x)));
   check('三条走法的编号进白名单', ['SC.up', 'SC.down', 'SC.flat', 'SC.upAfter', 'SC.downAfter', 'SC.both'].every((x) => ids4.has(x)));
   check('另外两档持有期各有一对编号', ids4.has('SC5.up') && ids4.has('SC20.down') && !ids4.has('SC10.up'));
+  check('「止损之后还会低多少」也有编号（说清止损的后果才引得到）', ids4.has('SC.downWorse'));
+  check('没有这一项时不放行 SC.downWorse（老快照兼容）',
+    !allowedIds({ ...A, decision: { ...D, trees: D.trees.map((t) => ({ ...t, downWorseMedian: undefined })) } }).has('SC.downWorse'));
   check('大盘分档与盯盘价的编号进白名单', ids4.has('REG.p') && ids4.has('REG.veto') && ids4.has('W.stop') && ids4.has('W.target'));
   check('分档否决时给出 DEC.veto', ids4.has('DEC.veto'));
   check('分档没否决时不给 DEC.veto', !allowedIds({ ...A, decision: { ...D, regime: { ...D.regime, veto: false } } }).has('DEC.veto'));
@@ -86,6 +89,9 @@ const ids = allowedIds(A);
   check('SC.up 的标签带样本量与区间', /样本 77 次/.test(lbl.get('SC.up') ?? '') && /38% 到 60%/.test(lbl.get('SC.up') ?? ''),
     lbl.get('SC.up'));
   check('W.stop 渲染成价位', lbl.get('W.stop') === '7.69 元', lbl.get('W.stop'));
+  check('SC.downWorse 的标签把「省下的」与「砍在地板上」一起说清',
+    /止损价下方 2\.9%/.test(lbl.get('SC.downWorse') ?? '') && /11% 砍完又收回/.test(lbl.get('SC.downWorse') ?? ''),
+    lbl.get('SC.downWorse'));
 
   // 两条走法的正文能写出编号且不触发裸数字
   check('走法正文可以只写编号', checkText('先到 SC.up 的机会有 SC.up', ids4).ok);
@@ -578,6 +584,7 @@ const ids = allowedIds(A);
 
 console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);
 process.exit(fail ? 1 : 0);
+
 
 
 
