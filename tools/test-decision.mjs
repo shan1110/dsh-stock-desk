@@ -13,6 +13,7 @@ import {
   relativeStrengthAt,
 } from '../lib/decision.js';
 import { riskEvent, RISK_ANN_DAYS, HARD_RISK_KINDS } from '../lib/risk.js';
+import { entryLadder, ladderLine } from '../lib/ladder.js';
 
 let pass = 0, fail = 0;
 const check = (name, cond, extra = '') => {
@@ -403,6 +404,64 @@ console.log('\n【弱档里再切一刀】相对大盘强度');
   const t = treeAt({ candles, from: 20, upPct: 5, downPct: 3, ratio: 1.67, regimeAt, rsAt, barriers: { up: { price: 10.5 }, down: { price: 9.7 } } }, 3);
   check("样本不足八个时 ok 为 false，界面不印", t.byWeakRs.strong.ok === false && t.byWeakRs.weak.ok === false);
   check("没有相对强度序列时两组都是空桶", firstPassage(candles, { horizon: 3, upPct: 5, downPct: 3, ratio: 1.67, from: 20, regimeAt }).byWeakRs.strong.n === 0);
+}
+
+// ------------------------------------------------ 入场价阶梯
+//
+// 这一块存在的理由：结论说「等」的时候，用户要的不是「再等等」，是「等到哪个价」。
+{
+  // 造一段能算出样本的日线：往返振荡，好让「先碰哪一边」有分布
+  const candles = [];
+  let px = 10;
+  for (let i = 0; i < 400; i += 1) {
+    px = px * (1 + (i % 7 === 0 ? 0.012 : i % 5 === 0 ? -0.011 : (i % 2 ? 0.002 : -0.0018)));
+    const hi = px * 1.006;
+    const lo = px * 0.994;
+    candles.push({ date: `2020-01-${String((i % 28) + 1).padStart(2, "0")}`, open: px, high: hi, low: lo, close: px });
+  }
+  const close = candles.at(-1).close;
+  const stop = close * 0.95;
+  const target = close * 1.06;
+  const L = entryLadder({
+    candles, close, stop, target, from: 20,
+    candidates: [
+      { id: "now", price: close },
+      { id: "lower", price: close * 0.97 },
+      { id: "near-stop", price: stop * 1.001 },
+      { id: "above-target", price: target * 1.02 },
+    ],
+  });
+  const ids = L.rows.map((x) => x.id);
+  check("阶梯：现价那一档在表里", ids.includes("now"), ids.join(","));
+  check("阶梯：比现价低的候选也在表里", ids.includes("lower"), ids.join(","));
+  check("阶梯：贴着止损的价位不算一个可选价位",
+    L.rows.find((x) => x.id === "near-stop")?.skipped === "risk-too-close",
+    JSON.stringify(L.rows.find((x) => x.id === "near-stop")));
+  check("阶梯：高于目标的价位不进表（买了等于立刻达标）", !ids.includes("above-target"), ids.join(","));
+  check("阶梯：按价格从高到低排", L.rows.every((x, i) => i === 0 || L.rows[i - 1].price >= x.price), ids.join(","));
+  check("阶梯：越低的入场价，上方空间越大、下方空间越小",
+    (() => { const a = L.rows.find((x) => x.id === "now"); const b = L.rows.find((x) => x.id === "lower"); return b.upPct > a.upPct && b.downPct < a.downPct; })());
+  check("阶梯：「划算」要求区间下沿为正，不只是点估计为正",
+    L.best === null || (L.best.evLow > 0 && L.best.ev > 0), JSON.stringify(L.best));
+  const line = ladderLine(L, close);
+  check("阶梯：给出一句话结论", typeof line === "string" && line.length > 10, String(line));
+  check("阶梯：「等」必须落到一个价上，或者明说没有价",
+    /跌到 [\d.]+ 附近再买/.test(line) || /没有一个能让期望/.test(line), String(line));
+  // 「真有划算的那一档」这一支：用构造好的结果直接验句子，不靠行情凑
+  const passing = {
+    rows: [{ id: "now", price: 8.04, ev: -0.03, evLow: -0.15, ratio: 0.89, n: 204, enough: true }],
+    best: { id: "S.lo20", price: 7.7, ev: 0.22, evLow: 0.05, ratio: 1.5, n: 40 },
+    stop: 7.69, target: 8.35, horizon: 10,
+  };
+  const passLine = ladderLine(passing, 8.04);
+  check("阶梯：有划算的价位时，句子落到那个价上", /跌到 7\.7 附近再买/.test(passLine), passLine);
+  check("阶梯：句子带上区间下沿，不只给点估计", /区间下沿 0\.05 R/.test(passLine), passLine);
+  const nowOk = { rows: [{ id: "now", price: 8.04, ev: 0.12, evLow: 0.03, ratio: 1.4, n: 100, enough: true }], best: null, stop: 7.7, target: 9, horizon: 10 };
+  check("阶梯：现价本身划算时，不说「等更低」", /这个价本身是划算的/.test(ladderLine(nowOk, 8.04)), ladderLine(nowOk, 8.04));
+  const notEnough = { rows: [{ id: "now", price: 8.04, ev: 0.3, evLow: 0.1, ratio: 2, n: 5, enough: false }], best: null, stop: 7.7, target: 9, horizon: 10 };
+  check("阶梯：样本不够的一档不能自称划算", !/这个价本身是划算的/.test(ladderLine(notEnough, 8.04)), ladderLine(notEnough, 8.04));
+  const empty = ladderLine({ rows: [] }, close);
+  check("阶梯：没有候选价位时不给结论", empty === null, String(empty));
 }
 
 console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);

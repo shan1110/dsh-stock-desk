@@ -94,6 +94,18 @@ async function runOne(label, fx, paid) {
   // ② 一屏自洽
   const bad = auditAnalysis(A);
   check('一屏自洽', bad.length === 0, auditLine(bad).slice(0, 160));
+    // 入场价阶梯：现价那一行就是结论本身，两个数必须一样 ——
+    // 两边各用各的采样起点时，同一件事出现过 -0.02 与 -0.03 两个期望
+    if (!A.isIndex && A.ladder?.rows?.length) {
+      const nowRow = A.ladder.rows.find((x) => x.id === 'now');
+      check('阶梯里「现价」那一行的期望 = 结论里的期望',
+        !nowRow || !Number.isFinite(A.decision?.ev?.point)
+          || Math.abs(nowRow.ev - A.decision.ev.point) < 0.005,
+        `${nowRow?.ev} vs ${A.decision?.ev?.point}`);
+      check('阶梯里「现价」那一行的样本数 = 结论里的样本数',
+        !nowRow || nowRow.n === A.decision?.trees?.find((t) => t.horizon === A.decision.primaryHorizon)?.n,
+        `${nowRow?.n} vs ${A.decision?.trees?.find((t) => t.horizon === A.decision.primaryHorizon)?.n}`);
+    }
 
   // ③ 事实表能渲染、每个编号都在白名单里
   const text = renderFacts(A).join('\n');

@@ -847,6 +847,26 @@ pctConsistency();
   check("事实表把极端偏空那一条也印出来", text.includes("MK.weak"), "");
 }
 
+// 入场价阶梯：结论说「等」时，这一节负责把它翻译成「等到哪个价」
+{
+  const A = stockA();
+  A.ladder = {
+    rows: [
+      { id: "now", price: 8.04, upPct: 3.86, downPct: 4.35, ratio: 0.89, n: 204, pUp: 47.1, pDown: 42.6, rawn: 204, enough: true, ev: -0.03, evLow: -0.15, beWin: 48.5 },
+      { id: "S.lo20", price: 7.95, upPct: 5.03, downPct: 3.27, ratio: 1.54, n: 204, pUp: 47.1, pDown: 42.6, rawn: 204, enough: true, ev: -0.02, evLow: -0.19, beWin: 40 },
+      { id: "S.atr1", price: 7.78, upPct: 7.33, downPct: 1.16, ratio: 6.33, n: 0, pUp: null, pDown: null, rawn: 0, enough: false, ev: null, evLow: null, beWin: null, skipped: "risk-too-close" },
+    ],
+    best: null, horizon: 10, stop: 7.69, target: 8.35,
+  };
+  A.ladderText = "试过的 2 个价位里没有一个能让期望的区间下沿转正";
+  const text = renderFacts(A).join("\n");
+  check("阶梯：事实表里有这一节", text.includes("【在什么价位买才划算】"), "");
+  check("阶梯：每一档都印出入场价、赔率、期望", text.includes("S.lo20") && text.includes("1.54:1") && text.includes("-0.02 R"), "");
+  check("阶梯：贴着止损的那一档写明「不算价位」", /止损太近，不算价位/.test(text), "");
+  check("阶梯：一句话结论在场", text.includes("LD.line"), "");
+  check("阶梯：止损与目标写明固定不动", /止损与目标固定不动/.test(text), "");
+}
+
 console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);
 process.exit(fail ? 1 : 0);
 
