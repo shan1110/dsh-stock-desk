@@ -10,6 +10,7 @@
  * 和「止损 3598.78」，三句话没有一句成立。
  */
 import { renderFacts, decisionLines, watchLines } from '../lib/facts.js';
+import { allowedIds, idLabels } from '../lib/narrate.js';
 
 let pass = 0;
 let fail = 0;
@@ -314,6 +315,44 @@ console.log('\n== 个股：照结论做，钱会变成什么样');
     tb.match(/ACT\.addProb.*/)?.[0]);
 }
 
+console.log('\n== 编号闭环：事实表印出来的每一个编号，模型都必须能引用');
+// 这是「编号可查回」（§54）的反方向：以前只保证「引到的编号有标签」，
+// 没保证「印出来的编号都能引」。漏一个的后果是那一行事实白印 ——
+// 模型照规矩只写编号，写不出来就只能绕开，等于这一节不存在。
+// 实测靠这条抓到两个：D.atr（止损跌破时的临时尺度）与 ACT.trimCut（两条路的差额）。
+{
+  const A = stockA();
+  A.position = { held: true, cost: 8.9, shares: 1000, todayBuy: null, prevClose: 8.32, floatAmt: -860, todayPnl: -280 };
+  A.floatPct = -9.66;
+  A.hold = { ...A.hold, state: 'stop', cost: 8.9, floatPct: -9.66, inProfit: false, stop: 8.46, stopId: 'cost×0.95' };
+  A.decision = {
+    ...A.decision,
+    close: 8.04,
+    stance: { side: 'wait', key: 'wait-pos', note: '位置不够低' },
+    down: { id: 'D.atr', price: 7.65, synthetic: true, capped: false, breached: true, distPct: -4.85, distAtr: -1.51, pct: 4.85, atrMult: 1.51 },
+  };
+  A.recovery = {
+    dropPct: 9.66,
+    rows: [{ id: 'REC.20d', horizon: 20, n: 38, rate: 23.68, ci: [13, 39], medianDays: 10, ddMedian: -13.84, ddWorstDecile: -22.37 }],
+  };
+  A.acts = {
+    out: { shares: 1000, realized: -860, forgoUp: 310, savedDown: 390 },
+    trim: { trimShares: 500, left: 500, realized: -430, leftLoss: -625, totalIfStopped: -1055, forgoUp: 155, savedDown: 195, evCost: 0 },
+    add: { addPx: 8.35, addShares: 500, newShares: 1500, newCost: 8.72, costMove: 0.18, lossBefore: -1250, lossAfter: -1600, extraLoss: -350, pDown: 36.4, pUp: 48.1 },
+    addBlocked: false,
+  };
+  const text = renderFacts(A).join('\n');
+  const printed = [...new Set([...text.matchAll(/([A-Z][A-Za-z0-9]{0,9}(?:\.[A-Za-z0-9]{1,12})+)/g)].map((m) => m[1]))];
+  const allowed = allowedIds(A);
+  const offenders = printed.filter((k) => !allowed.has(k)).sort();
+  check('事实表里出现的每个编号都在白名单里', offenders.length === 0, offenders.join(' '));
+  check('事实表确实印了不少编号（不是空跑一遍通过）', printed.length >= 25, `printed=${printed.length}`);
+  // 反过来：白名单里每个编号都得有标签，否则替换环节会把它原样留在正文里
+  const labels = idLabels(A);
+  const noLabel = [...allowed].filter((k) => !labels.get(k)).sort();
+  check('白名单里每个编号都有标签（没有只剩一个字母的编号）', noLabel.length === 0, noLabel.join(' '));
+}
+
 console.log('\n== 个股：算不出决策时');
 {
   const A = stockA();
@@ -395,6 +434,7 @@ console.log('\n== 决策行与盯盘行的单元形状');
 
 console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);
 process.exit(fail ? 1 : 0);
+
 
 
 
