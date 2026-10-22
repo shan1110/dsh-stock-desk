@@ -117,7 +117,7 @@ function stockA() {
         {
           horizon: 10, ok: true, n: 77, pUp: 46.8, pDown: 37.7, pFlat: 15.6, both: 0,
           ciUp: [36, 58], ciDown: [28, 49], meanR: -0.01, ciR: [-0.2, 0.19], winShare: 46.8,
-          upHoldPct: 92, downHoldPct: 86, medianUpDays: 5, medianDownDays: 4, medianFlatRet: 0.3,
+          upHoldPct: 92, downHoldPct: 86, medianUpDays: 5, medianDownDays: 4, medianFlatRet: 0.3, downWorseMedian: -2.9, downWorseWorst: -9.5,
           byRegime: { weak: { n: 16, pUp: 43.8, pDown: 37.5, pFlat: 18.7, ciUp: [20, 68], meanR: -0.44 }, calm: { n: 61, pUp: 47.5, pDown: 37.7, pFlat: 14.8, ciUp: [35, 60], meanR: 0.09 } },
         },
       ],
@@ -177,6 +177,10 @@ console.log('== 个股：有决策时');
     /DEC\.down[\s\S]{0,60}K\.stop/.test(text) && /K\.stop\s+7\.69/.test(text),
     text.match(/DEC\.down.*/)?.[0]);
   check('止损写明依据是 S.lo20 再减一个 ATR 缓冲', /由 S\.lo20 再减一个 ATR 缓冲算出/.test(text));
+  // 「如果这么操作会有什么情况」：止损这一档要能看见它省下的与它的成本
+  check('给出止损之后还会低多少（中位 + 最差一成）', /SC\.downWorse/.test(text)
+    && /止损价下方 2\.9%（最差一成 9\.5%）/.test(text), text.match(/SC\.downWorse.*/)?.[0]);
+  check('同时给出「砍在地板上」的比例，与 downHoldPct 互补', /砍掉的那些里有 14%/.test(text));
   check('没有出现 index 专用说法', !/指数不能买卖/.test(text) && !/指数没有涨跌停/.test(text));
 }
 
@@ -228,5 +232,7 @@ console.log('\n== 决策行与盯盘行的单元形状');
 
 console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);
 process.exit(fail ? 1 : 0);
+
+
 
 

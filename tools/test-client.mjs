@@ -3372,6 +3372,7 @@ console.log('\n【价格提醒】命中判定与交易时段门禁\n');
     ciUp: [Math.max(0, pUp - 12), Math.min(100, pUp + 12)],
     ciDown: [Math.max(0, pDown - 11), Math.min(100, pDown + 11)],
     ciR: [-0.2, 0.22], upHoldPct: 74, downHoldPct: 89,
+    downWorseMedian: -2.9, downWorseWorst: -9.5,
     medianUpDays: 2, medianDownDays: 5, medianFlatRet: -0.86,
     winShare: 56,
     byRegime: {
@@ -3426,6 +3427,19 @@ console.log('\n【价格提醒】命中判定与交易时段门禁\n');
     const s = draw({ sel: 'down', held: true });
     const el = collectEls(s).find((x) => x.props?.['data-sc-detail'] === 'down');
     return Boolean(el) && JSON.stringify(el).includes('止损离场');
+  })());
+  // 「如果这么操作会有什么情况」：点开「先到下方」，除了概率还要看到止损买到的东西
+  check('点开「先到下方」给出止损之后还会低多少', (() => {
+    const el = collectEls(draw({ sel: 'down' })).find((x) => x.props?.['data-sc-detail'] === 'down');
+    return Boolean(el) && JSON.stringify(el).includes('止损之后还会低多少') && JSON.stringify(el).includes('2.9%');
+  })());
+  check('同一行给出「砍在地板上」的比例（纪律的成本）', (() => {
+    const el = collectEls(draw({ sel: 'down' })).find((x) => x.props?.['data-sc-detail'] === 'down');
+    return Boolean(el) && JSON.stringify(el).includes('11%') && JSON.stringify(el).includes('收回了起点之上');
+  })());
+  check('「先到上方」不画止损那一段（只有下沿才有）', (() => {
+    const s = JSON.stringify(draw({ sel: 'up' }));
+    return !s.includes('止损之后还会低多少');
   })());
   check('大盘分档那一行写出当前档位与它的机会',
     JSON.stringify(g).includes('大盘弱档') && JSON.stringify(g).includes('43.8%'));

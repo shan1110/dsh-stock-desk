@@ -366,6 +366,9 @@ window.__ModuleLoader__.load({
       scBoth: "同日双触",
       scProb: "机会",
       scAfterUp: "先到之后，到期末仍高于起点的占",
+      scDownWorse: "止损之后还会低多少",
+      scDownWorseV: "到期末的最低收盘价中位还在止损价下方 {n}",
+      scDownBack: "砍掉的那些里有 {n} 后来又收回了起点之上（纪律的成本，不是纪律错了）",
       scAfterDown: "先到之后，到期末仍在起点之下的占",
       scDays: "中位第 {n} 天到",
       scFlatRet: "这一档到期末涨跌中位",
@@ -870,6 +873,9 @@ window.__ModuleLoader__.load({
       scBoth: "Same-day both",
       scProb: "Odds",
       scAfterUp: "Of those that hit the high, still above the start at the end",
+      scDownWorse: "How much lower after the stop",
+      scDownWorseV: "median lowest close before the end is {n} below the stop",
+      scDownBack: "{n} of the stop-outs later recovered above the start (the cost of discipline, not a mistake)",
       scAfterDown: "Of those that hit the low, still below the start at the end",
       scDays: "median day {n}",
       scFlatRet: "Median move by the end in this path",
@@ -3882,7 +3888,14 @@ window.__ModuleLoader__.load({
             `${px(cur.price)}　${cur.after}${Number.isFinite(cur.days) ? `　${fill(T("scDays"), String(cur.days))}` : ""}`)) : null,
         h("div", { className: "skd-ana-kv" },
           h("span", { className: "skd-ana-k" }, T("scActHeld")),
-          h("span", { className: "skd-ana-v" }, cur.act)));
+          h("span", { className: "skd-ana-v" }, cur.act)),
+        // 止损之后还会低多少：点开「先到下方」这一行，最该看到的不是概率，
+        // 而是「按纪律走掉之后它又跌了多少」—— 这才是止损这个动作的后果
+        cur.sc === "down" && Number.isFinite(tree.downWorseMedian) ? h("div", { className: "skd-ana-kv" },
+          h("span", { className: "skd-ana-k" }, T("scDownWorse")),
+          h("span", { className: "skd-ana-v" },
+            fill(T("scDownWorseV"), `${Math.abs(tree.downWorseMedian).toFixed(1)}%`)
+            + `　${fill(T("scDownBack"), Number.isFinite(tree.downHoldPct) ? `${Math.round(100 - tree.downHoldPct)}%` : "—")}`)) : null);
 
       const foot = h("div", { className: "skd-sc-foot" },
         h("span", { className: "skd-meta" },

@@ -56,6 +56,22 @@ console.log('\n【2】先达概率：一直跌的序列先碰到下沿，记 −
   check('败率 100%', near(r.pDown, 100), String(r.pDown));
   check('每样本 R 记成 −1，与赔率无关', r.meanR === -1, String(r.meanR));
   check('正收益占比为 0', r.winShare === 0, String(r.winShare));
+  // 一路跌：止损之后当然还在跌，所以「止损后最低点」必然低于止损价（负数）
+  check('止损之后还会低多少：记录为负数', c.downWorse.length === c.down && c.downWorse.every((x) => x < 0),
+    JSON.stringify(c.downWorse.slice(0, 3)));
+}
+
+console.log('\n【2b】止损之后又收回去：这一步要能数出「砍在地板上」的那些');
+{
+  // 先破下沿，再一路涨回起点之上 —— 这类样本就是「止损砍在地板上」
+  const cs = series(40, (i) => (i < 10
+    ? { close: 10 - i * 0.4, high: 10 - i * 0.4 + 0.05, low: 10 - i * 0.4 - 0.05 }
+    : { close: 10 + (i - 10) * 0.5, high: 10 + (i - 10) * 0.5 + 0.05, low: 10 + (i - 10) * 0.5 - 0.05 }));
+  const t = treeAt({ candles: cs, from: 0, upPct: 3, downPct: 3, ratio: 1, regimeAt: null, barriers: { up: null, down: null } }, 5);
+  check('止损之后最低点中位是负数（纪律省下的那一段）', t.downWorseMedian < 0, String(t.downWorseMedian));
+  check('最差一成比中位更深', t.downWorseWorst <= t.downWorseMedian, `${t.downWorseWorst} vs ${t.downWorseMedian}`);
+  check('先到下方的那部分里，有一部分期末收回了起点之上（100 − downHoldPct > 0）',
+    t.downHoldPct !== null && t.downHoldPct < 100, String(t.downHoldPct));
 }
 
 console.log('\n【3】先达概率：横盘不动 → 两边都没碰，结果是期末变化折成 R');
