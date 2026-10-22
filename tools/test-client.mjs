@@ -3667,7 +3667,9 @@ console.log('\n【价格提醒】命中判定与交易时段门禁\n');
               };
               const m7 = await globalThis.__mountLive(entry, "CanAdd", { code: "sz002739", autoOpen: true });
               const ids7 = m7.all((n) => n.props?.["data-br"] !== undefined).map((n) => n.props["data-br"]);
-              check("总起四句都渲染出来", ids7.join(",") === "BR.do,BR.flip,BR.opts", ids7.join(","));
+              // 总起多了一句「下单」：它排在最前 —— 复盘里唯一稳定的效应是「挂在价上」，
+// 所以第一句必须是单子挂在哪，而不是「今天该不该动手」
+  check("总起四句都渲染出来（下单在最前）", ids7.join(",") === "BR.order,BR.do,BR.flip,BR.opts", ids7.join(","));
               const body7 = JSON.stringify(m7.tree);
               check("第一句含「今天：」与动作", body7.includes("今天：") && body7.includes("持有"), "");
               check("改口那句带价位", body7.includes("7.69"), "");
