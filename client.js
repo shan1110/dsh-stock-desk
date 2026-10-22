@@ -416,6 +416,16 @@ window.__ModuleLoader__.load({
       clearPosHint: "清空这只票的成本、份额、今日盈亏、持仓盈亏与低价/高价提醒；股票仍留在自选里。再点一次确认。",
       migrate: "从旧插件迁移自选股",
       configPath: "配置文件",
+      diagTitle: "数据源状态",
+      diagSnapshot: "最近快照",
+      diagOk: "正常",
+      diagBad: "不可用",
+      diagFails: "次失败",
+      diagRetryUnit: " 秒后重试",
+      diagClient: "客户端接入",
+      diagWired: "已在启动图里",
+      diagNotWired: "不在启动图：刷新也没用，先查 package.json 的 dsh.client",
+      hintDiag: "每个数据源独立记健康度：连续失败到阈值会熔断，冷却后自动重试。数字不对时先看这里。",
       snapshot: "快照",
       height: "最高板",
       stale: "陈旧",
@@ -835,6 +845,16 @@ window.__ModuleLoader__.load({
       clearPosHint: "Clear cost, shares, today's and holding P&L, and the low/high price alerts for this stock; it stays in the watchlist. Click again to confirm.",
       migrate: "Import watchlist from the old plugin",
       configPath: "Config file",
+      diagTitle: "Data sources",
+      diagSnapshot: "Last snapshot",
+      diagOk: "OK",
+      diagBad: "Down",
+      diagFails: "failures",
+      diagRetryUnit: "s to retry",
+      diagClient: "Client entry",
+      diagWired: "in the boot graph",
+      diagNotWired: "not in the boot graph — check dsh.client in package.json",
+      hintDiag: "Each source tracks its own health: repeated failures trip a cooldown, then it retries. Check here first when numbers look wrong.",
       snapshot: "snapshot",
       height: "Top board",
       stale: "stale",
@@ -1275,6 +1295,10 @@ window.__ModuleLoader__.load({
 .skd-f-chk>input{accent-color:var(--dsw-alias-brand-primary);margin:0}
 .skd-path{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11.5px;
   color:var(--skd-dim);word-break:break-all}
+/* 数据源状态：一组只读的键值行，样式与明细面板的同名类共用 */
+.skd-diag{margin:10px 0 4px;padding:8px 10px;border:1px solid var(--dsw-alias-border-l1);
+  border-radius:8px;background:var(--dsw-alias-bg-layer-1)}
+.skd-diag .skd-d-r{display:flex;justify-content:space-between;gap:12px;padding:2px 0}
 /* 药丸：常驻在页面上，不挡内容，可拖动 */
 /* shell.overlay 整层是 click-through，目录原文是 entries opt back into pointer events。
    不显式打开的话，药丸看得见但点不动、拖不动、也关不掉 —— 整层把指针事件全漏过去了。 */
@@ -4534,9 +4558,21 @@ window.__ModuleLoader__.load({
           : null);
     }
 
-    function Settings({ config, info, save, onMigrate }) {
+    function Settings({ config, info, save, onMigrate, sources, at }) {
       const [draft, setDraft] = React.useState(config);
       const [saved, setSaved] = React.useState(false);
+      /**
+       * 客户端半边接没接进启动图。
+       *
+       * 这个信息只有宿主知道（/diag），而它对应的故障表现是「改了代码刷新页面没反应」——
+       * 没有这块，用户只能去看控制台。挂载时取一次即可，它不会中途变化。
+       */
+      const [diag, setDiag] = React.useState(null);
+      React.useEffect(() => {
+        let alive = true;
+        api("/diag").then((d) => { if (alive) setDiag(d); }).catch(() => { /* 取不到就不显示 */ });
+        return () => { alive = false; };
+      }, []);
       // 药丸的显示与否是浏览器本地状态，不进配置文件，所以单独一个 state
       const [pillOff, setPillOff] = React.useState(() => pillFlag.get());
       React.useEffect(() => pillFlag.subscribe(setPillOff), []);
@@ -4591,6 +4627,23 @@ window.__ModuleLoader__.load({
           h(Hint, { text: T("hintPillReset") })),
         h("div", { className: "skd-f" }, h("span", { className: "skd-f-l" }, T("configPath")),
           h("code", { className: "skd-path" }, info?.store?.path ?? "—")),
+        // 数据源状态：哪个源挂了、挂了几次、上次成功是什么时候
+        h("div", { className: "skd-diag" },
+          h("div", { className: "skd-d-gt" }, T("diagTitle"), h(Hint, { text: T("hintDiag") })),
+          h("div", { className: "skd-d-r" },
+            h("span", { className: "skd-d-k" }, T("diagSnapshot")),
+            h("span", { className: "skd-num" }, at ? hhmmss(at) : "—")),
+          ...(Array.isArray(sources) ? sources : []).map((s) => h("div", { className: "skd-d-r", key: s.name },
+            h("span", { className: "skd-d-k" }, s.name),
+            h("span", { className: `skd-num ${s.healthy ? "" : "skd-err"}` },
+              s.healthy
+                ? `${T("diagOk")}${s.failures > 0 ? ` · ${s.failures} ${T("diagFails")}` : ""}`
+                : `${T("diagBad")} · ${s.failures} ${T("diagFails")}${s.retryInMs > 0 ? ` · ${Math.ceil(s.retryInMs / 1000)}${T("diagRetryUnit")}` : ""}`))),
+          diag?.available
+            ? h("div", { className: "skd-d-r" },
+              h("span", { className: "skd-d-k" }, T("diagClient")),
+              h("span", { className: "skd-num" }, diag.wired ? T("diagWired") : T("diagNotWired")))
+            : null),
         h("div", { className: "skd-tools" },
           h("button", { className: "skd-btn", "data-primary": "1", type: "button",
             onClick: async () => { await save(draft); setSaved(true); setTimeout(() => setSaved(false), 1600); } },
@@ -4972,6 +5025,8 @@ window.__ModuleLoader__.load({
           cur ? h(Settings, {
             config: cur,
             info: { store: meta?.store, universe: meta?.universe, indexCatalog: data?.indexCatalog },
+            sources: data?.sources,
+            at: data?.at,
             save,
             onMigrate: migrate,
           }) : h(Msg, { text: T("loading") }))

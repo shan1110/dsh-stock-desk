@@ -3055,6 +3055,37 @@ console.log('\n【价格提醒】命中判定与交易时段门禁\n');
   check('有一只算不出来时合计整列显示「—」', foot2Txt.includes('—') && !foot2Txt.includes('10,000.00'), foot2Txt);
 }
 
+// ---- 设置页：数据源状态 ------------------------------------------------
+{
+  const oldFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => ({
+    ok: true,
+    json: async () => ({
+      ok: true,
+      data: String(url).includes('/diag') ? { available: true, wired: true, clientPath: 'x' } : {},
+    }),
+  });
+  const m = await globalThis.__mountLive(globalThis.__entry, 'Settings', {
+    config: { ui: {}, analysis: {}, pill: {} },
+    info: { store: { path: 'C:/x/config.json' } },
+    save: async () => {},
+    onMigrate: () => {},
+    at: Date.now(),
+    sources: [
+      { name: '腾讯行情', healthy: true, failures: 0, retryInMs: 0, lastSuccessAt: Date.now() },
+      { name: '东方财富', healthy: false, failures: 3, retryInMs: 45_000, lastSuccessAt: null },
+    ],
+  });
+  globalThis.fetch = oldFetch;
+  const txt = strings(m.tree).join('|');
+  check('设置页有「数据源状态」一栏', txt.includes('数据源状态'), txt.slice(0, 120));
+  check('设置页列出每个数据源的名字', txt.includes('腾讯行情') && txt.includes('东方财富'), '');
+  check('正常的源写「正常」', txt.includes('正常'), '');
+  check('挂掉的源写「不可用」并带失败次数与重试秒数',
+    txt.includes('不可用') && txt.includes('3 次失败') && txt.includes('45 秒后重试'), txt.slice(-160));
+  check('设置页写明客户端是否在启动图里', txt.includes('已在启动图里'), txt.slice(-120));
+}
+
 // ---- 结论 -----------------------------------------------------------------
 console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);
 process.exitCode = fail === 0 ? 0 : 1;
