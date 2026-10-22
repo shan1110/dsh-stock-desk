@@ -416,6 +416,12 @@ window.__ModuleLoader__.load({
       clearPosHint: "清空这只票的成本、份额、今日盈亏、持仓盈亏与低价/高价提醒；股票仍留在自选里。再点一次确认。",
       migrate: "从旧插件迁移自选股",
       configPath: "配置文件",
+      newGroup: "新建分组",
+      delGroup: "删除分组",
+      delGroupConfirm: "确认删除？",
+      delGroupWatch: "自选分组不能删：药丸和持仓合计都按它找",
+      hintNewGroup: "建一个空分组；建好后用上面的搜索框往里加股票",
+      hintDelGroup: "只删分组本身，成本、份额、提醒都保留；点两次才生效",
       diagTitle: "数据源状态",
       diagSnapshot: "最近快照",
       diagOk: "正常",
@@ -845,6 +851,12 @@ window.__ModuleLoader__.load({
       clearPosHint: "Clear cost, shares, today's and holding P&L, and the low/high price alerts for this stock; it stays in the watchlist. Click again to confirm.",
       migrate: "Import watchlist from the old plugin",
       configPath: "Config file",
+      newGroup: "New group",
+      delGroup: "Delete group",
+      delGroupConfirm: "Confirm delete?",
+      delGroupWatch: "The watch group cannot be deleted: the pill and P&L totals look it up",
+      hintNewGroup: "Creates an empty group; add stocks to it with the search box above",
+      hintDelGroup: "Deletes the group only — cost, shares and alerts stay. Click twice.",
       diagTitle: "Data sources",
       diagSnapshot: "Last snapshot",
       diagOk: "OK",
@@ -1210,6 +1222,12 @@ window.__ModuleLoader__.load({
 .skd-btn[data-on="1"]{border-color:var(--dsw-alias-brand-primary);background:var(--dsw-alias-bg-layer-2)}
 /* 通用的工具条：允许换行。设置页那排按钮用它 */
 .skd-tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+/* 分组切换条：与页面主 tab 区分开，用胶囊样式，避免和「行情台 / 设置」混成一排标签 */
+.skd-gtabs{display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:8px 12px 0}
+.skd-gtab{appearance:none;border:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-1);
+  font:inherit;font-size:12px;color:var(--skd-dim);border-radius:999px;padding:2px 10px;cursor:pointer}
+.skd-gtab[data-on="1"]{color:var(--dsw-alias-label-primary);border-color:var(--dsw-alias-brand-primary);
+  background:var(--dsw-alias-bg-layer-2);font-weight:600}
 /* 自选卡头右半区强行排成一行。
    倒计时 / 刷新间隔 / 通知是三个定宽小件，搜索框是唯一能伸缩的那个 ——
    空间不够时让搜索框变窄，而不是把这一行拆成两行。
@@ -4651,6 +4669,29 @@ window.__ModuleLoader__.load({
           h("button", { className: "skd-btn", type: "button", onClick: onMigrate }, T("migrate"))));
     }
 
+    /**
+     * 当前看的是哪个分组。
+     *
+     * 依次退让：叫它 id 的那组 → 自选分组（watch）→ 第一组 → null。
+     * 为什么不直接 `find(...) ?? groups[0]`：分组被删掉之后 localStorage 里还留着旧 id，
+     * 直接把第一组当成「你点的那个」会让标签高亮和表格内容各指一组。
+     */
+    function groupOf(groups, id) {
+      const list = Array.isArray(groups) ? groups : [];
+      return list.find((g) => g.id === id)
+        ?? list.find((g) => g.id === "watch")
+        ?? list[0]
+        ?? null;
+    }
+
+    /** 新建分组的默认名：「分组 2」「分组 3」…，跳过已经用掉的名字 */
+    function nextGroupName(groups) {
+      const used = new Set((Array.isArray(groups) ? groups : []).map((g) => g.name));
+      let n = 2;
+      while (used.has(`分组 ${n}`)) n += 1;
+      return `分组 ${n}`;
+    }
+
     function DeskPage() {
       const { phase, data, error } = useDesk();
       const [tab, setTab] = React.useState(viewMemo.tab);
@@ -4671,6 +4712,23 @@ window.__ModuleLoader__.load({
        * 写成普通函数每次渲染重建，反而天然拿到最新的 parts。
        */
       const [picked, setPicked] = React.useState(null);
+      /**
+       * 当前看的是哪个自选分组。
+       *
+       * 配置里本来就允许多组（store 的 normalize 按 id 收，不限于 watch），
+       * 但界面原先只渲染 watch 那一组，写进去的第二组永远看不见。
+       */
+      const [groupId, setGroupId] = React.useState(viewMemo.groupId ?? "watch");
+      React.useEffect(() => { viewMemo.groupId = groupId; }, [groupId]);
+      /**
+       * 非当前自选分组的报价。
+       *
+       * 整页数据里只带 watch 组的行情（/dashboard 只取一组），切到别的组时
+       * 这些代码没有报价可用，得现拉一次 /quote，否则整张表都是「—」。
+       */
+      const [extraQ, setExtraQ] = React.useState({});
+      /** 删除分组的二次确认：记着哪一组正在问 */
+      const [delAsk, setDelAsk] = React.useState(null);
       /**
        * 行尾「分析」点了哪一只。
        *
@@ -4759,7 +4817,7 @@ window.__ModuleLoader__.load({
       };
 
       /** 自选分组；配置被改坏时退化成第一组，不让整块自选凭空消失 */
-      const watchGroup = cur?.groups?.find((g) => g.id === "watch") ?? cur?.groups?.[0] ?? null;
+      const watchGroup = groupOf(cur?.groups, groupId);
       const withGroup = (fn) => {
         if (!cur || !watchGroup) return null;
         const groups = cur.groups.map((g) => (g.id === watchGroup.id ? { ...g, items: fn(g.items ?? []) } : g));
@@ -4806,6 +4864,37 @@ window.__ModuleLoader__.load({
       };
 
       /**
+       * 新建一个空分组并切过去。
+       *
+       * 名字自动取「分组 2」「分组 3」…，不弹输入框：这个环境下 prompt 未必可用，
+       * 而且用户要的多半是先有个地方装，名字回头再说。
+       */
+      const addGroup = async () => {
+        if (!cur) { setMsg(`${T("newGroup")}：${T("unavailable")}`); return; }
+        const name = nextGroupName(cur.groups);
+        const id = `g${Date.now().toString(36)}`;
+        try {
+          await save({ ...cur, groups: [...cur.groups, { id, name, items: [] }] });
+          setGroupId(id);
+        } catch (err) { setMsg(`${T("newGroup")}：${T("unavailable")} ${err?.message ?? err}`); }
+      };
+      /**
+       * 删除分组（两次点击确认）。
+       *
+       * 只删「哪几只票放在这一组」这件事：positions / alerts 是全局的，
+       * 删组不会把成本、份额、提醒一起带走，所以这里不需要像清仓那样警告数据丢失。
+       */
+      const delGroup = async (id) => {
+        if (!cur) return;
+        const target = cur.groups.find((g) => g.id === id);
+        if (!target || target.id === "watch") { setMsg(T("delGroupWatch")); return; }
+        try {
+          await save({ ...cur, groups: cur.groups.filter((g) => g.id !== id) });
+          setGroupId("watch");
+        } catch (err) { setMsg(`${T("delGroup")}：${T("unavailable")} ${err?.message ?? err}`); }
+      };
+
+      /**
        * 已清仓：把这只票的持仓与提醒一起清空，但把它留在自选里。
        *
        * 为什么不复用「移除」：移除会把代码从自选名单里删掉 —— 清仓之后通常还想盯着它。
@@ -4838,6 +4927,29 @@ window.__ModuleLoader__.load({
        * 刚加进来还没轮询到的股票，先用代码占位，下一轮快照到了自然补上。
        */
       const quoteOf = new Map((parts.watchlist?.items ?? []).map((q) => [q.code, q]));
+      /**
+       * 切到非 watch 分组时补拉这些代码的报价。
+       *
+       * 依赖写成两个字符串而不是数组本身：parts 每 10 秒换一个新对象，
+       * 用对象当依赖会变成每轮都请求一次。
+       */
+      const shownCodes = (watchGroup?.items ?? []).join(",");
+      const listedCodes = (parts.watchlist?.items ?? []).map((q) => q.code).join(",");
+      React.useEffect(() => {
+        const need = (watchGroup?.items ?? []).filter((c) => !listedCodes.split(",").includes(c));
+        if (need.length === 0) return undefined;
+        let alive = true;
+        api(`/quote?codes=${encodeURIComponent(need.join(","))}`)
+          .then((r) => {
+            if (!alive) return;
+            const add = {};
+            for (const q of r?.items ?? []) add[q.code] = q;
+            if (Object.keys(add).length > 0) setExtraQ((m) => ({ ...m, ...add }));
+          })
+          .catch(() => { /* 拿不到就按代码占位，下一轮再试 */ });
+        return () => { alive = false; };
+      }, [shownCodes, listedCodes]);
+      for (const [code, q] of Object.entries(extraQ)) if (!quoteOf.has(code)) quoteOf.set(code, q);
       const watchRows = (watchGroup?.items ?? []).map((code) => quoteOf.get(code) ?? { code, name: code });
       // 当前选中的那条报价。优先用刚拉回来的临时报价（点了不在自选里的股票），
       // 否则在 watchRows 里找 —— 注意不是 parts.watchlist，刚移除的那只在快照里还在。
@@ -5080,6 +5192,31 @@ window.__ModuleLoader__.load({
               }, T("fromImage"))),
           },
             imgOpen ? h(ImageImport, { onAdd: addCodes, onClose: () => setImgOpen(false) }) : null,
+            // 分组切换：配置本来就允许多组，这里把「看哪一组」和「增删组」露出来。
+            // 只有一组时也画这一条，否则「新建分组」永远没有入口
+            h("div", { className: "skd-gtabs" },
+              ...(cur?.groups ?? []).map((g) => h("button", {
+                key: g.id, className: "skd-gtab", type: "button",
+                "data-on": g.id === watchGroup?.id ? "1" : "0", "data-group": g.id,
+                title: `${g.name} · ${(g.items ?? []).length} ${T("pillUnit")}`,
+                onClick: () => { setGroupId(g.id); setDelAsk(null); },
+              }, `${g.name} ${(g.items ?? []).length}`)),
+              h("button", {
+                className: "skd-btn", "data-xs": "1", type: "button", "data-newgroup": "1",
+                title: T("hintNewGroup"), onClick: addGroup,
+              }, T("newGroup")),
+              // 自选分组不给删：药丸、持仓合计、agent 工具都按这个 id 找它
+              watchGroup && watchGroup.id !== "watch"
+                ? h("button", {
+                  className: "skd-btn", "data-xs": "1", type: "button",
+                  "data-delgroup": watchGroup.id, "data-asking": delAsk === watchGroup.id ? "1" : "0",
+                  title: T("hintDelGroup"),
+                  onClick: () => {
+                    if (delAsk === watchGroup.id) { setDelAsk(null); delGroup(watchGroup.id); }
+                    else setDelAsk(watchGroup.id);
+                  },
+                }, delAsk === watchGroup.id ? T("delGroupConfirm") : T("delGroup"))
+                : null),
             // 自选表与详情也改成左右分栏：以前点一行，详情在表格下方长出来，
             // 看完 K 线还要滚回来点下一只。这里和板块/涨停下钻用的是同一个 SplitView。
             h("div", { className: "skd-drill-body", style: { paddingTop: 0 } },
@@ -5761,6 +5898,8 @@ window.__ModuleLoader__.load({
         // 药丸的两半拆开导出：PillView 接假数据看渲染，其余四个决定手势与切换。
         // 面板里「持有哪几行、合计多少」纯靠肉眼点一次是验不出来的。
         PillView, isPillClick, nextIndexCode, heldRows, pillAnchor, swipeStep,
+        // 分组切换的两条纯逻辑：选中哪组、新建组叫什么
+        groupOf, nextGroupName,
         // 配置页现在有两个入口，独立那个要能单独渲染出来才算数 ——
         // 它自己取 /state，跟整页那条路径不共享状态，整页绿了不代表它也绿。
         SettingsTab,
@@ -5777,3 +5916,5 @@ window.__ModuleLoader__.load({
     };
   },
 });
+
+

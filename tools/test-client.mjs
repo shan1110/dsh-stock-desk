@@ -279,7 +279,7 @@ const { quoteDate, todayKey, nextRefreshSec, RefreshMeter, applyDraftEdit, Quote
   BreadthBar, LimitGrid, BoardGrid, BoardDrill, Kline, klineChart, minuteChart, chartPick, chartYTicks, CH,
   DEFAULT_BARS, MIN_BARS, ZOOM_STEP, zoomWindow, panWindow,
   desk, DeskPage, DeskButton, Pill, SettingsTab, Settings, pillFlag, clampPillPos, sectorHint,
-  PillView, isPillClick, nextIndexCode, heldRows, pillAnchor, swipeStep, narrStore } = mod.__test ?? {};
+  PillView, isPillClick, nextIndexCode, heldRows, pillAnchor, swipeStep, narrStore, groupOf, nextGroupName } = mod.__test ?? {};
 check('导出了自检入口 __test',
   Boolean(QuoteDetail && QuoteTable && IndexStrip && fieldText && positionRows
     && BreadthBar && LimitGrid && BoardGrid && BoardDrill && desk && DeskPage && DeskButton && Pill));
@@ -1295,6 +1295,19 @@ if (row2) {
     JSON.stringify(titles));
   check('这一行默认是左右两栏（data-peek=0）',
     row2.props?.['data-peek'] === '0', String(row2.props?.['data-peek']));
+}
+
+// 分组切换：配置里的每一组都要在界面上有入口（原先只渲染 watch 一组）
+{
+  const gtabTexts = pageEls.filter((e) => e.props?.className === 'skd-gtab')
+    .map((e) => String(e.props?.['data-group'] ?? '') + ':' + (e.children ?? []).map((c) => String(c)).join(''));
+  check('每个分组都有一个切换按钮', gtabTexts.some((t) => t.startsWith('watch:')) && gtabTexts.some((t) => t.startsWith('index:')),
+    JSON.stringify(gtabTexts));
+  check('分组按钮上带只数', gtabTexts.every((t) => /\s\d+$/.test(t)), JSON.stringify(gtabTexts));
+  check('界面上有「新建分组」入口',
+    pageEls.some((e) => e.props?.['data-newgroup'] === '1'), '');
+  check('自选分组不显示「删除分组」（药丸与持仓合计都按它找）',
+    !pageEls.some((e) => e.props?.['data-delgroup'] === 'watch'), '');
 }
 
 // 「移除没反应」的回归测试。
@@ -3086,7 +3099,30 @@ console.log('\n【价格提醒】命中判定与交易时段门禁\n');
   check('设置页写明客户端是否在启动图里', txt.includes('已在启动图里'), txt.slice(-120));
 }
 
+// ---- 多分组：切换与新建 ------------------------------------------------
+{
+  const groups = [
+    { id: 'watch', name: '自选', items: ['sh600519', 'sz000001'] },
+    { id: 'g1', name: '观察', items: ['sh601127'] },
+    { id: 'g2', name: '长期', items: [] },
+  ];
+  check('按 id 选中分组', groupOf(groups, 'g1')?.name === '观察', '');
+  check('id 不存在时退回自选分组（watch）', groupOf(groups, 'nope')?.id === 'watch', '');
+  check('没有 watch 分组时退回第一组',
+    groupOf([{ id: 'a', name: 'A', items: [] }], 'nope')?.id === 'a', '');
+  check('配置被清空时不抛错，返回 null', groupOf([], 'watch') === null && groupOf(null, 'x') === null, '');
+  check('新建分组名跳过已用的：分组 2 已存在就给分组 3',
+    nextGroupName([{ name: '自选' }, { name: '分组 2' }, { name: '分组 3' }]) === '分组 4',
+    nextGroupName([{ name: '自选' }, { name: '分组 2' }, { name: '分组 3' }]));
+  check('没有任何分组时给「分组 2」（自选算分组 1）',
+    nextGroupName([{ name: '自选' }]) === '分组 2', nextGroupName([{ name: '自选' }]));
+  check('分组名带上只数，切组按钮可定位',
+    /"data-group": g\.id/.test(SRC) && /"data-newgroup"/.test(SRC) && /"data-delgroup"/.test(SRC));
+  check('自选分组不给删', /watchGroup\.id !== "watch"/.test(SRC) && /delGroupWatch/.test(SRC));
+}
+
 // ---- 结论 -----------------------------------------------------------------
 console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);
 process.exitCode = fail === 0 ? 0 : 1;
+
 
