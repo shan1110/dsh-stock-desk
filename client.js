@@ -2144,7 +2144,9 @@ window.__ModuleLoader__.load({
      */
     function fill(text, n, b) {
       const s = String(text ?? "");
-      if (b === undefined) return s.replace("{n}", String(n));
+      // 只给一个参数时同时替换 {n} 与 {a}：词条里两种写法都有（opJourneyFlat 用 {a}），
+  // 只认 {n} 的话占位符会原样漏到界面上
+  if (b === undefined) return s.replace("{n}", String(n)).replace("{a}", String(n));
       return s.replace("{a}", String(n)).replace("{b}", String(b));
     }
 
@@ -4225,7 +4227,7 @@ window.__ModuleLoader__.load({
         },
         h("span", { className: "skd-sc-name" }, r.name),
         h("span", { className: "skd-sc-track" },
-          h("span", { className: "skd-sc-fill", style: { width: `${Math.max(0, Math.min(100, r.p ?? 0))}%` } }),
+          h("span", { className: "skd-sc-fill", style: { width: `${Math.max(0, Math.min(100, r.p ?? 0)).toFixed(1)}%` } }),
           // 盈亏平衡线只画在「先到上方」那一条上：它是「这个机会要多大才够本」的参照
           r.sc === "up" && beWin !== null
             ? h("span", {
@@ -5415,7 +5417,7 @@ window.__ModuleLoader__.load({
           h("div", { className: "skd-sc-row" },
             h("span", { className: "skd-sc-name" }, name),
             h("span", { className: "skd-sc-track" },
-              h("span", { className: "skd-sc-fill " + (tone || ""), style: { width: `${Math.max(0, Math.min(100, p ?? 0))}%` } })),
+              h("span", { className: "skd-sc-fill " + (tone || ""), style: { width: `${Math.max(0, Math.min(100, p ?? 0)).toFixed(1)}%` } })),
             h("span", { className: "skd-sc-val" }, `${pctOf(p)}　${yuan(money)}`)),
           doText ? h("div", { className: "skd-op-do skd-meta skd-dim", "data-op-do": tag }, doText) : null,
           journeyOf(tag) ? h("div", { className: "skd-op-journey skd-meta skd-dim", "data-op-journey": tag },
@@ -5464,7 +5466,7 @@ window.__ModuleLoader__.load({
             : null,
           h("div", { className: "skd-meta skd-dim skd-op-odds-hint" }, T("opOddsHint")),
           cur.odds ? h("div", { className: "skd-meta skd-op-odds-def", "data-op-odds-def-row": cur.key },
-            `${T("opOdds")}：${cur.odds.def} ${cur.odds.pct === null || cur.odds.pct === undefined ? "—" : `${cur.odds.pct}%`}`
+            `${T("opOdds")}：${cur.odds.def} ${Number.isFinite(cur.odds.pct) ? `${cur.odds.pct.toFixed(1)}%` : "—"}`
             + `${cur.odds.n ? `（${cur.odds.n} 次样本）` : ""}`) : null,
           // 选中的那一条路径：四件事摊在一起。用户问的是「有没有可能用可点击的方式
           // 展示每种情况的可能性、概率」—— 点了只换一行字不算回答
@@ -5500,7 +5502,7 @@ window.__ModuleLoader__.load({
                 className: `skd-op-seg ${cls}`,
                 "data-op-seg": tag,
                 "data-op-seg-on": tag === selPath ? "1" : "0",
-                style: { width: `${Math.max(0, Math.min(100, p ?? 0))}%` },
+                style: { width: `${Math.max(0, Math.min(100, p ?? 0)).toFixed(1)}%` },
                 title: `${name} ${Number.isFinite(p) ? p.toFixed(1) : "—"}%`,
                 onClick: () => onSelPath(tag),
               }, Number.isFinite(p) && p >= 10 ? `${Math.round(p)}%` : "")));

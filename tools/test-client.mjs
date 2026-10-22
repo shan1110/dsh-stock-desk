@@ -4365,7 +4365,8 @@ process.exitCode = fail === 0 ? 0 : 1;
 {
   check("三种走法有一根合成条", /className: "skd-op-stack"/.test(SRC), "", "");
   check("合成条分三段，各带 data-op-seg", (SRC.match(/data-op-seg": tag/g) ?? []).length === 1 && /\[\"up\", T\(\"opBarUp\"\), cur\.pUp/.test(SRC), "", "");
-  check("段宽取自概率（不写死）", /style: \{ width: `\$\{Math\.max\(0, Math\.min\(100, p \?\? 0\)\)\}%` \}/.test(SRC), "", "");
+  // 段宽必须取自概率、夹在 0~100、且只留一位小数（第一版把 45.45454545% 原样写进了 style）
+    check("段宽取自概率（不写死，且一位小数）", /style: \{ width: `\$\{Math\.max\(0, Math\.min\(100, p \?\? 0\)\)\.toFixed\(1\)\}%` \}/.test(SRC), "", "");
   check("点段切到那一段（同一处状态）", /onClick: \(\) => onSelPath\(tag\)/.test(SRC), "", "");
   check("窄段不印百分比（放不下就留白）", /Number\.isFinite\(p\) && p >= 10/.test(SRC), "", "");
 }
