@@ -2918,6 +2918,40 @@ console.log('\n【价格提醒】命中判定与交易时段门禁\n');
   check('切页回来后解读直接显示出来', txt.includes('缓存过的解读'), txt.slice(0, 120));
 }
 
+// ---- 已清仓：一次点击清掉持仓与提醒，但股票留在自选里 ------------------------
+{
+  const mkQ = (code) => ({
+    code, name: code, kind: 'stock', time: `${todayKey().replace(/-/g, '')}101500`,
+    fields: { price: 10, prevClose: 10, changePct: 0 },
+  });
+  const calls = [];
+  const m = await globalThis.__mountLive(globalThis.__entry, 'QuoteTable', {
+    list: [mkQ('sh600001'), mkQ('sh600002')], watch: true, onPick: () => {},
+    config: {
+      positions: { sh600001: { cost: 9, shares: 100 } },
+      alerts: { sh600001: { low: 8, high: 12 } },
+    },
+    editingCode: null, draft: null, onClearPos: (c) => calls.push(c),
+  });
+  const btn = m.find((n) => n.props?.['data-clear'] === 'sh600001');
+  check('有持仓的行出现「已清仓」按钮', Boolean(btn));
+  check('没有持仓也没有提醒的行不显示该按钮',
+    m.all((n) => n.props?.['data-clear'] === 'sh600002').length === 0);
+
+  await m.click(btn);
+  check('第一次点击只进入确认态，不立刻清空', calls.length === 0, String(calls.length));
+  const again = m.find((n) => n.props?.['data-clear'] === 'sh600001');
+  check('按钮变成「确认清仓？」', strings(again).join('').includes('确认清仓'), strings(again).join(''));
+  await m.click(again);
+  check('第二次点击才真的清仓', calls.length === 1 && calls[0] === 'sh600001', JSON.stringify(calls));
+
+  // 只清持仓与提醒，不动自选名单：源码层面确认两个对象都被删掉
+  check('清仓同时删掉持仓与低价/高价提醒',
+    /delete positions\[code\];\s*\n\s*delete alerts\[code\];/.test(SRC));
+  check('清仓不删自选名单（不调用 removeCode）',
+    /const clearPosition = async \(code\) =>[\s\S]{0,400}?await save\(\{ \.\.\.cur, positions, alerts \}\)/.test(SRC));
+}
+
 // ---- 结论 -----------------------------------------------------------------
 console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);
 process.exitCode = fail === 0 ? 0 : 1;

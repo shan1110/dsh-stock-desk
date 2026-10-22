@@ -403,6 +403,9 @@ window.__ModuleLoader__.load({
       save: "保存",
       saved: "已保存",
       remove: "移除",
+      clearPos: "已清仓",
+      clearPosConfirm: "确认清仓？",
+      clearPosHint: "清空这只票的成本、份额、今日盈亏、持仓盈亏与低价/高价提醒；股票仍留在自选里。再点一次确认。",
       migrate: "从旧插件迁移自选股",
       configPath: "配置文件",
       snapshot: "快照",
@@ -811,6 +814,9 @@ window.__ModuleLoader__.load({
       save: "Save",
       saved: "Saved",
       remove: "Remove",
+      clearPos: "Cleared",
+      clearPosConfirm: "Confirm?",
+      clearPosHint: "Clear cost, shares, today's and holding P&L, and the low/high price alerts for this stock; it stays in the watchlist. Click again to confirm.",
       migrate: "Import watchlist from the old plugin",
       configPath: "Config file",
       snapshot: "snapshot",
@@ -2474,7 +2480,7 @@ window.__ModuleLoader__.load({
       });
     }
 
-    function QuoteTable({ list, watch, onRemove, onPick, onAnalyze, config, editingCode, draft, onChange,
+    function QuoteTable({ list, watch, onRemove, onPick, onAnalyze, onClearPos, config, editingCode, draft, onChange,
       onEdit, onSave, onCancel }) {
       /**
        * 排序与翻页都放组件内：QuoteTable 只有自选表一个调用点，
@@ -2491,6 +2497,13 @@ window.__ModuleLoader__.load({
        */
       const [sort, setSort] = React.useState(viewMemo.sort);
       const [page, setPage] = React.useState(viewMemo.watchPage);
+      // 「已清仓」的二次确认状态：记着哪一行正在问，4 秒没确认就自己收回
+      const [clearAsk, setClearAsk] = React.useState(null);
+      React.useEffect(() => {
+        if (!clearAsk) return undefined;
+        const timer = setTimeout(() => setClearAsk(null), 4000);
+        return () => clearTimeout(timer);
+      }, [clearAsk]);
       // 排序与翻页也要接上：用户按涨幅排好、翻到第三页，切去会话再回来不该回到「持有优先第一页」
       React.useEffect(() => { viewMemo.sort = sort; viewMemo.watchPage = page; }, [sort, page]);
       /**
@@ -2718,6 +2731,19 @@ window.__ModuleLoader__.load({
                       className: "skd-btn", "data-xs": "1", type: "button",
                       onClick: () => onEdit?.(q.code),
                     }, T("edit")),
+                    // 已清仓：只清这只票的持仓与提醒，股票仍在自选里。
+                    // 两次点击才生效 —— 成本和份额填一次很麻烦，误点一次就没了
+                    (config?.positions?.[q.code] || config?.alerts?.[q.code])
+                      ? h("button", {
+                        className: "skd-btn", "data-xs": "1", type: "button",
+                        "data-clear": q.code, "data-asking": clearAsk === q.code ? "1" : "0",
+                        title: T("clearPosHint"),
+                        onClick: () => {
+                          if (clearAsk === q.code) { setClearAsk(null); onClearPos?.(q.code); }
+                          else setClearAsk(q.code);
+                        },
+                      }, clearAsk === q.code ? T("clearPosConfirm") : T("clearPos"))
+                      : null,
                     h("button", {
                       className: "skd-btn", "data-xs": "1", type: "button",
                       onClick: () => onRemove?.(q.code),
@@ -4625,6 +4651,26 @@ window.__ModuleLoader__.load({
         }
       };
 
+      /**
+       * 已清仓：把这只票的持仓与提醒一起清空，但把它留在自选里。
+       *
+       * 为什么不复用「移除」：移除会把代码从自选名单里删掉 —— 清仓之后通常还想盯着它。
+       * 为什么连低价/高价提醒一起清：那两条提醒是按持仓设的，仓都没了还弹提醒只会吓人。
+       * 成本、份额、今日盈亏、持仓盈亏都挂在 positions[code] 上，删掉这一条就全没了。
+       */
+      const clearPosition = async (code) => {
+        if (!cur) { setMsg(`${T("clearPos")}：${T("unavailable")}`); return; }
+        const positions = { ...(cur.positions ?? {}) };
+        const alerts = { ...(cur.alerts ?? {}) };
+        delete positions[code];
+        delete alerts[code];
+        try {
+          await save({ ...cur, positions, alerts });
+        } catch (err) {
+          setMsg(`${T("clearPos")}：${T("unavailable")} ${err?.message ?? err}`);
+        }
+      };
+
       const session = data?.session;
       const parts = data?.parts ?? {};
       /**
@@ -4900,6 +4946,7 @@ window.__ModuleLoader__.load({
                     ? h("div", { className: "skd-meta skd-hold-hint" }, T("holdingsHint")) : null),
                 h(QuoteTable, {
                   list: watchRows, watch: true, onRemove: removeCode, onPick: setSel,
+                  onClearPos: clearPosition,
                   onAnalyze: (code, paid) => {
                     setSel(code); setFocusAna(code); setAnaPaid(paid !== false);
                     narrSeqRef.current += 1;
