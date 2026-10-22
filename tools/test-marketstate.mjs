@@ -88,5 +88,14 @@ console.log('\n── 输入不全就返回 null');
   check('上方幅度非正', stateTable({ ...base, upPct: 0 }) === null, '');
 }
 
+console.log('\n── 样本与缺数据分开数');
+{
+  const t = stateTable(base);
+  const rowsN = t.rows.reduce((a, b) => a + b.n, 0);
+  check("三档加起来 + 缺数据 = 参与统计的采样点", rowsN + t.missingSamples === t.samples, `${rowsN}+${t.missingSamples} vs ${t.samples}`);
+  check("参与统计的采样点 = 三条走法的样本", t.samples === crossCheck(base).fpN, `${t.samples} vs ${crossCheck(base).fpN}`);
+  check("缺数据单独计数，不塞进任何一档", t.missingSamples === 0 || rowsN < t.samples, `${t.missingSamples}`);
+}
+
 console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);
 if (fail > 0) process.exit(1);
