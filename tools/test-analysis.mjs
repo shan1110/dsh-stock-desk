@@ -14,6 +14,7 @@
  */
 import { collectAnalysis } from '../lib/analysis.js';
 import { renderFacts } from '../lib/facts.js';
+import { targetRevision, CUT_PCT } from '../lib/consensus.js';
 import { allowedIds, idLabels, humanize } from '../lib/narrate.js';
 
 let pass = 0, fail = 0;
@@ -98,8 +99,6 @@ const idxMarket = { ...stubMarket, kline: async (code, opts = {}) => ({ code, na
 const idx = await collectAnalysis({ market: idxMarket, store: stubStore, ivSnapshot: ivStub([]) }, 'sh000001', { paid: false });
 check('指数不出决策', idx.ok === true && !idx.data?.decision, String(idx.data?.decision));
 
-console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);
-process.exitCode = fail === 0 ? 0 : 1;
 
 console.log('\n== 持有期：用户选了 20 日档，整份结论就该按 20 日算');
 const hz20 = await collectAnalysis(
@@ -130,8 +129,6 @@ const hzBad = await collectAnalysis(
 check('选了一个不存在的档位时退回默认', hzBad.data?.decision?.primaryHorizon === 10,
   String(hzBad.data?.decision?.primaryHorizon));
 
-console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);
-process.exitCode = fail === 0 ? 0 : 1;
 
 
 console.log('\n== 一致预期：只在「共识看不到上行空间」时把标准仓降成试仓');
@@ -174,6 +171,49 @@ check('家数不够时照实说「按噪声处理」', /按噪声处理/.test(li
 check('放行 DEC.consensus 编号并能被替换', allowedIds(cBelow.data).has('DEC.consensus')
   && !humanize('看 DEC.consensus', idLabels(cBelow.data)).includes('DEC.consensus'),
   (idLabels(cBelow.data).get('DEC.consensus') ?? '').slice(0, 50));
+
+
+
+console.log('\n== 目标价修订方向：最近一份研报大幅下调才降档');
+const revRun = (latest) => collectAnalysis(
+  { market: stubMarket, store: stubStore, ivSnapshot: ivStub([], { n: 20, targetN: 20, targetMedian: 20, targetMedianRecent: 20, latest }) },
+  'sz002739',
+  { paid: true },
+);
+// 桩收盘约 11.95：目标价 20 元高于现价 → 差距那一条不触发，只看修订方向
+const cutBig = await revRun({ date: '2026-10-21', institution: '山西证券', target: 15, targetPrev: 26 });
+check('大幅下调（-42%）→ 标准仓降成试仓',
+  cutBig.data?.decision?.stance?.key === 'build-consensus-cut', `${cutBig.data?.decision?.stance?.side}/${cutBig.data?.decision?.stance?.key}`);
+check('理由带着是谁、从多少改到多少', /山西证券/.test(cutBig.data?.decision?.consensus?.revision?.institution ?? '')
+  && cutBig.data?.decision?.consensus?.revision?.from === 26, JSON.stringify(cutBig.data?.decision?.consensus?.revision));
+const cutSmall = await revRun({ date: '2026-10-21', institution: '长江证券', target: 19.8, targetPrev: 20 });
+check('小幅下调（-1%）不改结论', cutSmall.data?.decision?.stance?.key === 'build',
+  `${cutSmall.data?.decision?.stance?.key}`);
+const raised = await revRun({ date: '2026-10-21', institution: '摩根士丹利', target: 22, targetPrev: 20 });
+check('上调不改结论（不许拿它升档）', raised.data?.decision?.stance?.key === 'build', `${raised.data?.decision?.stance?.key}`);
+const lineRev = renderFacts(cutBig.data).find((x) => /DEC\.revision/.test(x)) ?? '';
+check('事实表写明机构、日期与两个价', /山西证券/.test(lineRev) && /2026-10-21/.test(lineRev) && /26\.00/.test(lineRev), lineRev.slice(0, 80));
+check('事实表写明「改成一成以上才降档」的规则', /一成以上/.test(lineRev), '');
+check('放行 DEC.revision 编号并能替换', allowedIds(cutBig.data).has('DEC.revision')
+  && !humanize('见 DEC.revision', idLabels(cutBig.data)).includes('DEC.revision'),
+  (idLabels(cutBig.data).get('DEC.revision') ?? '').slice(0, 50));
+check('没有研报时不放行 DEC.revision', !allowedIds(free.data).has('DEC.revision'));
+
+
+
+console.log('\n== 一致预期的修订方向：算法层');
+// 修订是「同一家把目标价从 X 改成 Y」，不是「现价跌了所以旧目标价看着乐观」——
+// 所以这里只认接口给的 targetPrev，不做任何推测
+const rev = (target, targetPrev) => ({ latest: { date: '2026-10-21', institution: 'X', target, targetPrev } });
+check('下调 42% → cut', targetRevision({ reports: rev(296.27, 514.03) }).cut === true,
+  String(targetRevision({ reports: rev(296.27, 514.03) }).pct));
+check('下调 5% → 不算 cut（太小的单份修订不动结论）', targetRevision({ reports: rev(19, 20) }).cut === false);
+check('上调 → 不算 cut', targetRevision({ reports: rev(22, 20) }).cut === false);
+check('没有上一版目标价时返回 null', targetRevision({ reports: { latest: { target: 20 } } }) === null);
+check('上一版为 0 时返回 null（不能拿 0 做分母）', targetRevision({ reports: rev(20, 0) }) === null);
+check('没有研报段时返回 null', targetRevision({ reports: null }) === null && targetRevision({}) === null);
+check('门槛是 10%', CUT_PCT === 10, String(CUT_PCT));
+
 
 console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);
 process.exitCode = fail === 0 ? 0 : 1;
