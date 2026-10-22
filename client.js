@@ -422,6 +422,12 @@ window.__ModuleLoader__.load({
       pbClick: "点这一行，上面那张条图跟着切到这一种情况",
       anTitle: "类似的过去",
       edgeNote: "结论站在边缘：",
+      scrBtn: "扫一眼今天",
+      scrLoading: "正在扫…",
+      scrHint: "按「今天该看谁」把自选排一遍：建仓/试仓在前，结论在边缘的提前。只用本站数据，0 额度。",
+      scrEdge: "边缘",
+      scrNoResult: "没算出",
+      scrFailed: "这次没扫成：",
       ssTitle: "止损放多远更划算",
       ssUp: "上方目标",
       ssFixed: "不动，只挪下方止损",
@@ -1051,6 +1057,12 @@ window.__ModuleLoader__.load({
       pbClick: "Click to see this case on the bars above",
       anTitle: "类似的过去",
       edgeNote: "结论站在边缘：",
+      scrBtn: "Scan today",
+      scrLoading: "Scanning…",
+      scrHint: "Ranks the watchlist by what deserves a look today. Site data only, no paid quota.",
+      scrEdge: "edge",
+      scrNoResult: "no result",
+      scrFailed: "Scan failed: ",
       ssTitle: "Where to put the stop",
       ssUp: "Upside target",
       ssFixed: "fixed; only the stop moves",
@@ -6338,6 +6350,19 @@ window.__ModuleLoader__.load({
       const [extraQ, setExtraQ] = React.useState({});
       /** 删除分组的二次确认：记着哪一组正在问 */
       const [delAsk, setDelAsk] = React.useState(null);
+      // 自选一屏：null 表示还没扫过；{loading:true} 表示正在扫；{rows,text} 是结果。
+      // 单独放一个状态而不是塞进数据快照里：它按需触发、不跟着行情轮询刷新
+      const [scr, setScr] = React.useState(null);
+      const runScreen = React.useCallback(async () => {
+        setScr({ loading: true });
+        try {
+          // 默认免费档：一次扫十几只票，每只都取付费数据会让额度悄悄跑光
+          const out = await api(`/screen?limit=12`);
+          setScr({ rows: out?.rows ?? [], text: out?.text ?? "" });
+        } catch (err) {
+          setScr({ rows: [], text: "", error: String(err?.message ?? err) });
+        }
+      }, []);
       /**
        * 正在改名的分组 id 与草稿。
        *
@@ -6830,6 +6855,11 @@ window.__ModuleLoader__.load({
                   notify: notifyPerm,
                   onEnableNotify: enableNotify,
                 })),
+              h("button", {
+                className: "skd-btn", "data-xs": "1", type: "button",
+                "data-screen": "1", title: T("scrHint"),
+                onClick: runScreen,
+              }, scr?.loading ? T("scrLoading") : T("scrBtn")),
               h(SearchBox, { onPick: addCode }),
               // 图片入口排在搜索框右边：两者都是「往自选里加东西」，
               // 手打的路径在前、贴图的路径在后，符合「先试最简单的」的使用顺序
@@ -6885,6 +6915,27 @@ window.__ModuleLoader__.load({
                   },
                 }, delAsk === watchGroup.id ? T("delGroupConfirm") : T("delGroup"))
                 : null),
+            // 自选一屏的结果：按「今天该看谁」排过序，点一行就直接打开那只票的分析
+            scr && !scr.loading ? h("div", { className: "skd-ana-sec skd-scr", "data-scr": (scr.rows ?? []).length },
+              h("div", { className: "skd-meta skd-scr-text", "data-scr-text": "1" }, scr.error ? `${T("scrFailed")}${scr.error}` : scr.text),
+              (scr.rows ?? []).map((r) => h("div", {
+                key: r.code,
+                className: "skd-meta skd-scr-row" + (r.ok ? "" : " skd-dim"),
+                "data-scr-row": r.code,
+                "data-scr-side": r.side ?? "",
+                "data-scr-edge": r.edge ? "1" : "0",
+                role: "button",
+                tabIndex: 0,
+                onClick: () => { if (r.ok) openAnalysis(r.code); },
+                onKeyDown: (e) => { if ((e.key === "Enter" || e.key === " ") && r.ok) openAnalysis(r.code); },
+              },
+              h("span", { className: "skd-code" }, r.code),
+              h("span", { className: "skd-scr-name" }, r.name ?? ""),
+              h("span", { className: "skd-scr-act" }, r.ok ? stanceWord(r.side) : T("scrNoResult")),
+              r.ok ? h("span", { className: "skd-num" }, `${r.pUp ?? "—"}%`) : null,
+              r.ok ? h("span", { className: "skd-num " + ((r.ev ?? 0) > 0 ? "skd-up" : "skd-down") }, `${r.ev ?? "—"}R`) : null,
+              r.edge ? h("span", { className: "skd-scr-edge" }, T("scrEdge")) : null))): null,
+
             // 自选表与详情也改成左右分栏：以前点一行，详情在表格下方长出来，
             // 看完 K 线还要滚回来点下一只。这里和板块/涨停下钻用的是同一个 SplitView。
             h("div", { className: "skd-drill-body", style: { paddingTop: 0 } },

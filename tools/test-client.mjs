@@ -4261,5 +4261,23 @@ process.exitCode = fail === 0 ? 0 : 1;
   check("止损对照：挂在渲染树里", /\n\s+ssBlock,\n/.test(SRC), "", "");
 }
 
+// 自选一屏：按钮在卡头、结果在表格上方、点一行直接开分析
+{
+  const dict = localeRegs[0]?.dicts?.zh ?? {};
+  check("扫一眼：按钮词条在语言包里", dict.scrBtn === "扫一眼今天", dict.scrBtn);
+  check("扫一眼：说明里写明只用本站数据、0 额度", /0 额度/.test(dict.scrHint ?? ""), dict.scrHint);
+  check("扫一眼：按钮带 data-screen 便于自检定位", /"data-screen": "1"/.test(SRC), "", "");
+  check("扫一眼：走 /screen 接口且默认免费档", /await api\(`\/screen\?limit=12`\)/.test(SRC), "", "");
+  check("扫一眼：结果块带 data-scr-row", /"data-scr-row": r\.code/.test(SRC), "", "");
+  check("扫一眼：算不出来的行不可点", /onClick: \(\) => \{ if \(r\.ok\) openAnalysis\(r\.code\); \}/.test(SRC), "", "");
+  check("扫一眼：边缘的票有标记", /r\.edge \? h\("span", \{ className: "skd-scr-edge" \}/.test(SRC), "", "");
+  check("扫一眼：动作词用已有的 stanceWord（不是临时造词条）", /stanceWord\(r\.side\)/.test(SRC), "", "");
+  check("扫一眼：失败时说清没扫成", /scrFailed/.test(SRC) && dict.scrFailed === "这次没扫成：", dict.scrFailed);
+  // 结果块必须排在表格之前：先告诉「今天有没有值得动手的」，再给表
+  const scrAt = SRC.indexOf('className: "skd-ana-sec skd-scr"');
+  const tblAt = SRC.indexOf('className: "skd-drill-body", style: { paddingTop: 0 }');
+  check("扫一眼：结果块排在自选表之前", scrAt > 0 && tblAt > 0 && scrAt < tblAt, `${scrAt} < ${tblAt}`);
+}
+
 console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);
 process.exitCode = fail === 0 ? 0 : 1;
