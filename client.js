@@ -407,6 +407,16 @@ window.__ModuleLoader__.load({
       ledgerObserve: "只做参照（页面有、结论不用它）",
       ledgerVeto: "否决",
       ledgerDown: "降档",
+      pvTitle: "付费数据值不值",
+      pvGate: "会否决动作",
+      pvDown: "会降一档",
+      pvObserve: "只做展示",
+      pvNull: "测过：无优势",
+      pvLogic: "未测：靠逻辑",
+      pvUnmeasured: "未测：只做展示",
+      pvChanged: "今天改了动作",
+      pvFoot: "{a} 项数据里 {b} 项能改动作，其余只做展示",
+      pvFoot2: "{a} 项测过且没有优势，{b} 项还没测",
       decHzDiff: "换持有期结论会变：",
       scTitle: "三种走法与概率",
       hintSc: "把「上方多少、下方多少」这两个距离套到历史上每一个收盘价上，看那一天之后先碰到哪一边。非重叠取样，所以样本量比 K 线根数少。",
@@ -999,6 +1009,16 @@ window.__ModuleLoader__.load({
       ledgerObserve: "Reference only (shown, not used in the call)",
       ledgerVeto: "Veto",
       ledgerDown: "Downgrade",
+      pvTitle: "Is the paid data worth it",
+      pvGate: "Can veto",
+      pvDown: "Can downgrade",
+      pvObserve: "Display only",
+      pvNull: "Measured: no edge",
+      pvLogic: "Unmeasured: logic-based",
+      pvUnmeasured: "Unmeasured: display only",
+      pvChanged: "changed the call today",
+      pvFoot: "{a} items: {b} can change the call, the rest are display only",
+      pvFoot2: "{a} measured with no edge, {b} still unmeasured",
       decHzDiff: "The call changes with the holding period:",
       scTitle: "Three paths and their odds",
       hintSc: "The current up and down distances are applied to every historical close, counting which side was touched first. Windows do not overlap, so n is smaller than the bar count.",
@@ -4778,6 +4798,33 @@ window.__ModuleLoader__.load({
       })();
 
       /**
+       * 付费数据值不值：与台账相邻，但回答的是另一个问题。
+       *
+       * 台账说「今天这项改了动作没有」，这一块说「这项凭什么能改动作、它被验证过吗」。
+       * 用户的原话是「付费和免费差不多」—— 把「三项测过且没有优势、五项还没测」直接写在
+       * 他眼前，比任何解释都诚实，也省得他以为漏掉了什么。
+       */
+      const pvBlock = (() => {
+        const pv = d?.paidValue;
+        if (!pv?.rows?.length) return null;
+        const roleWord = (r) => (r.role === "gate" ? T("pvGate") : r.role === "downgrade" ? T("pvDown") : T("pvObserve"));
+        const statusWord = (r) => (r.status === "null" ? T("pvNull") : r.status === "logic" ? T("pvLogic") : T("pvUnmeasured"));
+        const c = pv.counts ?? {};
+        return h("div", { className: "skd-ana-sec skd-paidvalue", "data-pv": String(pv.rows.length) },
+          h("div", { className: "skd-d-gt" }, T("pvTitle")),
+          pv.rows.map((r) => h("div", {
+            className: `skd-meta skd-pv-row${r.today === "changed" ? " skd-pv-changed" : ""}`,
+            key: `pv-${r.key}`,
+            "data-pv-key": r.key,
+            "data-pv-status": r.status,
+          }, `${r.label}　${roleWord(r)}　${statusWord(r)}${r.today === "changed" ? `　${T("pvChanged")}` : ""}`)),
+          h("div", { className: "skd-meta skd-pv-foot skd-dim" },
+            fill(T("pvFoot"), `${c.total ?? pv.rows.length}`, `${c.gate + c.downgrade}`),
+            " · ",
+            fill(T("pvFoot2"), `${c.measuredNull}`, `${c.unmeasured}`)));
+      })();
+
+      /**
        * 今日结论：整屏第一块。
        *
        * 为什么放在模型那一段前面：这一段是**程序算的动作**，模型那段是对它的解释。
@@ -4960,6 +5007,7 @@ window.__ModuleLoader__.load({
                 // 付费台账紧跟结论：它回答的是「上面这个结论里，付费数据到底起没起作用」。
                 // 放到下面任何位置都会读成「又一块数据」
                 ledgerBlock,
+        pvBlock,
                 scenarioChart({ d, held: Boolean(d.position?.held), hz: scHz, onHz: setScHz, sel: scSel, onSel: setScSel }),
                 // 十次结果紧贴概率图：它就是把图上那三个百分比换成次数。
                 // 隔开的话，读图的人不会把它当成同一件事的另一种说法

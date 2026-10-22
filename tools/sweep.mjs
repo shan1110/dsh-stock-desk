@@ -38,6 +38,7 @@ const SUITES = [
   ['test-indicators', '技术指标'],
   ['test-market', '组合层'],
   ['test-supply', '供应面'],
+  ['test-paidvalue', '付费值不值'],
   ['test-doc', '文档一致'],
   ['test-e2e', '端到端'],
 ];

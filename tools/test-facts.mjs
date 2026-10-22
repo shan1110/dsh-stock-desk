@@ -917,6 +917,28 @@ pctConsistency();
   check("供应面：回购那一行明说只做参照", /SD\.support[^\n]*只做参照/.test(text), "");
 }
 
+// 付费数据值不值：这张表的意义就是「把没测过写出来」，所以要测「写出来了」
+{
+  const A = stockA();
+  A.paidValue = {
+    rows: [
+      { key: "announcements", label: "公告风险", role: "gate", enters: ["wait-risk-event"], status: "logic", note: "立案调查期间不建仓", today: "changed" },
+      { key: "flow", label: "资金流", role: "observe", enters: [], status: "null", note: "225 次事件，t = −0.51", today: "observe" },
+      { key: "holders", label: "股东户数", role: "observe", enters: [], status: "unmeasured", note: "季度数据，样本不够", today: "observe" },
+    ],
+    counts: { total: 3, gate: 1, downgrade: 0, observe: 2, measuredNull: 1, logic: 1, unmeasured: 1, changedToday: 1 },
+  };
+  const text = renderFacts(A).join("\n");
+  check("付费值不值：事实表里有这一节", text.includes("【付费数据值不值】"), "");
+  check("付费值不值：每项都印出编号", text.includes("PV.announcements") && text.includes("PV.flow") && text.includes("PV.holders"), "");
+  check("付费值不值：角色写人话（否决／降档／只展示）", /PV\.announcements\s+否决/.test(text) && /PV\.flow\s+只展示/.test(text), "");
+  check("付费值不值：测过无优势那一项写明「无优势」", /PV\.flow[^\n]*测过：无优势/.test(text), "");
+  check("付费值不值：没测过的项写明「只做展示」", /PV\.holders[^\n]*未测：只做展示/.test(text), "");
+  check("付费值不值：今天改了动作的项被标出来", /PV\.announcements[^\n]*改了动作/.test(text), "");
+  check("付费值不值：一句话结论在场", text.includes("PV.line"), "");
+  check("付费值不值：标题里就写明「未测就是未测」", /未测就是未测，不留白/.test(text), "");
+}
+
 console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);
 process.exit(fail ? 1 : 0);
 

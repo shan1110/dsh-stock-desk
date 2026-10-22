@@ -4104,4 +4104,23 @@ console.log('\n【价格提醒】命中判定与交易时段门禁\n');
 
 // ---- 结论 -----------------------------------------------------------------
 console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);
+// 付费数据值不值：这一块的价值全在「把没测过写出来」，所以逐项验文案来源与降级
+{
+  const dict = localeRegs[0]?.dicts?.zh ?? {};
+  check("付费值不值：标题词条在语言包里", dict.pvTitle === "付费数据值不值", dict.pvTitle);
+  check("付费值不值：三种状态各有词条",
+    Boolean(dict.pvNull && dict.pvLogic && dict.pvUnmeasured),
+    [dict.pvNull, dict.pvLogic, dict.pvUnmeasured].join(" / "));
+  check("付费值不值：三种角色各有词条",
+    Boolean(dict.pvGate && dict.pvDown && dict.pvObserve), "", "");
+  check("付费值不值：脚注两句话都在", Boolean(dict.pvFoot && dict.pvFoot2), "", "");
+  check("付费值不值：没数据时整块不画（不能让付费没开的人也看到一张空表）",
+    /const pv = d\?\.paidValue;\s*\n\s*if \(!pv\?\.rows\?\.length\) return null;/.test(SRC), "", "");
+  check("付费值不值：每行带上可断言的 data 属性",
+    SRC.includes('"data-pv-key": r.key') && SRC.includes('"data-pv-status": r.status'), "", "");
+  check("付费值不值：改了动作的那一行加 class",
+    /skd-pv-changed/.test(SRC), "", "");
+  check("付费值不值：挂在渲染树里", /\n\s*pvBlock,\n/.test(SRC), "", "");
+}
+
 process.exitCode = fail === 0 ? 0 : 1;
