@@ -14,6 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { createMarket } from '../lib/market.js';
 import { createStore } from '../lib/store.js';
 import { stalenessNote, provenance } from '../lib/format.js';
+import { mergeCandles } from '../lib/tencent.js';
 
 const LIB = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'lib');
 const SRC = resolve(LIB, 'tools.js');
@@ -255,6 +256,22 @@ check('provenance 在交易中写明交易中',
 check('provenance 带上了交易状态而非只有时刻',
   provenance(TRADING, AT, [{ name: '腾讯行情', healthy: true }]).includes('腾讯行情正常'),
   provenance(TRADING, AT, [{ name: '腾讯行情', healthy: true }]));
+
+console.log('\n== 深历史：把「翻页取回的历史」和「60 秒一刷的尾段」合起来');
+{
+  const c = (date, close) => ({ date, open: close, close, high: close, low: close, volume: 1, change: null, changePct: null });
+  const base = [c('2015-01-05', 10), c('2015-01-06', 11)];
+  const tail = [c('2015-01-06', 11.5), c('2015-01-07', 12)];
+  const m = mergeCandles(base, tail);
+  check('按日期去重（同一根以新取的为准）', m.length === 3 && m[1].close === 11.5, m.map((x) => `${x.date}:${x.close}`).join(' '));
+  check('合并后按日期升序', m.map((x) => x.date).join(',') === '2015-01-05,2015-01-06,2015-01-07', m.map((x) => x.date).join(','));
+  // 接缝处必须重算：两段各自算过涨跌幅时，尾段第一根会被当成「段首」置空
+  check('接缝那一根的涨跌幅按前一根收盘重算', m[1].changePct === 15, String(m[1].changePct));
+  check('尾段最后一根也重算', m[2].changePct === 4.35, String(m[2].changePct));
+  check('第一根没有前收，涨跌幅保持 null', m[0].changePct === null, String(m[0].changePct));
+  check('没有历史时等价于只有尾段', mergeCandles([], tail).map((x) => x.date).join(',') === '2015-01-06,2015-01-07');
+  check('没有尾段时等价于只有历史', mergeCandles(base, []).map((x) => x.date).join(',') === '2015-01-05,2015-01-06');
+}
 
 console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);
 process.exitCode = fail === 0 ? 0 : 1;
