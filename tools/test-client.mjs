@@ -2827,6 +2827,12 @@ console.log('\n【价格提醒】命中判定与交易时段门禁\n');
     /waitingModel/.test(SRC) && /anaNarrating/.test(SRC));
   check('解读块排在这一屏最前面', /h\(NarrBlock, \{ code, paid, seed: narr\.data \}\)[\s\S]{0,200}intraday, holdBlock/
     .test(SRC));
+  // 回归：曾经用闭包 alive 判定回包，key 被消费后 effect 重跑会先执行 cleanup，
+  // 在途请求的回包被丢掉，界面永远停在「正在让模型解读」
+  check('在途请求不会被 key 消费后的重跑作废',
+    /narrReqRef\.current === id/.test(SRC) && !/if \(alive\) setNarr/.test(SRC));
+  check('等待时显示已等秒数', /anaNarratingWait/.test(SRC) && /setInterval/.test(SRC));
+  check('等超过 8 秒给「先看数字」的逃生口', /showEarly/.test(SRC) && /anaShowNumbersEarly/.test(SRC));
 
   const oldFetch = globalThis.fetch;
   globalThis.fetch = async (url) => ({

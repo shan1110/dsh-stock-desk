@@ -181,7 +181,8 @@ window.__ModuleLoader__.load({
       anaConfirmFree: "改用免费分析",
       anaTitle: "能不能加仓",
       anaLoading: "正在算…",
-      anaNarrating: "数字已经算好了，正在让模型逐条解读这一屏…（通常半分钟到两分钟）",
+      anaNarratingWait: "数字已经算好了，正在让模型逐条解读…已等 {0} 秒（最大思考档通常一两分钟）",
+      anaShowNumbersEarly: "先看数字（模型回来再补文字）",
       anaFail: "算不出来",
       anaShort: "历史太短，算不出形态频率（至少要 30 根日线）",
       anaYesAdd: "现在可以加",
@@ -591,7 +592,8 @@ window.__ModuleLoader__.load({
       anaConfirmFree: "Switch to free analysis",
       anaTitle: "Can I add here",
       anaLoading: "Calculating…",
-      anaNarrating: "Numbers are ready; the model is reading this screen line by line… (usually 30 seconds to 2 minutes)",
+      anaNarratingWait: "Numbers are ready; the model is reading this screen… {0}s elapsed (max thinking usually takes 1-2 minutes)",
+      anaShowNumbersEarly: "Show the numbers now (model text follows)",
       anaFail: "Cannot compute",
       anaShort: "History too short for pattern frequencies (needs 30 daily bars)",
       anaYesAdd: "You can add now",
@@ -3167,26 +3169,56 @@ window.__ModuleLoader__.load({
        */
       const [narr, setNarr] = React.useState({ phase: "idle", data: null, err: null });
       const narrKeyRef = React.useRef(0);
+      /**
+       * 在途请求的序号。
+       *
+       * 为什么不用 effect 里的闭包布尔量 `alive`：消费掉 narrKey 会让上层把 key 置 0，
+       * effect 因此重跑一次，而 React 在重跑前会先执行上一次的 cleanup —— 一旦
+       * `return () => { alive = false }`，在途请求的回包就被那个已死的闭包丢掉，
+       * 界面永远停在「正在让模型解读」。表现就是「等很久也不返回」。
+       * 改成一个只有换股票才自增的序号：旧回包自然被忽略，在途请求不受重跑影响。
+       */
+      const narrReqRef = React.useRef(0);
       React.useEffect(() => {
         if (!narrKey || narrKeyRef.current === narrKey || !st.data) return undefined;
         narrKeyRef.current = narrKey;
+        const id = ++narrReqRef.current;
+        setNarr({ phase: "loading", data: null, err: null });
         // 这一 key 只为这一只票用一次：告诉上层已经消费，切走再回来不会再触发
         onNarrConsumed?.();
-        let alive = true;
-        setNarr({ phase: "loading", data: null, err: null });
         // paid=0 走免费档：模型那一层同样不碰付费数据，额度 0
         api(`/narrate${paid ? "" : "?paid=0"}`, { code }, 180_000)
-          .then((x) => { if (alive) setNarr({ phase: "ok", data: x, err: null }); })
+          .then((x) => { if (narrReqRef.current === id) setNarr({ phase: "ok", data: x, err: null }); })
           // 模型失败也把表格放出来：数字那半已经算完了，不能因为一段人话丢掉整屏
-          .catch((e) => { if (alive) setNarr({ phase: "err", data: null, err: e?.message ?? String(e) }); });
-        return () => { alive = false; };
+          .catch((e) => { if (narrReqRef.current === id) setNarr({ phase: "err", data: null, err: e?.message ?? String(e) }); });
+        return undefined;
       }, [narrKey, st.data, code, paid]);
       // 换一只股票（或从行尾点「分析」进来）时，重置两层展开状态
       React.useEffect(() => {
         setOpen(Boolean(autoOpen)); setRaw(false);
         setNarr({ phase: "idle", data: null, err: null });
         narrKeyRef.current = 0;
+        // 换票即作废在途请求：否则上一只的解读会落进这一只的卡片
+        narrReqRef.current += 1;
       }, [autoOpen, code]);
+      // 等待计时：最大思考档下 1~2 分钟是正常的，不给计数器用户只会以为卡死
+      const [waited, setWaited] = React.useState(0);
+      React.useEffect(() => {
+        if (narr.phase !== "loading") { setWaited(0); return undefined; }
+        const t0 = Date.now();
+        setWaited(0);
+        const timer = setInterval(() => setWaited(Math.round((Date.now() - t0) / 1000)), 1000);
+        return () => clearInterval(timer);
+      }, [narr.phase]);
+      /**
+       * 「先看数字」的逃生口。
+       *
+       * 用户选的顺序是「模型回来再整块展示」，但等两分钟以上没有任何出口就是卡死。
+       * 这里不自动破坏顺序，只在等超过 8 秒后给一个按钮：点了就先看程序算好的表，
+       * 模型回来照样把文字补进同一块。
+       */
+      const [showEarly, setShowEarly] = React.useState(false);
+      React.useEffect(() => { setShowEarly(false); }, [narrKey, code]);
 
       const d = st.data;
       const ok = d?.plan?.ok;
@@ -3401,11 +3433,19 @@ window.__ModuleLoader__.load({
           }, T("anaConfirmFree")))) : null;
 
       // 模型还没回来就先只显示进度：这一屏的结论要等模型写完，别让表格先出来抢结论的位置
-      const waitingModel = narr.phase === "loading";
+      const waitingModel = narr.phase === "loading" && !showEarly;
       const body = st.needConfirm
         ? confirmBar
         : st.loading || waitingModel
-          ? h("div", { className: "skd-meta" }, st.loading ? T("anaLoading") : T("anaNarrating"))
+          ? h("div", null,
+            h("div", { className: "skd-meta" },
+              st.loading ? T("anaLoading") : fill(T("anaNarratingWait"), waited)),
+            !st.loading && waited >= 8
+              ? h("button", {
+                className: "skd-btn", "data-xs": "1", type: "button", "data-early": "1",
+                onClick: () => setShowEarly(true),
+              }, T("anaShowNumbersEarly"))
+              : null)
           : st.err
             ? h("div", { className: "skd-meta" }, `${T("anaFail")}：${st.err}`)
             : !d
