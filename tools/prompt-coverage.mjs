@@ -1,5 +1,5 @@
 /**
- * 提示词覆盖核查：程序算出来的「有编号的结论」里，有多少条提示词压根没提过。
+ * 提示词覆盖核查：程序算出来的「有编号的结论」里，有几类提示词压根没给用法。
  * 用法：node tools/prompt-coverage.mjs
  *
  * 为什么要有这个工具。模型能说的范围 = 提示词里提到过的编号。程序算了一条结论、
@@ -7,11 +7,14 @@
  * 于是文案永远停在那几句套话上。用户说的「文案上太局限」，一半是这个原因：
  * 不是模型不会说，是没人告诉它能说什么。
  *
- * 判定口径：
- * ① 结论类编号（DEC / SC / OP / BR / HZ / WT / RG / LD / PV / SD / PN / DIST / PB / AN / INV / OC / BB）
- *    必须出现在提示词里，缺一条就是一条「说不出」的结论。
- * ② 位置类编号（S / R / K / C2 / BASE / P / MK）不要求：它们是事实行，提示词里
- *    只要讲清「怎么引用」，不必逐个点名。
+ * 两级口径，缺一不可：
+ * ① 可用性（菜单级）：编号有没有出现在「今天能引用的编号」菜单里。缺了它，模型根本不知道有这个数；
+ * ② 用法（规则级）：系统提示词有没有讲「这条编号能拿来说什么」。缺了它，模型知道有这个名字，
+ *    但不知道该说什么 —— 上一轮实测 43 条编号正是这种状态（菜单里有、规则里一次没提）。
+ *
+ * 规则级按类（前缀）判断，不逐条点名：提示词里写「AN.d0~d2」「PV 组」是正常表达，
+ * 逐条要求只会把提示词写成一串编号，反而更难读。
+ * 位置类编号（S / R / K / C2 / BASE / P / MK）不要求：它们是事实行，讲清「怎么引用」就够。
  */
 
 import { readFileSync } from 'node:fs';
@@ -36,7 +39,9 @@ const storeFor = (positions) => ({
 });
 
 let total = 0;
-const missing = new Map();
+const missingMenu = new Map();
+const seenGroups = new Set();
+
 for (const code of fixtures) {
   const fx = JSON.parse(readFileSync(`tools/fixtures/${code}.json`, 'utf8'));
   for (const [label, positions] of [['空仓', {}], ['持仓', { [code]: { held: true, cost: Number(fx.day.candles.at(-1).close), shares: 2000 } }]]) {
@@ -47,22 +52,26 @@ for (const code of fixtures) {
       ivSnapshot: async () => (fx.paid ? { ok: true, cached: true, quota: 0, data: fx.paid.data } : { ok: false, code: 'FREE' }),
     }, code, {});
     if (!r.ok) { console.log(`${code}/${label} 算不出来：${r.error}`); continue; }
-    const ids = [...allowedIds(r.data)].filter((x) => JUDGMENT.includes(x.split('.')[0]));
-    // 模型实际看到的是「骨架 + 编号菜单」：只查骨架会误报（菜单正是补这块的）
-    const seen = [SYSTEM_PROMPT, ...idMenu(allowedIds(r.data))].join('\n');
-    for (const id of ids) {
+    const all = allowedIds(r.data);
+    const menu = idMenu(all).join('\n');
+    for (const id of [...all].filter((x) => JUDGMENT.includes(x.split('.')[0]))) {
       total += 1;
-      if (!seen.includes(id)) missing.set(id, (missing.get(id) ?? 0) + 1);
+      seenGroups.add(id.split('.')[0]);
+      if (!menu.includes(id)) missingMenu.set(id, (missingMenu.get(id) ?? 0) + 1);
     }
   }
 }
 
-const uniq = [...missing.keys()].sort();
-const uniqCount = missing.size;
-console.log(`\n结论类编号共出现 ${total} 次，其中 ${uniqCount} 条未被「骨架 + 编号菜单」提到`);
-if (!uniq.length) console.log('  全部覆盖（每条结论模型都知道能说）');
-else {
-  console.log('  未被提示词提到的编号：');
-  for (const id of uniq) console.log(`    ${id}（${missing.get(id)} 次）`);
+const groups = [...seenGroups].sort();
+const noUsage = groups.filter((g) => !SYSTEM_PROMPT.includes(g));
+const exampleIds = [...new Set([...missingMenu.keys()])].sort();
+
+console.log(`\n结论类编号共出现 ${total} 次，涉及 ${groups.length} 类`);
+console.log(`  可用性（菜单）：${exampleIds.length ? `${exampleIds.length} 条没进菜单` : '全部进菜单'}`);
+if (exampleIds.length) for (const id of exampleIds) console.log(`    缺：${id}`);
+console.log(`  用法（规则）：${groups.length - noUsage.length} / ${groups.length} 类在提示词里有说明`);
+if (noUsage.length) {
+  console.log('    没有任何用法的类：');
+  for (const g of noUsage) console.log(`      ${g}`);
 }
 console.log('');

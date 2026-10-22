@@ -1152,6 +1152,24 @@ check('提示词要求线与触发条件必须带数', SYSTEM_PROMPT.includes('K
     prompt.indexOf("今天能引用的编号") < prompt.indexOf("请按下面的 JSON 结构输出"), "");
 }
 
+// 价格、赔率、两个胜率、持有期、边缘：这些编号必须有用法，不然模型只会说「注意风险」
+{
+  check("规则：区分上方压力与下方防线", SYSTEM_PROMPT.includes("DEC.up 是今天上方那道压力"), "");
+  check("规则：把门槛胜率与现实胜率分开", SYSTEM_PROMPT.includes("DEC.beWin") && SYSTEM_PROMPT.includes("DEC.win"), "");
+  check("规则：边缘警告出现时必须说会改口", /DEC\.edge 是「结论站在边缘」/.test(SYSTEM_PROMPT), "");
+  check("规则：三条走法里那两格（both／止损之后更低）有用法", SYSTEM_PROMPT.includes("SC.both") && SYSTEM_PROMPT.includes("SC.downWorse"), "");
+  check("规则：换持有期各档不一致时不许挑一个当总判", SYSTEM_PROMPT.includes("HZ.5") && /短做与长拿是两笔不同的交易/.test(SYSTEM_PROMPT), "");
+  check("规则：讲行动优先引 PB 编号", SYSTEM_PROMPT.includes("PB.up") && SYSTEM_PROMPT.includes("PB.line"), "");
+  check("规则：引用相似历史必须说案例不是概率", /AN 组/.test(SYSTEM_PROMPT) && /案例，不是概率/.test(SYSTEM_PROMPT), "");
+  check("规则：到期分布与三条走法不是一回事", SYSTEM_PROMPT.includes("DIST.line"), "");
+  check("规则：付费项测过无优势就不许当理由", /PV 组/.test(SYSTEM_PROMPT) && /测过：无优势/.test(SYSTEM_PROMPT), "");
+  check("规则：入场阶梯只在允许建仓时才提", /LD 组/.test(SYSTEM_PROMPT), "");
+  // 组级守卫：新增一类结论时，必须同时给它一句用法，否则下次就会重演「菜单里有、规则里没有」
+  const JUDGMENT = ["DEC", "SC", "OP", "BR", "HZ", "WT", "RG", "LD", "PV", "SD", "PN", "DIST", "PB", "AN", "INV", "OC", "BB"];
+  const noUsage = JUDGMENT.filter((g) => !SYSTEM_PROMPT.includes(g));
+  check("规则：每一类结论在提示词里都有用法说明", noUsage.length === 0, noUsage.join(","));
+}
+
 console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);
 process.exit(fail ? 1 : 0);
 
