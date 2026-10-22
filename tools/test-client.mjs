@@ -2793,6 +2793,15 @@ console.log('\n【价格提醒】命中判定与交易时段门禁\n');
   check('分析面板标出当前档位', /anaModePaid/.test(SRC) && /anaModeFree/.test(SRC));
 }
 
+// ---- 付费之前先问价：命中缓存直接跑，没命中要二次确认 ----------------------
+{
+  check('付费档先查 /iv-cost', /api\(`\/iv-cost\?code=\$\{encodeURIComponent\(code\)\}`\)/.test(SRC));
+  check('没命中缓存时停在确认条，不直接取数', /needConfirm/.test(SRC) && /anaConfirmYes/.test(SRC)
+    && /st\.needConfirm\s*\? confirmBar/.test(SRC));
+  check('确认条能一键切回免费档', /anaConfirmFree/.test(SRC) && /onSwitchFree/.test(SRC));
+  check('命中缓存时标签写「命中缓存」', /anaModePaidCached/.test(SRC));
+}
+
 // ---- 结论 -----------------------------------------------------------------
 console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);
 process.exitCode = fail === 0 ? 0 : 1;

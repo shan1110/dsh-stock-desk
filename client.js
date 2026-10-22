@@ -175,6 +175,10 @@ window.__ModuleLoader__.load({
       analyzePaidHint: "加上今日投资的估值分位、机构预期、资金筹码、公告、财务体检与买卖点下限，一次约 49 次额度（≈¥0.14）；当天已经取过则命中缓存，0 额度。",
       anaModeFree: "免费档",
       anaModePaid: "付费档",
+      anaModePaidCached: "付费档 · 命中缓存",
+      anaConfirmPaid: "付费分析要向今日投资取一次数：约 {n} 次额度（≈¥0.14）。这只票今天还没有缓存，取完当天再点就是 0。",
+      anaConfirmYes: "继续（扣 {n} 次额度）",
+      anaConfirmFree: "改用免费分析",
       anaTitle: "能不能加仓",
       anaLoading: "正在算…",
       anaFail: "算不出来",
@@ -578,6 +582,10 @@ window.__ModuleLoader__.load({
       analyzePaidHint: "Adds Investoday valuation percentiles, consensus, flows, filings, financial checks and the buy/sell floors. ~49 credits (≈¥0.14) once; 0 when today's cache is already warm.",
       anaModeFree: "Free",
       anaModePaid: "Paid",
+      anaModePaidCached: "Paid · cached",
+      anaConfirmPaid: "Paid analysis fetches from Investoday once: about {n} credits (≈¥0.14). Nothing cached for this stock today; later clicks that day are 0.",
+      anaConfirmYes: "Continue ({n} credits)",
+      anaConfirmFree: "Switch to free analysis",
       anaTitle: "Can I add here",
       anaLoading: "Calculating…",
       anaFail: "Cannot compute",
@@ -1019,6 +1027,11 @@ window.__ModuleLoader__.load({
    右栏最窄时约 300px，所以表格不给固定列宽，靠内容自己挤 */
 .skd-ana { margin-top: 12px; border-top: 1px solid var(--dsw-alias-border-l1); padding-top: 10px; }
 .skd-ana-hd { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+/* 付费前的确认条：用品牌色描边，跟普通提示区分开，别让人以为是又一段说明文字 */
+.skd-ana-confirm{border:1px solid var(--dsw-alias-brand-primary);border-radius:6px;
+  padding:8px 10px;margin:8px 0;background:var(--dsw-alias-bg-layer-2)}
+.skd-ana-confirm-t{font-size:12px;line-height:1.6;margin-bottom:6px}
+.skd-ana-confirm-b{display:flex;gap:8px;flex-wrap:wrap}
 .skd-ana-t { font-weight: 600; }
 .skd-ana-verdict { font-size: 12px; color: var(--dsw-alias-state-error-primary); }
 .skd-ana-verdict.skd-ana-pass { color: var(--dsw-alias-state-success-primary); }
@@ -3091,12 +3104,36 @@ window.__ModuleLoader__.load({
         body);
     }
 
-    function CanAdd({ code, autoOpen, paid = true }) {
+    function CanAdd({ code, autoOpen, paid = true, onSwitchFree }) {
       const [st, setSt] = React.useState({ loading: true, err: null, data: null });
       const [open, setOpen] = React.useState(Boolean(autoOpen));
       const [raw, setRaw] = React.useState(false);
+      /**
+       * 这一档点下去要不要花钱。
+       *
+       * 付费档先问一次价（`/iv-cost` 只读缓存，0 额度）：命中今天的缓存就直接跑；
+       * 没命中就停在确认条上，用户点「继续」才真的取数扣 49 次。
+       * 以前是「点完才知道花了钱」，这里把话说在花钱之前。
+       */
+      const [cost, setCost] = React.useState(null);
+      const [confirmed, setConfirmed] = React.useState(false);
+      React.useEffect(() => { setCost(null); setConfirmed(false); }, [code, paid]);
+      React.useEffect(() => {
+        if (!code || !paid) return undefined;
+        let alive = true;
+        api(`/iv-cost?code=${encodeURIComponent(code)}`)
+          .then((c) => { if (alive) setCost(c ?? {}); })
+          // 问价失败不拦人：按未知处理，照常分析，额度仍以响应里的 iv.quota 为准
+          .catch(() => { if (alive) setCost({}); });
+        return () => { alive = false; };
+      }, [code, paid]);
+      const needConfirm = paid && cost !== null && Number(cost.quota) > 0 && !confirmed;
+
       React.useEffect(() => {
         if (!code) return undefined;
+        // 付费档还没问到价：先不取数，否则问到价也晚了
+        if (paid && cost === null) { setSt({ loading: true, err: null, data: null }); return undefined; }
+        if (needConfirm) { setSt({ loading: false, err: null, data: null, needConfirm: true }); return undefined; }
         let alive = true;
         setSt({ loading: true, err: null, data: null });
         // paid=0 走免费档：后端一行都不碰今日投资，0 额度
@@ -3104,7 +3141,7 @@ window.__ModuleLoader__.load({
           .then((d) => { if (alive) setSt({ loading: false, err: null, data: d }); })
           .catch((e) => { if (alive) setSt({ loading: false, err: e?.message ?? String(e), data: null }); });
         return () => { alive = false; };
-      }, [code, paid]);
+      }, [code, paid, cost, needConfirm]);
       // 换一只股票（或从行尾点「分析」进来）时，重置两层展开状态
       React.useEffect(() => { setOpen(Boolean(autoOpen)); setRaw(false); }, [autoOpen, code]);
 
@@ -3306,13 +3343,29 @@ window.__ModuleLoader__.load({
         h("div", { className: "skd-ana-intraday-t" }, T("intradayTitle")),
         h("div", { className: "skd-ana-intraday-n" }, T("intradayNote"))) : null;
 
-      const body = st.loading
-        ? h("div", { className: "skd-meta" }, T("anaLoading"))
-        : st.err
-          ? h("div", { className: "skd-meta" }, `${T("anaFail")}：${st.err}`)
-          : !d
-            ? h("div", { className: "skd-meta" }, T("anaShort"))
-            : h("div", null, intraday, holdBlock, patternBlock, unlock, path,
+      // 花钱之前先说清楚：没命中缓存就停在这里，用户点「继续」才真的取数
+      const confirmBar = st.needConfirm ? h("div", { className: "skd-ana-confirm" },
+        h("div", { className: "skd-ana-confirm-t" }, fill(T("anaConfirmPaid"), cost?.quota ?? 0)),
+        h("div", { className: "skd-ana-confirm-b" },
+          h("button", {
+            className: "skd-btn", "data-xs": "1", "data-primary": "1", type: "button",
+            "data-ok": "1",
+            onClick: () => setConfirmed(true),
+          }, T("anaConfirmYes")),          h("button", {
+            className: "skd-btn", "data-xs": "1", type: "button",
+            "data-free": "1",
+            onClick: () => onSwitchFree?.(),
+          }, T("anaConfirmFree")))) : null;
+
+      const body = st.needConfirm
+        ? confirmBar
+        : st.loading
+          ? h("div", { className: "skd-meta" }, T("anaLoading"))
+          : st.err
+            ? h("div", { className: "skd-meta" }, `${T("anaFail")}：${st.err}`)
+            : !d
+              ? h("div", { className: "skd-meta" }, T("anaShort"))
+              : h("div", null, intraday, holdBlock, patternBlock, unlock, path,
               // 解读排在「代码算出来的」全部结论之后：先看结论，再看人话解释，
               // 顺序反了会让模型那句话看起来像是结论本身
               // 免费档也传下去：解读块据此不带 paid=0 的反面，而是显式带 paid=0
@@ -3336,13 +3389,16 @@ window.__ModuleLoader__.load({
       return h("div", { className: "skd-ana" },
         h("div", { className: "skd-ana-hd" },
           h("span", { className: "skd-ana-t" }, T("anaTitle"), h(Hint, { text: T("hintAna") })),
-          // 档位标签：同一个面板两种数据来源，不标出来用户分不清刚才点的是哪个
-          h("span", { className: "skd-tag", "data-paid": paid ? "1" : "0" }, paid ? T("anaModePaid") : T("anaModeFree")),
+          // 档位标签：同一个面板两种数据来源，不标出来用户分不清刚才点的是哪个；
+          // 命中缓存时也标出来，用户才知道这次没花钱
+          h("span", { className: "skd-tag", "data-paid": paid ? "1" : "0" },
+            !paid ? T("anaModeFree")
+              : (d?.ivMeta?.cached ? T("anaModePaidCached") : T("anaModePaid"))),
           verdict,
           ...btns),
         body);
     }
-    function QuoteDetail({ q, onClose, analysisAutoOpen, analysisPaid }) {
+    function QuoteDetail({ q, onClose, analysisAutoOpen, analysisPaid, onSwitchFree }) {
       if (!q) return null;
       const f = F(q);
 
@@ -3412,6 +3468,7 @@ window.__ModuleLoader__.load({
           autoOpen: analysisAutoOpen,
           // 免费档也要显式传：面板要标「免费档」，NarrBlock 还要用它决定 /narrate 带不带 paid=0
           paid: analysisPaid !== false,
+          onSwitchFree,
         })));
     }
 
@@ -4662,6 +4719,8 @@ window.__ModuleLoader__.load({
                 q: selQ,
                 analysisAutoOpen: focusAna === selQ?.code,
                 analysisPaid: anaPaid,
+                // 确认条上的「改用免费分析」：只切档位，不关面板
+                onSwitchFree: () => setAnaPaid(false),
                 onClose: () => { setSel(null); setPicked(null); setFocusAna(null); },
               }) : null, [
                 // 编辑态 / 没填过持仓时各给一句提示，放在表格上方

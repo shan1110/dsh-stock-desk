@@ -15,6 +15,7 @@
 import {
   investodaySnapshot, slimSnapshot, pctRank, median, clearInvestodayCache, classifyError, isStaleByDate,
   cacheStillFresh, ivCacheFilePath, flushIvCache, resetInvestodayMemory, IV_CACHE_VERSION,
+  ivCacheKey, IV_FULL_QUOTA,
 } from '../lib/investoday.js';
 import { readFileSync } from 'node:fs';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
@@ -192,6 +193,11 @@ console.log('\n【7】缓存：按「数据的日期」失效，不按「缓存�
   check('过了入库时点、数据仍是昨天 → 不命中（去拿今天的数据）',
     cacheStillFresh(hit(at('2026-10-21T17:00:00'), '2026-10-20'), at('2026-10-21T17:40:00')) === false);
   check('没有缓存条目 → 不命中', cacheStillFresh(undefined, at('2026-10-21T10:00:00')) === false);
+
+  // 「先问价」与「真取数」必须用同一个键：两处各写一遍，界面说 0 额度、点下去却扣 49，
+  // 比不提示更让人不信任。这个键就是 investodaySnapshot 里那个 v2:…:p
+  check('问价用的缓存键与取数时逐字一致', ivCacheKey('002739', {}) === 'v2:002739:3:20:30:20:p', ivCacheKey('002739', {}));
+  check('整份体检 = 49 次额度', IV_FULL_QUOTA === 49, String(IV_FULL_QUOTA));
 }
 
 console.log('\n【8】缓存写入：有分块失败就不写，别把「少一节」锁住');
