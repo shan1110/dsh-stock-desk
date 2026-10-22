@@ -189,6 +189,8 @@ window.__ModuleLoader__.load({
       narrHint: "由模型把上面那些数字翻译成人话。结论、位置、概率都来自代码，这一段只解释它们，不参与判断。",
       narrMake: "生成解读",
       narrRetry: "重新生成",
+      narrRefetch: "重新取数",
+      narrRefetchHint: "忽略今日已经缓存的取数结果，重新向数据商取一次（约 49 次额度，≈¥0.14），并重新生成解读。数据看着不对时再用。",
       narrLoading: "正在生成…（十几秒）",
       narrNoModel: "当前 profile 没有配置默认模型，无法生成",
       narrFailed: "生成失败",
@@ -584,6 +586,8 @@ window.__ModuleLoader__.load({
       narrHint: "A model translating the numbers above into plain words. Verdicts, levels and odds all come from code; this section only explains them.",
       narrMake: "Generate",
       narrRetry: "Regenerate",
+      narrRefetch: "Refetch data",
+      narrRefetchHint: "Ignore today's cached data, fetch once more from the vendor (about 49 quota, ≈¥0.14), and regenerate the note. Use it only when the numbers look wrong.",
       narrLoading: "Generating… (about ten seconds)",
       narrNoModel: "No default model is configured in this profile",
       narrFailed: "Failed",
@@ -2961,10 +2965,11 @@ window.__ModuleLoader__.load({
       // 换股票要作废旧内容：留着上一只的解读比什么都不显示更危险
       React.useEffect(() => { setSt({ phase: "idle", data: null, err: null }); }, [code]);
 
-      const make = () => {
+      const make = (noCache = false) => {
         setSt({ phase: "loading", data: null, err: null });
         // 90 秒：实测一次生成 6~14 秒，但模型排队时可能更久；行情那 15 秒的默认值会把正常的慢请求判成失败
-        api("/narrate", { code }, 90_000)
+        // noCache：绕过今日投资的当日缓存重取一次（会重新扣约 49 次额度）
+        api(noCache ? "/narrate?nocache=1" : "/narrate", { code }, 90_000)
           .then((d) => setSt({ phase: "ok", data: d, err: null }))
           .catch((e) => setSt({ phase: "err", data: null, err: e?.message ?? String(e) }));
       };
@@ -2975,8 +2980,18 @@ window.__ModuleLoader__.load({
       const btn = h("button", {
         className: "skd-btn", "data-xs": "1", type: "button",
         disabled: !canMake || st.phase === "loading",
-        onClick: make,
+        // 注意不能直接传 make：onClick 会把事件对象当第一个参数，变成「每次点击都绕过缓存」
+        onClick: () => make(),
       }, st.phase === "ok" ? T("narrRetry") : T("narrMake"));
+
+      // 数据错了（例如缓存里锁着旧值）时的逃生口。与「重新生成」分开：
+      // 那个走缓存、不花额度；这个明确花钱，所以标题里把代价写死
+      const refetchBtn = h("button", {
+        className: "skd-btn", "data-xs": "1", type: "button",
+        disabled: !canMake || st.phase === "loading",
+        title: T("narrRefetchHint"),
+        onClick: () => make(true),
+      }, T("narrRefetch"));
 
       // 结果：术语表按「用户可能不懂」给，条数不定，所以整块没内容就不渲染
       const body = st.phase === "loading" ? h("div", { className: "skd-meta" }, T("narrLoading"))
@@ -3043,6 +3058,7 @@ window.__ModuleLoader__.load({
           n ? h("span", { className: "skd-narr-badge" }, T("narrBadge")) : null,
           h(Hint, { text: T("narrHint") }),
           h("span", { className: "skd-narr-sp" }),
+          refetchBtn,
           btn),
         body);
     }

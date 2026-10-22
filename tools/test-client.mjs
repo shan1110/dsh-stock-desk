@@ -2767,6 +2767,17 @@ console.log('\n【价格提醒】命中判定与交易时段门禁\n');
     /downgradedSell \?\? 0\) > 0/.test(SRC) && !/st\.data\.downgraded \? h\("span"/.test(SRC));
 }
 
+// ---- 重新取数：与「重新生成」分开 -----------------------------------------
+// 「重新生成」走缓存、不花额度；「重新取数」明确绕过缓存、再花一次钱。
+// 两者必须两个按钮，否则用户没法在「数据看着不对」时自救。
+{
+  check('有「重新取数」按钮', /T\("narrRefetch"\)/.test(SRC) && /narrRefetchHint/.test(SRC));
+  check('重新取数请求带 nocache=1', /\/narrate\?nocache=1/.test(SRC));
+  // onClick 直接传 make 会把事件对象当 noCache（真值），等于每次点击都绕过缓存
+  check('两个按钮都不会把点击事件当参数传进 make', /onClick: \(\) => make\(\)/.test(SRC)
+    && /onClick: \(\) => make\(true\)/.test(SRC));
+}
+
 // ---- 结论 -----------------------------------------------------------------
 console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);
 process.exitCode = fail === 0 ? 0 : 1;

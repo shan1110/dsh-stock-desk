@@ -12,8 +12,14 @@
  * 4. 失败路径 —— 没 key / 错 key / 网络断，都必须返回失败对象而不是抛异常，
  *    因为调用点在 Promise.all 里，抛出去会让整份分析失败。
  */
-import { investodaySnapshot, slimSnapshot, pctRank, median, clearInvestodayCache, classifyError, isStaleByDate } from '../lib/investoday.js';
+import {
+  investodaySnapshot, slimSnapshot, pctRank, median, clearInvestodayCache, classifyError, isStaleByDate,
+  ivCacheFilePath, flushIvCache, resetInvestodayMemory, IV_CACHE_VERSION,
+} from '../lib/investoday.js';
 import { readFileSync } from 'node:fs';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { validateNarration, ADVICE_VERDICT, ADVICE_ORDER } from '../lib/narrate.js';
 import { redactConfig, normalizeConfig, defaultConfig } from '../lib/store.js';
 
@@ -183,6 +189,96 @@ console.log('\n【8】缓存写入：有分块失败就不写，别把「少一�
   check('memo.set 被 errors 为空挡着',
     /if \(Object\.keys\(errors\)\.length === 0\) \{[\s\S]{0,400}?memo\.set\(/.test(src));
   check('过期条目会被清掉（Map 以前只增不减）', /for \(const \[k, v\] of memo\)[\s\S]{0,160}?memo\.delete\(k\)/.test(src));
+}
+
+console.log('\n【9】落盘缓存：重载后还能命中，结构变了就整份丢弃');
+{
+  // 用临时 profile 目录，绝不碰真实的 ~/.dsh/stock-desk/cache.json：
+  // 这个文件是用户花钱取来的数据，自检不应该改写它
+  const realFetch = globalThis.fetch;
+  const realEnv = process.env.DSH_PROFILE_DIR;
+  const dir = await mkdtemp(join(tmpdir(), 'dsh-ivcache-'));
+  process.env.DSH_PROFILE_DIR = dir;
+
+  const d = new Date();
+  const pad = (n) => String(n).padStart(2, '0');
+  // 必须用本地日期：isStaleByDate 判的是「数据日期 vs 本地今天」，
+  // 用 toISOString() 在东八区早上会差一天，测试就会变成「缓存永远过期」
+  const today = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  /** 一份能通过 slimSnapshot 的最小行；industry-compare 要另给 3 行，否则 peerRank 失败会阻止入缓存 */
+  const row = {
+    stockCode: '601127', stockName: '赛力斯', industryName: '汽车', industryCode: '1',
+    date: `${today} 00:00:00`, reportPeriodEnd: '2026-06-30', reportDate: '2026-06-30',
+    endDate: '2026-06-30', pe: 50, pb: 2, ps: 0.5, close: 40, mainNetInflow: 1e8,
+    holderCount: 1000, title: '公告', riskType: 100000, institutionName: '某证券',
+    ratingDescription: '买入', epsForecastT1: 1, epsForecastT1Prev: 1, targetPrice: 50,
+    revenue: 100, netProfit: 10, cfo: 5, totalAssets: 100, totalLiabilities: 40,
+    retainedEarnings: 20, reportType: 'I', fiscalPeriod: 6, epsBasic: 1,
+  };
+  const peers = [
+    { stockCode: '601127', data: 30, industryName: '汽车', industryCode: '1' },
+    { stockCode: '600001', data: 10, industryName: '汽车', industryCode: '1' },
+    { stockCode: '600002', data: 20, industryName: '汽车', industryCode: '1' },
+  ];
+  let calls = 0;
+  const stubOk = async (url) => {
+    calls += 1;
+    const data = String(url).includes('industry-compare') ? peers : [row];
+    return { status: 200, ok: true, json: async () => ({ code: 0, data, totalCount: data.length }) };
+  };
+
+  try {
+    await clearInvestodayCache();
+    globalThis.fetch = stubOk;
+    const first = await investodaySnapshot('601127', { apiKey: 'k' });
+    check('第一次取数正常返回、不命中缓存', first.ok === true && !first.cached,
+      `quota=${first.quota} partial=${first.partial}`);
+    await flushIvCache();
+
+    const file = ivCacheFilePath();
+    check('缓存写在 profile 数据目录下的 cache.json', file.endsWith('cache.json') && file.startsWith(dir),
+      file);
+    const saved = JSON.parse(await readFile(file, 'utf8'));
+    check('文件里带 schemaVersion', saved.schemaVersion === IV_CACHE_VERSION, String(saved.schemaVersion));
+    check('文件里按同一套键存了这条快照', Object.keys(saved.entries ?? {}).includes('v2:601127:3:20:30:20:p'),
+      Object.keys(saved.entries ?? {}).join(','));
+
+    // 模拟「插件重载」：内存清空、磁盘还在。没有再打一次 fetch 也必须命中 ——
+    // 这正是落盘缓存存在的唯一理由（重开 DSH 不该重复扣 49 次额度）
+    resetInvestodayMemory();
+    calls = 0;
+    globalThis.fetch = async () => { throw new Error('不该发请求'); };
+    const second = await investodaySnapshot('601127', { apiKey: 'k' });
+    check('重载后命中落盘缓存、额度为 0、没有发请求',
+      second.ok === true && second.cached === true && second.quota === 0 && calls === 0,
+      `cached=${second.cached} quota=${second.quota} calls=${calls}`);
+
+    // 用户点「重新取数」：必须真的绕过缓存，宁可失败也不许把旧数据当新数据
+    const bypass = await investodaySnapshot('601127', { apiKey: 'k', noCache: true });
+    check('noCache 时绕过缓存（会真的去请求）', bypass.ok === false && !bypass.cached,
+      `${bypass.code} / ${bypass.error}`);
+
+    // 结构版本不符：整份丢弃，绝不按旧结构去读新代码的字段
+    resetInvestodayMemory();
+    await writeFile(ivCacheFilePath(), JSON.stringify({
+      schemaVersion: IV_CACHE_VERSION + 1,
+      entries: { 'v2:601127:3:20:30:20:p': { at: Date.now(), data: { date: today, basic: { name: '旧结构' } } } },
+    }), 'utf8');
+    const stale = await investodaySnapshot('601127', { apiKey: 'k' });
+    check('缓存文件版本不符时整份丢弃', stale.ok === false && !stale.cached, String(stale.code));
+
+    // 清缓存要连盘一起清，否则「重新取数」会立刻从盘里读回刚清掉的数据
+    resetInvestodayMemory();
+    await clearInvestodayCache();
+    check('清缓存后文件消失', await readFile(ivCacheFilePath(), 'utf8').then(() => false).catch(() => true));
+  } finally {
+    // 先清缓存（此时 env 还指向临时目录），再恢复 env —— 顺序反了会把用户真实缓存删掉
+    await clearInvestodayCache().catch(() => {});
+    globalThis.fetch = realFetch;
+    if (realEnv === undefined) delete process.env.DSH_PROFILE_DIR;
+    else process.env.DSH_PROFILE_DIR = realEnv;
+    await rm(dir, { recursive: true, force: true });
+  }
 }
 
 if (process.env.IV_LIVE === '1') {
