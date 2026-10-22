@@ -1,0 +1,339 @@
+{
+  "date": "2026-10-21",
+  "valuation": {
+    "date": "2026-10-21",
+    "name": "赛力斯",
+    "pe": 56.3216,
+    "pePct": 84.77842003853564,
+    "pb": 1.9523,
+    "pbPct": 3.6666666666666665,
+    "ps": 0.4569,
+    "peDeducted": 258.5928,
+    "divYield": 0.019,
+    "mcap": 73163373612,
+    "span": {
+      "from": "2020-08-11",
+      "to": "2026-10-21",
+      "n": 1500,
+      "all": 2513
+    }
+  },
+  "flow": {
+    "date": "2026-10-21",
+    "main1": -15534.2978,
+    "main5": -57787.192800000004,
+    "main20": -31631.350699999995,
+    "control": 0.4371,
+    "bidAsk": -36766.34,
+    "days": 20
+  },
+  "holders": {
+    "count": 251128,
+    "endDate": "2026-06-30",
+    "publishDate": "2026-08-20",
+    "source": "半年报",
+    "prevCount": 287205,
+    "prevEndDate": "2026-03-31",
+    "chgPct": -12.56141083894779
+  },
+  "reports": {
+    "n": 30,
+    "total": 79,
+    "institutions": 20,
+    "latest": {
+      "date": "2026-09-08",
+      "institution": "西部证券",
+      "title": "赛力斯2026中报点评：产品端提升大单品持续经营能力 26H2力争扭亏为盈",
+      "rating": "买入",
+      "ratingPrev": "买入",
+      "target": 64.064,
+      "targetPrev": 118.1244,
+      "epsT1": 0.8869,
+      "epsT1Prev": 4.8273,
+      "epsCutPct": -81.6274107679241,
+      "netProfitT1": 1545000000,
+      "peFwdT1": 55.5643,
+      "peFwdT2": 19.3172,
+      "peFwdT3": 15.8121
+    },
+    "targetMedian": 80.392,
+    "targetMedianRecent": 64.064,
+    "targetLow": 37.4,
+    "targetHigh": 122.5,
+    "targetN": 29,
+    "ratings": {
+      "买入": 12,
+      "增持": 6,
+      "强烈推荐": 2,
+      "跑赢行业": 2,
+      "SELL": 1,
+      "Underperform": 1,
+      "中性": 2,
+      "强推": 1,
+      "推荐": 1,
+      "Buy": 1
+    }
+  },
+  "announcements": {
+    "n": 20,
+    "total": 684,
+    "risks": [],
+    "recent": [
+      {
+        "date": "2026-10-17",
+        "title": "赛力斯:H股公告（董事会会议召开日期）"
+      },
+      {
+        "date": "2026-10-13",
+        "title": "赛力斯:关于以集中竞价交易方式回购股份达到1%暨回购进展公告"
+      },
+      {
+        "date": "2026-10-13",
+        "title": "赛力斯:H股公告（翌日披露报表）"
+      },
+      {
+        "date": "2026-10-10",
+        "title": "赛力斯:H股公告（翌日披露报表）"
+      }
+    ],
+    "riskCount": 0
+  },
+  "basic": {
+    "name": "赛力斯",
+    "board": "主板",
+    "listDate": "2016-06-15",
+    "sizeType": "大盘股",
+    "style": "混合型",
+    "growthStage": 2,
+    "sharesTotal": 1741985086,
+    "sharesFloat": 1665822392,
+    "marketCap": 76281526915.94,
+    "marketCapFloat": 68189936535.68,
+    "business": "制造、销售:汽车零部件、机动车辆零部件、普通机械、电器机械、电器、电子产品(不含电子出版物)、仪器仪表;销售:日用百货、家用电器、五金、金属材料(不含稀贵金属);房屋租赁、机械设备",
+    "listStatus": "1"
+  },
+  "notices": {
+    "n": 2,
+    "hit": false,
+    "st": 1,
+    "listStatus": 1,
+    "lastChange": "2016-06-15",
+    "reason": "新上市",
+    "cancelDate": null
+  },
+  "fin": {
+    "valuation": {
+      "pe": 56.3216,
+      "peRk": 0,
+      "peForecast": 11.3849,
+      "peForecastRk": 42.8571,
+      "peg": 7.1445,
+      "pegRk": 0,
+      "ps": 0.4569,
+      "psRk": 71.4286,
+      "pb": 1.9523,
+      "pbRk": 57.1429,
+      "peDeducted": 258.5928,
+      "peDeductedRk": 0,
+      "pcf": -11.5611,
+      "pcfRk": 71.4286,
+      "evEbitda": 16.4932,
+      "evEbitdaRk": 14.2857,
+      "evSales": 0.6803,
+      "evSalesRk": 100,
+      "evEbit": 59.7304,
+      "evEbitRk": 0,
+      "ptbv": 2.7563,
+      "ptbvRk": 28.5714,
+      "graham": 6.0631,
+      "grahamRk": 42.8571,
+      "ncav": -17.2239,
+      "ncavRk": 71.4286,
+      "score": 43.4783
+    },
+    "profit": {
+      "gross": 27.13,
+      "grossRk": 100,
+      "opMargin": 24.7,
+      "opMarginRk": 100,
+      "netMargin": 0.55,
+      "netMarginRk": 42.8571,
+      "roe": 4.04,
+      "roeRk": 71.4286,
+      "roa": 1.01,
+      "roaRk": 57.1429,
+      "roic": 1.86,
+      "roicRk": 42.8571,
+      "grahamCap": 2.83,
+      "icRoic": 2.67,
+      "score": 71.4286
+    },
+    "growth": {
+      "rev3y": 49.97,
+      "rev3yRk": 100,
+      "epsGrowth": -12.14,
+      "epsGrowthRk": 100,
+      "revGrowth": 12.92,
+      "revGrowthRk": 16.6667,
+      "dps3y": 115.54,
+      "epsDed3y": 44.67,
+      "epsDed3yRk": 100,
+      "fcf3y": 50.11,
+      "fcf3yRk": 57.1429,
+      "bvps3y": 45.73,
+      "bvps3yRk": 100,
+      "score": 100
+    },
+    "strength": {
+      "cashDebt": -8.24,
+      "cashDebtRk": 28.5714,
+      "equityRatio": 29.2,
+      "equityRatioRk": 28.5714,
+      "intCover": 9.6719,
+      "intCoverRk": 42.8571,
+      "fScore": 2,
+      "zScore": 1.1344,
+      "mScore": -2.2982,
+      "score": 39.2857
+    },
+    "tables": {
+      "income": {
+        "period": "2026-06-30",
+        "type": "I",
+        "fiscalPeriod": 6,
+        "revenue": 57493119128.58,
+        "costOfRevenue": 59142403024.84,
+        "operatingProfit": -2386929479.4,
+        "profitBeforeTax": -2353232396.74,
+        "netProfit": -2192288374.98,
+        "netProfitParent": -1716868878.67,
+        "netProfitMinority": -475419496.31,
+        "epsBasic": -0.99
+      },
+      "singleQuarter": {
+        "period": "2026-06-30",
+        "revenue": 31747407341.83,
+        "netProfit": -2802833691.91,
+        "from": "2026-03-31"
+      },
+      "cash": {
+        "period": "2026-06-30",
+        "type": "I",
+        "cfo": -12376127135.34,
+        "cfi": -21544403117.56,
+        "cff": 396353036.71,
+        "cashBegin": 48363264815.25,
+        "cashEnd": 14437570319.24,
+        "netIncrease": -33925694496.01,
+        "cashPaidDividendInterest": 1444730175.48
+      },
+      "balance": {
+        "period": "2026-06-30",
+        "type": "I",
+        "totalAssets": 128354245638.46,
+        "totalLiabilities": 87709896375.96,
+        "totalEquity": 40644349262.5,
+        "equityParent": 37474572438.27,
+        "cash": 51930365516.92,
+        "inventory": 2250164353.09,
+        "accountsReceivable": 1311680825.89,
+        "notesPayable": 38142697927.93,
+        "goodwill": 497391666.5,
+        "retainedEarnings": -2086369018.22,
+        "shortTermBorrowing": null,
+        "longTermBorrowing": 3674842400
+      }
+    },
+    "peers": {
+      "f2030": {
+        "n": 8,
+        "value": 27.13,
+        "pos": 1,
+        "better": 0,
+        "worse": 7,
+        "ties": 0,
+        "dir": "越大越好",
+        "key": "f2030",
+        "label": "毛利率",
+        "industry": "乘用车",
+        "industryCode": "280500"
+      }
+    }
+  },
+  "verdicts": [
+    {
+      "key": "roe",
+      "label": "净资产收益率",
+      "tone": "good",
+      "text": "4.0%，行业排名 71 分位（100 分是同行最好）"
+    },
+    {
+      "key": "netMargin",
+      "label": "净利率",
+      "tone": "mid",
+      "text": "0.6%，行业 43 分位（每 100 元收入最后留下几元净利润）"
+    },
+    {
+      "key": "gross",
+      "label": "毛利率",
+      "tone": "neutral",
+      "text": "毛利率 27.1%，同行 8 家里排第 1"
+    },
+    {
+      "key": "growth",
+      "label": "增长",
+      "tone": "bad",
+      "text": "营收 12.9%、每股收益 -12.1% —— 收入在涨而利润在降，增长没有换成利润"
+    },
+    {
+      "key": "cfo",
+      "label": "现金",
+      "tone": "bad",
+      "text": "经营现金流 -123.76 亿，净利润也是负的 -21.92 亿 —— 两头都在失血"
+    },
+    {
+      "key": "intCover",
+      "label": "利息保障",
+      "tone": "good",
+      "text": "利息保障倍数 9.67（利润是利息的几倍；小于 2 说明还利息都吃力）"
+    },
+    {
+      "key": "z",
+      "label": "破产风险",
+      "tone": "bad",
+      "text": "Z 分数 1.13（低于 1.81 属高风险区，高于 2.99 属安全区）"
+    },
+    {
+      "key": "debt",
+      "label": "负债率",
+      "tone": "mid",
+      "text": "68.3%（总负债 ÷ 总资产；高于 70% 算杠杆偏高）"
+    }
+  ],
+  "financial": false,
+  "inst": {
+    "n": 5,
+    "total": 14,
+    "date": "2026-10-08",
+    "start": "2026-07-01",
+    "end": "2026-09-30",
+    "instCount": 43,
+    "instNames": [
+      "Jefferies",
+      "Pinpoint",
+      "Stoneylake",
+      "UBS",
+      "WFM Asia",
+      "Yong Rong",
+      "长江证券",
+      "淡水泉",
+      "德银",
+      "东吴证券"
+    ],
+    "title": "赛力斯：2026年7月-9月投资者关系活动记录表",
+    "contentLen": 1911,
+    "content": "Q1：公司的产品情况 A：公司坚定软件定义汽车的技术路线，聚合全球领先技术，定义科技豪华，打造市场认可、用户喜爱的新豪华汽车产品。问界在售产品包括问界M9、问界M8、问界M7、问界M6、问界M5，已覆盖不同价格带。全新一代问界M9作为全面进化的车型，在辅助驾驶、底盘架构、动力性能、车身尺寸等维度完成全方位升级。新车首次搭载六颗激光雷达与华为乾崑智驾ADS5.0系统，配备双腔双阀空气悬架、后轮转向，同时延续增程、纯电双动力布局，综合产品实力实现进阶。自上市以来，深受用户喜爱，交付16周累计交付突破4万台。2026年9月12日，问界M9Ultimate版本也开启交付，来自全国各地的用户走进生产车间，近距离感受问界汽车智能制造全过程，并亲自参与爱车终检验收。 公司全栈自研的赛力斯魔方技术平台具备全栈式多动力兼容能力，可兼容超级增程、纯电及混动等多种动力形式，并支持B级至D级轿车、SUV、MPV多车型、多尺寸开发，同时支持平台化、模块化的柔性生产。高端新能源SUV是目前销量保持增长和用户高度认可的优质赛道，公司在该赛道已积累大单品优势与用户口碑。下一阶段的重点，公司将更加重视车辆黄金使用周期的"
+  },
+  "errors": {},
+  "quota": 49
+}
