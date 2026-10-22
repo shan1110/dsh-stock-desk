@@ -213,5 +213,16 @@ check('基线跑得出来且有结论', Boolean(sideOf(base) && keyOf(base)), ke
   check('「增持」不算看空', none === null, JSON.stringify(none));
 }
 
+console.log('\n── 付费门开了但动作没变：台账必须解释为什么');
+{
+  const { ledgerLine } = await import('../lib/paidledger.js');
+  const L = { failed: false, changed: [], observe: [{}, {}] };
+  check('等的时候给了解释', /本来就不会是建仓或加仓/.test(ledgerLine(L, { side: 'wait', gates: { finance: true } }) ?? ''), '');
+  check('减的时候也给解释', /本来就不会是建仓或加仓/.test(ledgerLine(L, { side: 'trim', gates: { finance: true } }) ?? ''), '');
+  check('建仓时不写这句（那时门会真的否决）', !/本来就不会是建仓或加仓/.test(ledgerLine(L, { side: 'build', gates: { finance: true } }) ?? ''), '');
+  check('门没开时不写这句', !/本来就不会是建仓或加仓/.test(ledgerLine(L, { side: 'wait', gates: {} }) ?? ''), '');
+  check('付费没取到时不写这句', !/本来就不会是建仓或加仓/.test(ledgerLine({ failed: true }, { side: 'wait', gates: { finance: true } }) ?? ''), '');
+}
+
 console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);
 if (fail > 0) process.exit(1);
