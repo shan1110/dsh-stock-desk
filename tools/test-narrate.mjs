@@ -1,3 +1,6 @@
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 /**
  * 解读层自检（开发用）
  * 用法：node tools/test-narrate.mjs
@@ -26,6 +29,10 @@ const A = {
   baselines: [{ id: 'BASE.1d' }],
   plan: { addWhy: ['edge', 'pos'] },
 };
+// 解读记录会落盘：测试一律写临时目录，绝不动用户真实数据
+const NARR_LOG_DIR = mkdtempSync(join(tmpdir(), 'dsh-narrate-log-'));
+// 兜底：本进程所有「默认数据目录」都指向临时目录，任何漏传 logDir 的调用也写不出去
+process.env.DSH_PROFILE_DIR = NARR_LOG_DIR;
 const ids = allowedIds(A);
 
 // ------------------------------------------------ 编号集合
@@ -556,7 +563,7 @@ check('提示词要求线与触发条件必须带数', SYSTEM_PROMPT.includes('K
     glossary: {},
     caveat: '未覆盖财报',
   }));
-  const r = await narrate({ llm, provider: 'gy', model: 'm', factsText: '表', ids });
+  const r = await narrate({ logDir: NARR_LOG_DIR, llm, provider: 'gy', model: 'm', factsText: '表', ids });
   check('跑通一次调用', r.ok && r.code === 'OK', JSON.stringify(r.code));
   check('用量回传', r.usage.outputTokens === 20);
   check('转出来的 why 保留编号', r.narration.why[0].includes('R.ma20'));
@@ -566,27 +573,27 @@ check('提示词要求线与触发条件必须带数', SYSTEM_PROMPT.includes('K
   check('调用消息是 user 文本块', llm.seen.messages[0].role === 'user' && llm.seen.messages[0].content[0].type === 'text');
 
   const emptyLlm = mkLlm('');
-  const r2 = await narrate({ llm: emptyLlm, provider: 'gy', model: 'm', factsText: '表', ids });
+  const r2 = await narrate({ logDir: NARR_LOG_DIR, llm: emptyLlm, provider: 'gy', model: 'm', factsText: '表', ids });
   check('空文本判 EMPTY', !r2.ok && r2.code === 'EMPTY', JSON.stringify(r2.error));
 
   const errLlm = mkLlm('', { finish: { kind: 'error', failure: { message: '额度用完了' } } });
-  const r3 = await narrate({ llm: errLlm, provider: 'gy', model: 'm', factsText: '表', ids });
+  const r3 = await narrate({ logDir: NARR_LOG_DIR, llm: errLlm, provider: 'gy', model: 'm', factsText: '表', ids });
   check('流里报错判 LLM_ERROR', !r3.ok && r3.code === 'LLM_ERROR' && r3.error.includes('额度'));
 
   // 被长度截断：给的是「截断了」而不是「没给出可用内容」。
   // 用户看到后者只会猜「上下文太大了」，真正的原因是思考把输出额度吃光。
   const truncLlm = mkLlm('{"summary":"x"', { finish: { kind: 'max-tokens' }, usage: { inputTokens: 10, outputTokens: 12000 } });
-  const rt = await narrate({ llm: truncLlm, provider: 'gy', model: 'm', factsText: '表', ids });
+  const rt = await narrate({ logDir: NARR_LOG_DIR, llm: truncLlm, provider: 'gy', model: 'm', factsText: '表', ids });
   check('截断判 TRUNCATED', !rt.ok && rt.code === 'TRUNCATED', String(rt.code));
   check('截断说明里带用量与上限', /12000/.test(String(rt.error)) && /思考/.test(String(rt.error)), String(rt.error));
 
   // 推理档位要能传下去；不传就不带（宿主默认），不能替模型猜档位名
   const lowLlm = mkLlm(JSON.stringify({ summary: '缩量回踩没有优势', why: [], observations: [], glossary: {}, caveat: '' }));
-  await narrate({ llm: lowLlm, provider: 'gy', model: 'm', factsText: '表', ids, reasoningEffort: 'low' });
+  await narrate({ logDir: NARR_LOG_DIR, llm: lowLlm, provider: 'gy', model: 'm', factsText: '表', ids, reasoningEffort: 'low' });
   check('reasoningEffort 传到 llm.stream', lowLlm.seen.reasoningEffort === 'low', JSON.stringify(lowLlm.seen.reasoningEffort));
   check('不传档位时不带该字段', llm.seen.reasoningEffort === undefined);
   const highLlm = mkLlm(JSON.stringify({ summary: '缩量回踩没有优势', why: [], observations: [], glossary: {}, caveat: '' }));
-  await narrate({ llm: highLlm, provider: 'gy', model: 'm', factsText: '表', ids, maxTokens: 900 });
+  await narrate({ logDir: NARR_LOG_DIR, llm: highLlm, provider: 'gy', model: 'm', factsText: '表', ids, maxTokens: 900 });
   check('maxTokens 可覆盖', highLlm.seen.maxTokens === 900, String(highLlm.seen.maxTokens));
 
   // 推理档位：用户要求「必须最大思考强度」，只能在 max/xhigh/high 里取，取不到不猜
@@ -610,7 +617,7 @@ check('提示词要求线与触发条件必须带数', SYSTEM_PROMPT.includes('K
         return mkLlm(okBody).stream(opts);
       },
     };
-    const rp = await narrate({ llm: pickyLlm, provider: 'gy', model: 'm', factsText: '表', ids, reasoningEffort: 'low' });
+    const rp = await narrate({ logDir: NARR_LOG_DIR, llm: pickyLlm, provider: 'gy', model: 'm', factsText: '表', ids, reasoningEffort: 'low' });
     check('档位不被支持时退回默认档重试', rp.ok === true && calls === 2, `ok=${rp.ok} calls=${calls}`);
   }
 
@@ -628,7 +635,7 @@ check('提示词要求线与触发条件必须带数', SYSTEM_PROMPT.includes('K
     },
   };
   const t0 = Date.now();
-  const r4 = await narrate({ llm: hangLlm, provider: 'gy', model: 'm', factsText: '表', ids, timeoutMs: 60 });
+  const r4 = await narrate({ logDir: NARR_LOG_DIR, llm: hangLlm, provider: 'gy', model: 'm', factsText: '表', ids, timeoutMs: 60 });
   check('超时能返回', !r4.ok && r4.code === 'TIMEOUT', JSON.stringify(r4.code));
   check('超时不会挂满 5 秒', Date.now() - t0 < 3000, `${Date.now() - t0}ms`);
 }
