@@ -14,7 +14,7 @@
  */
 import {
   investodaySnapshot, slimSnapshot, pctRank, median, clearInvestodayCache, classifyError, isStaleByDate,
-  ivCacheFilePath, flushIvCache, resetInvestodayMemory, IV_CACHE_VERSION,
+  cacheStillFresh, ivCacheFilePath, flushIvCache, resetInvestodayMemory, IV_CACHE_VERSION,
 } from '../lib/investoday.js';
 import { readFileSync } from 'node:fs';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
@@ -171,14 +171,27 @@ console.log('\n【7】缓存：按「数据的日期」失效，不按「缓存�
   // 2026-10-21 是周三，10-24 是周六
   const at = (s) => new Date(s).getTime();
   check('数据就是今天的 → 不重取', isStaleByDate({ date: '2026-10-21' }, at('2026-10-21T14:00:00')) === false);
-  check('数据是昨天、现在已过 09:15 → 该重取', isStaleByDate({ date: '2026-10-20' }, at('2026-10-21T10:00:00')) === true);
-  check('数据是昨天、现在还没到 09:15 → 先不重取', isStaleByDate({ date: '2026-10-20' }, at('2026-10-21T08:00:00')) === false);
+  // 这条是实盘纠正的：数据商盘中给的最新日期仍是前一日（17:35 才入库），
+  // 门槛写成 09:15 会让同一只票每点一次都重取 —— 缓存等于不存在，一次 49 次额度
+  check('盘中数据是昨天 → 不重取（数据商还没入库，不是缓存过期）',
+    isStaleByDate({ date: '2026-10-20' }, at('2026-10-21T10:00:00')) === false);
+  check('17:20 还没到入库时点 → 先不重取', isStaleByDate({ date: '2026-10-20' }, at('2026-10-21T17:20:00')) === false);
+  check('17:40 已过入库时点、数据仍是昨天 → 该重取', isStaleByDate({ date: '2026-10-20' }, at('2026-10-21T17:40:00')) === true);
   check('收盘后 20:00 发现数据还是昨天的 → 该重取（不能把昨天的 PE 顶到第二天）',
     isStaleByDate({ date: '2026-10-20' }, at('2026-10-21T20:00:00')) === true);
   check('周六不重取（本来就没有新数据）', isStaleByDate({ date: '2026-10-20' }, at('2026-10-24T10:00:00')) === false);
   check('周日不重取', isStaleByDate({ date: '2026-10-20' }, at('2026-10-25T10:00:00')) === false);
   check('没有日期字段时不因日期重取（交给 TTL 判）', isStaleByDate({}, at('2026-10-21T20:00:00')) === false);
   check('日期格式不对时不因日期重取', isStaleByDate({ date: '2026/10/20' }, at('2026-10-21T20:00:00')) === false);
+
+  // 两道门合在一起的行为：实盘就是在这里漏的（日期门永远为真 → TTL 白设）
+  const hit = (atMs, date) => ({ at: atMs, data: { date } });
+  check('同一只票一分钟内点两次 → 第二次命中缓存',
+    cacheStillFresh(hit(at('2026-10-21T10:00:00'), '2026-10-20'), at('2026-10-21T10:01:00')) === true);
+  check('超过 6 小时 TTL → 不命中', cacheStillFresh(hit(at('2026-10-21T10:00:00'), '2026-10-20'), at('2026-10-21T16:30:00')) === false);
+  check('过了入库时点、数据仍是昨天 → 不命中（去拿今天的数据）',
+    cacheStillFresh(hit(at('2026-10-21T17:00:00'), '2026-10-20'), at('2026-10-21T17:40:00')) === false);
+  check('没有缓存条目 → 不命中', cacheStillFresh(undefined, at('2026-10-21T10:00:00')) === false);
 }
 
 console.log('\n【8】缓存写入：有分块失败就不写，别把「少一节」锁住');
