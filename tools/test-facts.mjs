@@ -215,7 +215,25 @@ console.log('\n【四种做法的对比】');
 {
   console.log('\n【弱档分层】只观察，不参与动作');
 {
-  const A = stockA();
+  console.log('\n【四种做法】第三档不能当 0');
+{
+  const tree = { pUp: 50.2, pDown: 33.7, pFlat: 16.1, medianFlatRet: -0.38 };
+  const t = compareOptions({ close: 8.05, shares: 1000, up: 8.35, down: 7.69, tree });
+  const hold = t.rows.find((r) => r.key === "hold");
+  // 只算两条路径时是 29.28；把「都没碰」按 −0.38% 计入后是 24.36 —— 差 4.92 元
+  check("期望里含「都没碰」那一档", Math.abs(hold.ev - 24.36) < 0.02, String(hold.ev));
+  check("第三档金额 = 中位涨跌 × 现价 × 股数", Math.abs(hold.ifFlat - (-30.59)) < 0.02, String(hold.ifFlat));
+  check("三条路径的概率挂在行上，界面不用去别处找", hold.pUp === 50.2 && hold.pDown === 33.7 && hold.pFlat === 16.1,
+    `${hold.pUp}/${hold.pDown}/${hold.pFlat}`);
+  check("期望 = 三条路径加权", Math.abs((0.502 * hold.ifUp + 0.337 * hold.ifDown + 0.161 * hold.ifFlat) - hold.ev) < 0.02);
+  const noFlat = compareOptions({ close: 8.05, shares: 1000, up: 8.35, down: 7.69, tree: { pUp: 50.2, pDown: 33.7, pFlat: 16.1 } });
+  check("没有中位涨跌时明说第三档按 0 计", noFlat.flatKnown === false && noFlat.rows[0].ifFlat === 0, String(noFlat.flatKnown));
+  check("清仓这一行三条路径都是 0", t.rows.find((r) => r.key === "exit").ev === 0);
+  check("加一半与不动的期望比 = 风险比（同一组概率）",
+    Math.abs((t.rows.find((r) => r.key === "add").ev / hold.ev) - (t.rows.find((r) => r.key === "add").risk / hold.risk)) < 0.01);
+}
+
+const A = stockA();
   const tree = A.decision.trees[0];
   const withRs = { ...tree, byWeakRs: {
     strong: { n: 14, pUp: 61.5, pDown: 28.4, meanR: 0.42, ok: true },

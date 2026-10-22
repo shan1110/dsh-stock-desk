@@ -383,6 +383,12 @@ window.__ModuleLoader__.load({
       opUp: "先到上方",
       opDown: "先到下方",
       opEv: "期望",
+      opClick: "点这一行看这种做法下的三种走法",
+      opDetail: "{a}：期望 {b} 元，下面三条就是它的三种走法",
+      opBarUp: "先到上方",
+      opBarDown: "先到下方",
+      opBarFlat: "两边都没碰",
+      opFlatUnknown: "这一档「都没碰」的中位涨跌没有样本，第三档按 0 计 —— 期望因此偏高一点，别当成精确值",
       ocTitle: "照着做十次会怎样",
       invTitle: "改口条件（只有一条）",
       invPrice: "{a} → 改成「{b}」",
@@ -968,6 +974,12 @@ window.__ModuleLoader__.load({
       opUp: "If up first",
       opDown: "If down first",
       opEv: "Expected",
+      opClick: "Click a row to see its three paths",
+      opDetail: "{a}: expected {b} yuan; the bars below are its three paths",
+      opBarUp: "Hits the top first",
+      opBarDown: "Hits the bottom first",
+      opBarFlat: "Hits neither",
+      opFlatUnknown: "No sample for the neither bucket; that path counts as zero, so the expected value reads a bit high",
       ocTitle: "If you did this ten times",
       invTitle: "One thing that changes the call",
       invPrice: "{a} → the call becomes {b}",
@@ -4143,6 +4155,8 @@ window.__ModuleLoader__.load({
       // 好让测试直接调用它拿渲染结果（详见 scenarioChart 的注释）
       const [scHz, setScHz] = React.useState(null);
       const [scSel, setScSel] = React.useState("up");
+      // 四种做法选中哪一行：null 表示跟着「期望最高」那一行走，用户点过之后才固定
+      const [opSel, setOpSel] = React.useState(null);
       const [open, setOpen] = React.useState(Boolean(autoOpen));
       const [raw, setRaw] = React.useState(false);
       /**
@@ -4652,36 +4666,65 @@ window.__ModuleLoader__.load({
       })();
 
       /**
-       * 四种做法的对比：不动 / 加一半 / 减一半 / 清仓。
+       * 四种做法的对比：不动 / 加一半 / 减一半 / 清仓 —— 每一行都可点，点开看这种做法下三种走法。
        *
        * 为什么是表而不是句子：用户问的是「持有能不能加、能不能减」，那是比较题。
-       * 三段散文各说各的，读者得自己在脑子里并排；并排之后一眼就能看出
-       * 「加一半的期望与风险是同一倍数」—— 而那正是这一问的答案。
+       * 为什么每一行可点：用户问的第二件事是「如果这么操作会有什么情况？每种情况的概率」。
+       * 表格只给两条路径的金额；点开一行之后给的是「这种做法 → 三种走法 → 概率 + 金额」，
+       * 正好是那句问话的形状。概率不因做法而变（同一组），所以点开看到的是同一个概率、不同的金额 ——
+       * 这个「概率不动、金额变」本身就是结论：做法只放大下注，不改变胜率。
        *
-       * 数字全部来自 lib/options.js，界面不乘任何东西。
+       * 数字全部来自 lib/options.js，界面不乘任何东西。选中项由 CanAdd 用 useState 管，
+       * 这里写成普通函数，测试可以直接调用它拿渲染结果（与 scenarioChart 同一个理由）。
        */
-      const optBlock = (() => {
+      function optTable({ d, sel, onSel }) {
         const t = d?.options;
         if (!t?.rows?.length) return null;
         const num = (v, tone) => h("td", { className: "skd-num " + (tone || "") }, (v > 0 ? "+" : "") + v);
-        return h("div", { className: "skd-ana-sec skd-op", "data-op": t.rows.length },
+        const cur = t.rows.find((r) => r.key === sel) ?? t.rows.find((r) => r.key === t.best) ?? t.rows[0];
+        const pctOf = (v) => (Number.isFinite(v) ? `${v.toFixed(1)}%` : "—");
+        const yuan = (v) => (Number.isFinite(v) ? `${v > 0 ? "+" : ""}${v}` : "—");
+        // 一根条 + 概率 + 金额：三种走法各一行，宽度就是概率
+        const bar = (tag, name, p, money, tone) => h("div", { className: "skd-sc-row", "data-op-bar": tag },
+          h("span", { className: "skd-sc-name" }, name),
+          h("span", { className: "skd-sc-track" },
+            h("span", { className: "skd-sc-fill " + (tone || ""), style: { width: `${Math.max(0, Math.min(100, p ?? 0))}%` } })),
+          h("span", { className: "skd-sc-val" }, `${pctOf(p)}　${yuan(money)}`));
+        return h("div", { className: "skd-ana-sec skd-op", "data-op": t.rows.length, "data-op-sel": cur.key },
           h("div", { className: "skd-d-gt" }, T("opTitle")),
           h("table", { className: "skd-op-t" },
             h("thead", null, h("tr", null,
               h("th", null, T("opWhat")),
               h("th", { className: "skd-num" }, T("opUp")),
               h("th", { className: "skd-num" }, T("opDown")),
+              h("th", { className: "skd-num" }, T("opBarFlat")),
               h("th", { className: "skd-num" }, T("opEv")))),
             h("tbody", null, ...t.rows.map((r) => h("tr", {
-              className: r.key === t.best ? "skd-op-best" : "",
+              key: r.key,
+              className: (r.key === t.best ? "skd-op-best" : "") + (r.key === cur.key ? " skd-op-cur" : ""),
               "data-op-row": r.key,
+              "data-op-on": r.key === cur.key ? "1" : "0",
+              role: "button",
+              tabIndex: 0,
+              title: T("opClick"),
+              onClick: () => onSel?.(r.key),
+              onKeyDown: (e) => { if (e.key === "Enter" || e.key === " ") onSel?.(r.key); },
             },
             h("td", null, r.label),
             num(r.ifUp, r.ifUp > 0 ? "skd-up" : ""),
             num(r.ifDown, r.ifDown < 0 ? "skd-down" : ""),
+            num(r.ifFlat, r.ifFlat < 0 ? "skd-down" : ""),
             num(r.ev, r.ev > 0 ? "skd-up" : ""))))),
+          h("div", { className: "skd-op-detail", "data-op-detail": cur.key },
+            h("div", { className: "skd-meta skd-dim" }, fill(T("opDetail"), cur.label, `${yuan(cur.ev)}`)),
+            bar("up", T("opBarUp"), cur.pUp, cur.ifUp, "skd-up"),
+            bar("flat", T("opBarFlat"), cur.pFlat, cur.ifFlat, ""),
+            bar("down", T("opBarDown"), cur.pDown, cur.ifDown, "skd-down"),
+            t.flatKnown === false
+              ? h("div", { className: "skd-meta skd-dim" }, T("opFlatUnknown"))
+              : null),
           h("div", { className: "skd-meta skd-dim" }, t.note));
-      })();
+      }
 
       /**
        * 付费台账：一句话 + 展开看明细。
@@ -4902,7 +4945,7 @@ window.__ModuleLoader__.load({
                 // 过程紧跟在结局后面：先看各有几成，再看那几成中间怎么走
                 pnBlock,
                 // 四种做法紧跟在「十次」后面：都属「照做会怎样」，并排才有比较价值
-                optBlock,
+                optTable({ d, sel: opSel, onSel: setOpSel }),
                 // 个股诊断排在概率图后面：先给「三种走法与概率」，再给「它在同行里的位置」，
                 // 顺序反了会让人以为四维得分是动作的依据（它不是）
                 dgBlock,

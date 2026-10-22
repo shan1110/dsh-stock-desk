@@ -3738,6 +3738,36 @@ console.log('\n【价格提醒】命中判定与交易时段门禁\n');
               check("等的代价三行都渲染", rows10.join(",") === "WT.dear,WT.miss,WT.flat", rows10.join(","));
               check("写出「买贵」那个数", JSON.stringify(m10.tree).includes("3.86%"), "");
             } finally { globalThis.fetch = old10; }
+          // 四种做法：点一行换明细，三条走法的概率与金额都在
+          {
+            const old11 = globalThis.fetch;
+            try {
+              const options = {
+                rows: [
+                  { key: "hold", label: "不动", sharesAfter: 1000, ifUp: 300, ifDown: -360, ifFlat: -30.59, ev: 24.36, pUp: 50.2, pDown: 33.7, pFlat: 16.1 },
+                  { key: "add", label: "加一半（+500 股）", sharesAfter: 1500, ifUp: 450, ifDown: -540, ifFlat: -45.89, ev: 36.53, pUp: 50.2, pDown: 33.7, pFlat: 16.1 },
+                  { key: "exit", label: "清仓", sharesAfter: 0, ifUp: 0, ifDown: -0, ifFlat: -0, ev: 0, pUp: 50.2, pDown: 33.7, pFlat: 16.1 },
+                ],
+                best: "add", note: "加仓不提高胜率，只放大同一次下注", pUp: 50.2, pDown: 33.7, pFlat: 16.1, flatPct: -0.38, flatKnown: true,
+              };
+              globalThis.fetch = async (url) => {
+                const payload = String(url).includes("/narrate")
+                  ? { narration: { summary: "测试摘要" } }
+                  : { ...MIN_ANA, decision: DEC, options };
+                return { ok: true, status: 200, json: async () => ({ ok: true, data: payload }) };
+              };
+              const m11 = await globalThis.__mountLive(entry, "CanAdd", { code: "sz002739", autoOpen: true });
+              // 默认跟「期望最高」那一行走
+              const sel0 = m11.all((n) => n.props?.["data-op-detail"] !== undefined).map((n) => n.props["data-op-detail"]);
+              check("默认点开期望最高的那一行", sel0.join(",") === "add", sel0.join(","));
+              const bars0 = m11.all((n) => n.props?.["data-op-bar"] !== undefined).map((n) => n.props["data-op-bar"]);
+              check("三条走法各一根条", bars0.join(",") === "up,flat,down", bars0.join(","));
+              const body0 = JSON.stringify(m11.tree);
+              check("点开的面板里有概率与金额", body0.includes("50.2%") && body0.includes("+450"), "");
+              const holdRow = m11.find((n) => n.props?.["data-op-row"] === "hold");
+              check("表格行可点", Boolean(holdRow?.props?.onClick), String(Boolean(holdRow?.props?.onClick)));
+            } finally { globalThis.fetch = old11; }
+          }
           }
           }
           }
