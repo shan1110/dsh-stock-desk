@@ -372,6 +372,7 @@ window.__ModuleLoader__.load({
       ocNote: "假设：先碰到上下边界就按计划处理，都没碰按到期平仓；十次是同一套条件的重复抽样，不是十只票 —— 同一只票的连续交易高度相关，真实连亏会更集中",
       brTitle: "一句话",
       bbTitle: "支持与反对（成不成立的都列）",
+      pnTitle: "持有体验（过程，不是预测）",
       bbBull: "支持",
       bbBear: "反对",
       bbUnk: "判不了",
@@ -955,6 +956,7 @@ window.__ModuleLoader__.load({
       ocNote: "Assumes you act at the barriers and exit at the horizon otherwise; these are ten repeats of one setup, not ten different stocks — trades on the same stock are correlated, so real streaks are lumpier",
       brTitle: "In one line",
       bbTitle: "For and against (including what failed)",
+      pnTitle: "What holding feels like (the path, not a forecast)",
       bbBull: "For",
       bbBear: "Against",
       bbUnk: "Unknown",
@@ -4568,6 +4570,20 @@ window.__ModuleLoader__.load({
       })();
 
       /**
+       * 持有体验：概率之外的那一半 —— 中间那一段有多难受。
+       *
+       * 放在「三种走法」下面而不是上面：先看结局（各有几成），再看过程（最难受那段）。
+       * 反过来会让人以为这一段是新的预测。
+       */
+      const pnBlock = (() => {
+        const p = d?.pain;
+        if (!p?.items?.length) return null;
+        return h("div", { className: "skd-ana-sec skd-pain", "data-pain": p.items.length },
+          h("div", { className: "skd-d-gt" }, T("pnTitle")),
+          ...p.items.map((it) => h("div", { className: "skd-meta skd-pain-row", "data-pn": it.key }, it.text)));
+      })();
+
+      /**
        * 改口条件：一个价、一个方向、一句「改成什么」。
        *
        * 为什么不并进「今天盯这几个价」：那一块是三个价位并列（止损、目标、修回线），
@@ -4865,6 +4881,8 @@ window.__ModuleLoader__.load({
                 // 十次结果紧贴概率图：它就是把图上那三个百分比换成次数。
                 // 隔开的话，读图的人不会把它当成同一件事的另一种说法
                 ocBlock,
+                // 过程紧跟在结局后面：先看各有几成，再看那几成中间怎么走
+                pnBlock,
                 // 四种做法紧跟在「十次」后面：都属「照做会怎样」，并排才有比较价值
                 optBlock,
                 // 个股诊断排在概率图后面：先给「三种走法与概率」，再给「它在同行里的位置」，

@@ -234,6 +234,20 @@ const ids = allowedIds(A);
     check("提示词禁止只挑支持的那几条讲", SYSTEM_PROMPT.includes("BB.edge") && SYSTEM_PROMPT.includes("不许只挑支持那几条讲"));
   }
 
+  // 持有体验：三个编号放行，标签就是那段话
+  {
+    const pain = { items: [
+      { key: "PN.stop", text: "按纪律走的那一天：每股亏 0.36 元", money: 359.84 },
+      { key: "PN.worse", text: "不止损的话：最深到 -13.55%", money: 1090.77 },
+      { key: "PN.time", text: "到上方中位 2 天", money: null },
+    ] };
+    const A15 = { ...A4, pain };
+    check("持有体验的编号都放行", pain.items.every((x) => allowedIds(A15).has(x.key)));
+    check("标签与事实表那句一致", pain.items.every((x) => idLabels(A15).get(x.key) === x.text));
+    check("没有这一段时不放行 PN.*", ![...allowedIds(A4)].some((x) => x.startsWith("PN.")));
+    check("提示词要求注明「从今天算」", SYSTEM_PROMPT.includes("PN.stop") && SYSTEM_PROMPT.includes("从今天算"));
+  }
+
   // 付费台账：编号放行、标签分清改了/参照、提示词三条纪律
   {
     const L1 = { changed: [{ key: 'finance', label: '财务体检', effect: 'veto', text: '2 条报表硬伤 → 不买、不加仓' }], observe: ['资金流', '估值分位'], absent: [] };

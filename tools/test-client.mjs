@@ -3697,6 +3697,28 @@ console.log('\n【价格提醒】命中判定与交易时段门禁\n');
               check("三种标记都出现", body8.includes("支持") && body8.includes("反对") && body8.includes("判不了"), "");
               check("汇总句点破条数不代表结论", body8.includes("条数不代表结论") || body8.includes("分量不同"), "");
             } finally { globalThis.fetch = old8; }
+          // 持有体验：三行都在
+          {
+            const old9 = globalThis.fetch;
+            try {
+              const pain = { items: [
+                { key: "PN.stop", text: "按纪律走的那一天：每股亏 0.36 元", money: 359.84 },
+                { key: "PN.worse", text: "不止损的话：最深到 -13.55%", money: 1090.77 },
+                { key: "PN.time", text: "到上方中位 2 天；先到不等于落袋", money: null },
+              ] };
+              globalThis.fetch = async (url) => {
+                const payload = String(url).includes("/narrate")
+                  ? { narration: { summary: "测试摘要" } }
+                  : { ...MIN_ANA, decision: DEC, pain };
+                return { ok: true, status: 200, json: async () => ({ ok: true, data: payload }) };
+              };
+              const m9 = await globalThis.__mountLive(entry, "CanAdd", { code: "sz002739", autoOpen: true });
+              const rows9 = m9.all((n) => n.props?.["data-pn"] !== undefined).map((n) => n.props["data-pn"]);
+              check("持有体验三行都渲染", rows9.join(",") === "PN.stop,PN.worse,PN.time", rows9.join(","));
+              const body9 = JSON.stringify(m9.tree);
+              check("带上「不止损」那段最深跌幅", body9.includes("-13.55%"), "");
+            } finally { globalThis.fetch = old9; }
+          }
           }
           }
           }

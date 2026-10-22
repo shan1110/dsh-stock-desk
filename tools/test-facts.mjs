@@ -13,6 +13,7 @@ import { renderFacts, decisionLines, watchLines } from '../lib/facts.js';
 import { compareOptions } from '../lib/options.js';
 import { briefing } from '../lib/briefing.js';
 import { bullBear } from '../lib/balance.js';
+import { painExperience } from '../lib/pain.js';
 import { auditAnalysis, auditLine } from '../lib/audit.js';
 import { allowedIds, idLabels } from '../lib/narrate.js';
 
@@ -207,7 +208,25 @@ console.log('\n【四种做法的对比】');
 
   // ④b 账本与结论：同一个判断写了两遍时，两处必须一致
   {
-    const A = stockA();
+    console.log('\n【持有体验】过程，不是预测');
+{
+  const A = stockA();
+  const tree = A.decision.trees[0];
+  const p = painExperience({ close: 8.05, upPct: 3.73, downPct: 4.47, shares: 1000, tree });
+  check("三段都在（止损那天 / 不止损 / 时间）", ["PN.stop", "PN.worse", "PN.time"].every((id) => p.items.some((x) => x.key === id)),
+    p.items.map((x) => x.key).join(","));
+  check("止损那天的金额 = 现价 × 跌幅 × 股数", Math.abs(p.items[0].money - 359.84) < 0.02, String(p.items[0].money));
+  // 两段跌幅是叠乘的：4.47% 与 9.5% 相加是 13.97，叠乘是 13.55 —— 这条守的就是「不许相加」
+  check("最深跌幅按叠乘算，不按相加", p.worstPct === 13.55, String(p.worstPct));
+  check("最差那一成折成金额且注明从今天算", /从今天算/.test(p.items[1].text) && Math.abs(p.items[1].money - 1090.77) < 0.02, p.items[1].text.slice(0, 40));
+  check("时间那句带「先到不等于落袋」", /先到不等于落袋/.test(p.items[2].text));
+  const text = renderFacts({ ...A, pain: p }).join("\n");
+  check("事实表印出这一段", /【持有体验】/.test(text) && /PN\.worse/.test(text));
+  check("没有股数时不给金额（不假装知道本金）", painExperience({ close: 8.05, upPct: 3.73, downPct: 4.47, tree }).items[0].money === null);
+  check("没有统计时不硬给", painExperience({ close: 8.05, upPct: 3.73, downPct: 4.47, tree: null }) === null);
+}
+
+const A = stockA();
     const plan = A.plan;
     const bb = bullBear({ decision: A.decision, plan, paid: true, hasFinance: true, riskDays: 30 });
     check("账本与结论一致时不报", !auditAnalysis({ ...A, balance: bb }).some((x) => x.code === "bb-vs-decision"),
