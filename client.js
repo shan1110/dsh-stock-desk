@@ -4305,6 +4305,105 @@ window.__ModuleLoader__.load({
         hd, rowsEl, detail, foot, regimeEl);
     }
 
+      function DecisionCard({ d, kv, px }) {
+        if (!d?.decision) return null;
+        return (() => {
+        const x = d.decision;
+
+        const side = x.stance?.side ?? "wait";
+        const tone = side === "build" || side === "add" ? "skd-ana-yes"
+          : side === "trim" || side === "exit" ? "skd-ana-no" : "skd-ana-warn";
+        const r = (v) => (Number.isFinite(v) ? `${v > 0 ? "+" : ""}${v.toFixed(2)}` : "—");
+        return h("div", { className: "skd-ana-sec skd-dec", "data-dec": x.stance?.key ?? "" },
+          h("div", { className: "skd-d-gt" }, T("decTitle")),
+          kv(T("decAction"), stanceWord(side), tone, "d1"),
+          // 改口对比：昨天什么结论、今天为什么变。数据来自宿主算好的 prevView，
+          // 客户端不重算 —— 同一份结论不能在两个地方各算一次
+          (() => {
+            const pv = d.prevView;
+            if (!pv || pv.error || !pv.diff) return null;
+            const dd = pv.diff;
+            return h("div", { className: "skd-meta skd-wc", "data-wc": dd.changed ? "1" : "0" },
+              dd.changed
+                ? fill(T("wcChanged"), `${stanceWord(dd.fromSide) || dd.from || "—"}（${pv.date ?? "—"}）`, stanceWord(dd.toSide) || dd.to || "—")
+                : fill(T("wcSame"), stanceWord(dd.toSide) || dd.to || "—", pv.date ?? "—"),
+              dd.diffs?.length
+                ? h("span", { className: "skd-dim" }, `　${dd.diffs.map((x) => x.text).join("；")}`)
+                : null);
+          })(),
+          kv("", x.stance?.note ?? "", "skd-ana-rule", "d2"),
+          // 长期位置与可执行性：这两条在事实表里已经有了，卡片上也给一行 ——
+          // 同一件事只在一处说，等于没说（144 节同一条约束）
+          d.hist?.day
+            ? h("div", { className: "skd-meta skd-dim", "data-hist": "1" },
+              fill(T("histLine"), `${d.hist.day.years ?? "—"} 年`, `${d.hist.day.pct}`),
+              Number.isFinite(d.hist.day.fromHigh)
+                ? h("span", { className: "skd-dim" }, `　${T("histFromHigh")} ${d.hist.day.fromHigh.toFixed(2)}%`)
+                : null)
+            : null,
+          d.liq
+            ? h("div", { className: "skd-meta skd-dim", "data-liq": "1" },
+              Number.isFinite(d.liq.ratioPct)
+                ? fill(T("liqLine"), `${Math.round(d.liq.avgLots).toLocaleString("zh-CN")} 手`, `${d.liq.ratioPct.toFixed(2)}%`)
+                : fill(T("liqLineNoPos"), `${Math.round(d.liq.avgLots).toLocaleString("zh-CN")} 手`))
+            : null,
+          kv(T("decRisk"), `${px(x.down.price)} → ${px(x.close)}（${Math.abs(x.down.pct).toFixed(2)}%）`, "", "d3"),
+          kv(T("decRatio"), `${x.ratio} : 1　${T("decBeWin")} ${x.ev.beWin}%`, "", "d4"),
+          kv(T("decEv"), `${r(x.ev.point)} R（${r(x.ev.low)} ~ ${r(x.ev.high)}）`, "", "d5"),
+          // 已跌破止损时，期望是按**今天的价**重算的，不等于继续持有的结果。
+          // 不写这一句，「清仓」与「期望 +0.25R」并排摆着就是自相矛盾
+          x.stance?.key === "exit-stop"
+            ? h("div", { className: "skd-meta skd-dim", "data-exit-note": "1" }, T("exitStopNote"))
+            : null,
+          // 仓位上限已经含大盘折扣（事实表 DEC.size 与它是同一个数）。
+          // 折扣来源放在 title 里：数值只给一个，想知道为什么把鼠标放上去
+          kv(T("decSize"),
+            Number.isFinite(x.sizing?.maxPositionPct)
+              ? `${x.sizing.maxPositionPct}%${Number.isFinite(x.sizing?.regimeScale) && x.sizing.regimeScale < 1 ? `（${T("decSizeDisc")} ${x.sizing.regimeScale}×）` : ""}`
+              : "—", "", "d6"),
+          h("div", { className: "skd-meta" }, x.position?.held ? T("decHeld") : T("decEmpty")),
+          x.regime?.veto ? h("div", { className: "skd-meta" }, T("decVeto")) : null,
+          // 事件否决与大盘否决分成两行：一个说事情，一个说环境。
+          // 「多少天内」与「是哪一条」都从数据来，不在文案里写死
+          x.risk?.veto
+            ? h("div", { className: "skd-meta skd-risk" },
+              fill(T("decRiskVeto"),
+                `最近 ${x.risk.days} 天内`,
+                `${x.risk.items?.[0]?.date ?? "—"} 的「${x.risk.items?.[0]?.risk ?? "风险事件"}」`))
+            : null,
+          // 财务否决：不与事件否决混成一行 —— 一个说「眼前有件事」，一个说「这门生意有硬伤」。
+          // 条数从数据来，不在文案里写死
+          x.finance
+            ? h("div", { className: "skd-meta skd-finance" },
+              fill(T("decFinanceBlock"), `${x.finance.hard}`, `${x.finance.hits?.[0]?.text ?? "报表硬伤"}`))
+            : null,
+          // 一致预期：只在付费档才有。正向空间不写（规则里它不改结论），
+          // 负向或不可用要写 —— 「有数据但没用」和「没这份数据」是两件事
+          x.consensus && Number.isFinite(x.consensus.gapPct) && (x.consensus.gapPct <= 0 || !x.consensus.usable)
+            ? h("div", { className: "skd-meta skd-consensus" },
+              fill(T("decConsensus"), `${x.consensus.target}`, `${Math.abs(x.consensus.gapPct)}`))
+            : null,
+          // 修订方向：只有「大幅下调」才写。单份报告不到一成时不写，否则每只票都挂一行噪音
+          x.consensus?.revision?.cut
+            ? h("div", { className: "skd-meta skd-revision" },
+              fill(T("decRevision"),
+                `从 ${x.consensus.revision.from} 改到 ${x.consensus.revision.to} 元`,
+                `${x.consensus.revision.pct > 0 ? "上调" : "下调"} ${Math.abs(x.consensus.revision.pct)}%`))
+            : null,
+          // 三档持有期结论不一致时点出来：不点的话，做三天的人和做两个月的人
+          // 看到的是同一句「暂时不动手」，而这两个人的答案其实不同。
+          // 一致时不画 —— 三个一样的词并排放着只是噪音。
+          (() => {
+            const rows = Array.isArray(x.byHorizon) ? x.byHorizon.filter((s) => s?.ok) : [];
+            if (rows.length < 2) return null;
+            const same = rows.every((s) => s.stance?.side === rows[0].stance?.side);
+            if (same) return null;
+            return h("div", { className: "skd-meta skd-hzdiff", "data-hzdiff": "1" },
+              `${T("decHzDiff")}${rows.map((s) => `${s.horizon}${T("unitD")} ${stanceWord(s.stance?.side)}`).join("　")}`);
+          })());
+        })();
+      }
+
     function CanAdd({ code, autoOpen, paid = true, onSwitchFree, narrKey = 0, onNarrConsumed }) {
       const [st, setSt] = React.useState({ loading: true, err: null, data: null });
       // 三种走法那张图的两处交互状态放在这里而不是图内部：图是普通函数，
@@ -4991,100 +5090,18 @@ window.__ModuleLoader__.load({
        * 顺序反了，用户会以为动作是模型给的 —— 那样他换一个模型就会得到另一个结论，
        * 而这恰好是这套东西想避免的事。
        */
-      const decBlock = d?.decision ? (() => {
-        const x = d.decision;
-        const side = x.stance?.side ?? "wait";
-        const tone = side === "build" || side === "add" ? "skd-ana-yes"
-          : side === "trim" || side === "exit" ? "skd-ana-no" : "skd-ana-warn";
-        const r = (v) => (Number.isFinite(v) ? `${v > 0 ? "+" : ""}${v.toFixed(2)}` : "—");
-        return h("div", { className: "skd-ana-sec skd-dec", "data-dec": x.stance?.key ?? "" },
-          h("div", { className: "skd-d-gt" }, T("decTitle")),
-          kv(T("decAction"), stanceWord(side), tone, "d1"),
-          // 改口对比：昨天什么结论、今天为什么变。数据来自宿主算好的 prevView，
-          // 客户端不重算 —— 同一份结论不能在两个地方各算一次
-          (() => {
-            const pv = d.prevView;
-            if (!pv || pv.error || !pv.diff) return null;
-            const dd = pv.diff;
-            return h("div", { className: "skd-meta skd-wc", "data-wc": dd.changed ? "1" : "0" },
-              dd.changed
-                ? fill(T("wcChanged"), `${stanceWord(dd.fromSide) || dd.from || "—"}（${pv.date ?? "—"}）`, stanceWord(dd.toSide) || dd.to || "—")
-                : fill(T("wcSame"), stanceWord(dd.toSide) || dd.to || "—", pv.date ?? "—"),
-              dd.diffs?.length
-                ? h("span", { className: "skd-dim" }, `　${dd.diffs.map((x) => x.text).join("；")}`)
-                : null);
-          })(),
-          kv("", x.stance?.note ?? "", "skd-ana-rule", "d2"),
-          // 长期位置与可执行性：这两条在事实表里已经有了，卡片上也给一行 ——
-          // 同一件事只在一处说，等于没说（144 节同一条约束）
-          d.hist?.day
-            ? h("div", { className: "skd-meta skd-dim", "data-hist": "1" },
-              fill(T("histLine"), `${d.hist.day.years ?? "—"} 年`, `${d.hist.day.pct}`),
-              Number.isFinite(d.hist.day.fromHigh)
-                ? h("span", { className: "skd-dim" }, `　${T("histFromHigh")} ${d.hist.day.fromHigh.toFixed(2)}%`)
-                : null)
-            : null,
-          d.liq
-            ? h("div", { className: "skd-meta skd-dim", "data-liq": "1" },
-              Number.isFinite(d.liq.ratioPct)
-                ? fill(T("liqLine"), `${Math.round(d.liq.avgLots).toLocaleString("zh-CN")} 手`, `${d.liq.ratioPct.toFixed(2)}%`)
-                : fill(T("liqLineNoPos"), `${Math.round(d.liq.avgLots).toLocaleString("zh-CN")} 手`))
-            : null,
-          kv(T("decRisk"), `${px(x.down.price)} → ${px(x.close)}（${Math.abs(x.down.pct).toFixed(2)}%）`, "", "d3"),
-          kv(T("decRatio"), `${x.ratio} : 1　${T("decBeWin")} ${x.ev.beWin}%`, "", "d4"),
-          kv(T("decEv"), `${r(x.ev.point)} R（${r(x.ev.low)} ~ ${r(x.ev.high)}）`, "", "d5"),
-          // 已跌破止损时，期望是按**今天的价**重算的，不等于继续持有的结果。
-          // 不写这一句，「清仓」与「期望 +0.25R」并排摆着就是自相矛盾
-          x.stance?.key === "exit-stop"
-            ? h("div", { className: "skd-meta skd-dim", "data-exit-note": "1" }, T("exitStopNote"))
-            : null,
-          // 仓位上限已经含大盘折扣（事实表 DEC.size 与它是同一个数）。
-          // 折扣来源放在 title 里：数值只给一个，想知道为什么把鼠标放上去
-          kv(T("decSize"),
-            Number.isFinite(x.sizing?.maxPositionPct)
-              ? `${x.sizing.maxPositionPct}%${Number.isFinite(x.sizing?.regimeScale) && x.sizing.regimeScale < 1 ? `（${T("decSizeDisc")} ${x.sizing.regimeScale}×）` : ""}`
-              : "—", "", "d6"),
-          h("div", { className: "skd-meta" }, x.position?.held ? T("decHeld") : T("decEmpty")),
-          x.regime?.veto ? h("div", { className: "skd-meta" }, T("decVeto")) : null,
-          // 事件否决与大盘否决分成两行：一个说事情，一个说环境。
-          // 「多少天内」与「是哪一条」都从数据来，不在文案里写死
-          x.risk?.veto
-            ? h("div", { className: "skd-meta skd-risk" },
-              fill(T("decRiskVeto"),
-                `最近 ${x.risk.days} 天内`,
-                `${x.risk.items?.[0]?.date ?? "—"} 的「${x.risk.items?.[0]?.risk ?? "风险事件"}」`))
-            : null,
-          // 财务否决：不与事件否决混成一行 —— 一个说「眼前有件事」，一个说「这门生意有硬伤」。
-          // 条数从数据来，不在文案里写死
-          x.finance
-            ? h("div", { className: "skd-meta skd-finance" },
-              fill(T("decFinanceBlock"), `${x.finance.hard}`, `${x.finance.hits?.[0]?.text ?? "报表硬伤"}`))
-            : null,
-          // 一致预期：只在付费档才有。正向空间不写（规则里它不改结论），
-          // 负向或不可用要写 —— 「有数据但没用」和「没这份数据」是两件事
-          x.consensus && Number.isFinite(x.consensus.gapPct) && (x.consensus.gapPct <= 0 || !x.consensus.usable)
-            ? h("div", { className: "skd-meta skd-consensus" },
-              fill(T("decConsensus"), `${x.consensus.target}`, `${Math.abs(x.consensus.gapPct)}`))
-            : null,
-          // 修订方向：只有「大幅下调」才写。单份报告不到一成时不写，否则每只票都挂一行噪音
-          x.consensus?.revision?.cut
-            ? h("div", { className: "skd-meta skd-revision" },
-              fill(T("decRevision"),
-                `从 ${x.consensus.revision.from} 改到 ${x.consensus.revision.to} 元`,
-                `${x.consensus.revision.pct > 0 ? "上调" : "下调"} ${Math.abs(x.consensus.revision.pct)}%`))
-            : null,
-          // 三档持有期结论不一致时点出来：不点的话，做三天的人和做两个月的人
-          // 看到的是同一句「暂时不动手」，而这两个人的答案其实不同。
-          // 一致时不画 —— 三个一样的词并排放着只是噪音。
-          (() => {
-            const rows = Array.isArray(x.byHorizon) ? x.byHorizon.filter((s) => s?.ok) : [];
-            if (rows.length < 2) return null;
-            const same = rows.every((s) => s.stance?.side === rows[0].stance?.side);
-            if (same) return null;
-            return h("div", { className: "skd-meta skd-hzdiff", "data-hzdiff": "1" },
-              `${T("decHzDiff")}${rows.map((s) => `${s.horizon}${T("unitD")} ${stanceWord(s.stance?.side)}`).join("　")}`);
-          })());
-      })() : null;
+      // 决策卡抽成组件：它是最要紧的一块，抽出来才能在测试与静态预览里直接渲
+      // （此前只能通过 CanAdd 走一遍 fetch，观感全靠断言猜）
+      const decBlock = d?.decision ? DecisionCard({ d, kv, px }) : null;
+
+      /**
+       * 决策卡：今天该做的、为什么、以及五道门各自有没有开。
+       *
+       * 写成「返回 VNode 的函数」而不是 React 组件：自检与静态预览都是直接走 VNode 树，
+       * 函数组件在那种走法里不会被展开，写 h(DecisionCard) 会让整块凭空消失。
+       *
+       * 数据全从 `d.decision` 读，不自己算任何东西：同一份结论只在决策层算一次。
+       */
 
       /**
        * 个股诊断：外部机构给的四维得分与参照值，画成四条对照条。
@@ -7716,6 +7733,8 @@ window.__ModuleLoader__.load({
       apply,
       __test: {
         QuoteTable, QuoteDetail, IndexStrip, fieldText, stampText,
+        // 决策卡：预览与「改口 / 长期位置 / 可执行性」几行都靠它，必须能单独渲
+        DecisionCard,
         // 解读块：点一次「分析」时它是被 seed 灌进来的，得能单独验「带回来就直接显示」
         NarrBlock, narrStore,
         // 所属板块的悬停说明：拼装逻辑是纯函数，直接喂一份假数据就能断言格式

@@ -94,11 +94,22 @@ console.log('\n── 持仓页该有的块');
     const b = bodyOf(p.html);
     return !/data-sc-hz/.test(b) || !/data-op-row/.test(b) || (b.match(/data-op-bar=/g) ?? []).length !== 3;
   });
+  const noDec = pages.filter((p) => !/data-dec=/.test(bodyOf(p.html)));
+  check('决策卡在每张页上', noDec.length === 0, noDec.slice(0, 4).map((p) => p.code).join(','));
   check('三块都在（走势图 / 四行做法 / 三条可点走法）', missing.length === 0, missing.slice(0, 4).map((p) => p.code).join(','));
   const noClick = heldPages.filter((p) => !/__clickable/.test(p.html));
   check('每张持仓页都有可点元素', noClick.length === 0, noClick.slice(0, 4).map((p) => p.code).join(','));
   const flatRows = pages.filter((p) => !p.held && /data-op-row/.test(bodyOf(p.html)));
   check('空仓页不出现四种做法', flatRows.length === 0, flatRows.slice(0, 4).map((p) => p.code).join(','));
+}
+
+console.log('\n── 已跌破止损时，期望与清仓并排要解释');
+{
+  const exits = pages.filter((p) => /data-dec="exit-stop"/.test(p.html));
+  const missing = exits.filter((p) => !/data-exit-note/.test(p.html));
+  const text = exits.map((p) => textOf(p.html)).join(' ');
+  check('有 exit-stop 的页都带说明', exits.length > 0 && missing.length === 0, `${exits.length} 张，缺 ${missing.length} 张`);
+  check('说明里点出「不等于继续持有的结果」', !exits.length || text.includes('不等于继续持有的结果'), '');
 }
 
 console.log('\n── 样式真的被打包进去');

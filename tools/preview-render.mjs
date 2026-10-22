@@ -199,6 +199,7 @@ export async function renderCard({ code = 'sz002739', held = false } = {}) {
   currentA = A;
 
   const dec = A.decision ?? null;
+  const DecisionCard = mod.__test?.DecisionCard;
   const optTable = mod.__test?.optTable;
   const scenarioChart = mod.__test?.scenarioChart;
   if (!optTable || !scenarioChart) return { ok: false, error: '拿不到 __test.optTable / scenarioChart' };
@@ -220,6 +221,13 @@ export async function renderCard({ code = 'sz002739', held = false } = {}) {
     sel: 'up',
     onSel: () => {},
   });
+  // 决策卡：先渲它（与界面里的顺序一致：结论在下注细节之前）
+  const kv = (label, value, cls, key) => mk('div', { className: 'skd-ana-kv', key: key ?? label },
+    mk('span', { className: 'skd-ana-k' }, label),
+    mk('span', { className: `skd-ana-v ${cls ?? ''}` }, value));
+  const pxOf = (v) => (Number.isFinite(v) ? v.toFixed(2) : '—');
+  const decCard = DecisionCard ? DecisionCard({ d: A, kv, px: pxOf }) : null;
+
   const header = mk('div', { className: 'skd-ana-sec' },
     mk('div', { className: 'skd-d-gt' }, `${code} · ${held ? '持仓视角' : '空仓视角'} · 结论 ${dec?.stance?.key ?? '—'}`),
     mk('div', { className: 'skd-meta' }, dec?.stance?.note ?? ''));
@@ -242,6 +250,7 @@ ${css}
 交互不会真的发生，主题色用兜底值，虚线框标出的是可点元素（宿主里点它换明细）。
 「该做什么」来自模型解读，本页不请求模型，所以显示的是没有解读时的兜底文案。</p>
 ${toHtml(header)}
+${toHtml(decCard)}
 ${toHtml(chart)}
 ${toHtml(table)}
 </div></body></html>`;
