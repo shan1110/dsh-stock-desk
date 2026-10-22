@@ -3755,7 +3755,7 @@ console.log('\n【价格提醒】命中判定与交易时段门禁\n');
               globalThis.fetch = async (url) => {
                 const payload = String(url).includes("/narrate")
                   ? { narration: { summary: "测试摘要" } }
-                  : { ...MIN_ANA, decision: DEC, options };
+                  : { ...MIN_ANA, decision: DEC, options, prevView: { date: "2026-10-21", diff: { changed: true, from: "build-thin", to: "wait-ev", fromSide: "build-trial", toSide: "wait", diffs: [{ key: "ev", text: "期望 0.05R → -0.11R（跨过 0，方向变了）" }] } } };
                 return { ok: true, status: 200, json: async () => ({ ok: true, data: payload }) };
               };
               const m11 = await globalThis.__mountLive(entry, "CanAdd", { code: "sz002739", autoOpen: true });
@@ -3766,6 +3766,14 @@ console.log('\n【价格提醒】命中判定与交易时段门禁\n');
               check("三条走法各一根条", bars0.join(",") === "up,flat,down", bars0.join(","));
               const body0 = JSON.stringify(m11.tree);
               check("点开的面板里有概率与金额", body0.includes("50.2%") && body0.includes("+450"), "");
+              // 改口行：有 prevView 才印，改了口要给「从哪到哪」，没改口也要说「没改」
+              {
+                const withWc = await globalThis.__mountLive(entry, "CanAdd", { code: "sz002739", autoOpen: true });
+                const wc = withWc.all((n) => n.props?.["data-wc"] !== undefined);
+                check("有 prevView 时渲染一行改口对比", wc.length === 1 && wc[0].props["data-wc"] === "1", JSON.stringify(wc.map((x) => x.props["data-wc"])));
+                const txt = JSON.stringify(wc[0]?.children ?? "");
+                check("改口行写出中文从哪到哪（不印英文 key）", /改口/.test(txt) && /（2026-10-21）/.test(txt) && /→/.test(txt) && !/build-thin/.test(txt), txt.slice(0, 90));
+              }
               // 途中：终点金额会把回撤藏起来，所以点开的行还要给「过程中位最深浮亏」
               const mae0 = m11.all((n) => n.props?.["data-op-mae"] !== undefined).map((n) => ({ k: n.props["data-op-mae"], t: JSON.stringify(n.children ?? n.props?.children ?? "") }));
               check("点开的行给了途中最深浮亏（清仓那行不给）", mae0.length === 1 && mae0[0].k === "add", JSON.stringify(mae0.map((x) => x.k)));

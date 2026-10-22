@@ -351,6 +351,8 @@ window.__ModuleLoader__.load({
       // ---- 今日决策与三种走法（2026-10-22）
       decTitle: "今日结论",
       decAction: "今天该做的",
+      wcChanged: "改口：{a} → {b}，原因见右",
+      wcSame: "没改口：仍是 {a}（{b} 也是这样）",
       decRisk: "一个风险单位",
       decRatio: "赔率",
       decBeWin: "盈亏平衡胜率（已扣掉两边都没碰那一档）",
@@ -987,6 +989,8 @@ window.__ModuleLoader__.load({
       // ---- Today's decision and the three paths (2026-10-22)
       decTitle: "Today's call",
       decAction: "What to do",
+      wcChanged: "Changed: {a} → {b}",
+      wcSame: "Unchanged: still {a} (also {b})",
       decRisk: "Risk unit",
       decRatio: "Reward / risk",
       decBeWin: "Break-even win rate (net of the neither-barrier branch)",
@@ -1596,6 +1600,9 @@ window.__ModuleLoader__.load({
 .skd-bar-val { font-size: 10.5px; text-align: right; color: var(--dsw-alias-label-secondary); font-variant-numeric: tabular-nums; }
 /* 今日决策：动作那一行要比其它行显眼，它是整屏唯一的「结论」 */
 .skd-dec .skd-ana-kv { align-items: baseline; }
+/* 改口行：与其它 skd-meta 同字号，次要信息只靠 skd-dim 区分 */
+.skd-wc { display: flex; flex-wrap: wrap; gap: 2px 6px; }
+.skd-wc[data-wc="1"] { color: var(--dsw-alias-label-primary); }
 /* 三种走法：可点的概率条。行本身是按钮，选中态用底色 + 内描边，
    不用边框 —— 加边框会让三行的宽度差一像素，条的长度就不能横向比了 */
 .skd-sc { margin-top: 8px; }
@@ -4981,6 +4988,20 @@ window.__ModuleLoader__.load({
         return h("div", { className: "skd-ana-sec skd-dec", "data-dec": x.stance?.key ?? "" },
           h("div", { className: "skd-d-gt" }, T("decTitle")),
           kv(T("decAction"), stanceWord(side), tone, "d1"),
+          // 改口对比：昨天什么结论、今天为什么变。数据来自宿主算好的 prevView，
+          // 客户端不重算 —— 同一份结论不能在两个地方各算一次
+          (() => {
+            const pv = d.prevView;
+            if (!pv || pv.error || !pv.diff) return null;
+            const dd = pv.diff;
+            return h("div", { className: "skd-meta skd-wc", "data-wc": dd.changed ? "1" : "0" },
+              dd.changed
+                ? fill(T("wcChanged"), `${stanceWord(dd.fromSide) || dd.from || "—"}（${pv.date ?? "—"}）`, stanceWord(dd.toSide) || dd.to || "—")
+                : fill(T("wcSame"), stanceWord(dd.toSide) || dd.to || "—", pv.date ?? "—"),
+              dd.diffs?.length
+                ? h("span", { className: "skd-dim" }, `　${dd.diffs.map((x) => x.text).join("；")}`)
+                : null);
+          })(),
           kv("", x.stance?.note ?? "", "skd-ana-rule", "d2"),
           kv(T("decRisk"), `${px(x.down.price)} → ${px(x.close)}（${Math.abs(x.down.pct).toFixed(2)}%）`, "", "d3"),
           kv(T("decRatio"), `${x.ratio} : 1　${T("decBeWin")} ${x.ev.beWin}%`, "", "d4"),
