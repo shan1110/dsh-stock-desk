@@ -891,6 +891,32 @@ pctConsistency();
   check("持有期：写明三档都试过、挑档本身是一次选择", /三档都算过，挑哪一档本身就是一次选择/.test(text), "");
 }
 
+// 供应面与卖方：没有事件时也要说「查过了，没有」
+{
+  const A = stockA();
+  A.decision = { ...(A.decision ?? {}), pressure: { supply: null, rating: null, support: null } };
+  const text = renderFacts(A).join("\n");
+  check("供应面：事实表里有这一节", text.includes("【供应面与卖方】"), "");
+  check("供应面：没有解禁减持时说「没有」，而不是沉默", /SD\.supply\s+最近 90 天内的公告里没有解禁或减持/.test(text), "");
+  check("供应面：没有看空评级时也说「没有」", /SD\.rating\s+最近 120 天内的研报里没有减持或卖出评级/.test(text), "");
+  check("供应面：没有回购增持时不画那一行", !text.includes("SD.support"), "");
+}
+{
+  const A = stockA();
+  A.decision = {
+    ...(A.decision ?? {}),
+    pressure: {
+      supply: { hit: true, days: 90, items: [{ date: "2026-09-30", risk: "解禁/减持", title: "关于限售股上市流通的公告", ageDays: 22 }], rule: "供给要变多" },
+      rating: { hit: true, days: 120, items: [{ date: "2026-09-01", institution: "某券商", rating: "减持", ageDays: 51 }], rule: "卖方看空" },
+      support: { hit: true, items: [{ date: "2026-10-10", title: "关于回购公司股份的进展公告", ageDays: 12 }], latest: { date: "2026-10-10", title: "关于回购公司股份的进展公告", ageDays: 12 } },
+    },
+  };
+  const text = renderFacts(A).join("\n");
+  check("供应面：解禁那一行带上日期与几天前", /SD\.supply\s+2026-09-30[^\n]*22 天前/.test(text), "");
+  check("供应面：看空评级那一行带上机构与评级", /SD\.rating[^\n]*某券商[^\n]*51 天前/.test(text), "");
+  check("供应面：回购那一行明说只做参照", /SD\.support[^\n]*只做参照/.test(text), "");
+}
+
 console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);
 process.exit(fail ? 1 : 0);
 

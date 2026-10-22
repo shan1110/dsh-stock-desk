@@ -37,6 +37,7 @@ const SUITES = [
   ['test-baserates', '基准率'],
   ['test-indicators', '技术指标'],
   ['test-market', '组合层'],
+  ['test-supply', '供应面'],
   ['test-doc', '文档一致'],
   ['test-e2e', '端到端'],
 ];

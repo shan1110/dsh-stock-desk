@@ -515,5 +515,42 @@ console.log('\n【弱档里再切一刀】相对大盘强度');
   check("持有期：空输入返回空", horizonView({}) === null && horizonView(null) === null, "");
 }
 
+// ------------------------------------------------ 供应面：解禁／减持／看空评级
+//
+// 方向明确（筹码要变多）但强度不定，所以只降一档、不否决 —— 与「立案调查」那条门分开。
+{
+  // 本地夹具：这一块独立于上面那些块的作用域
+  const tree0 = { ok: true, downPrice: 9 };
+  const base = { held: false, close: 10, tree: tree0 };
+  const evOk = { point: 0.3, low: 0.1, beWin: 33 };
+  check("空仓 + 有解禁减持 → 只降成试仓",
+    stanceOf({ ...base, ev: evOk, supplyHit: true }).key === "build-supply");
+  check("解禁减持这一条的动作是「小仓试」，不是「等」",
+    stanceOf({ ...base, ev: evOk, supplyHit: true }).side === "build-trial");
+  check("理由里要说清「供给要变多」，不是「公司出事」",
+    /供给要变多/.test(stanceOf({ ...base, ev: evOk, supplyHit: true }).note));
+  check("空仓 + 有看空评级 → 只降成试仓",
+    stanceOf({ ...base, ev: evOk, ratingHit: true }).key === "build-rating");
+  check("没有供应面压力时不影响结论",
+    stanceOf({ ...base, ev: evOk, supplyHit: false, ratingHit: false }).key === "build");
+  // 顺序：赔率 → 事件 → 财务 → 供应面 → 情绪
+  check("赔率算不过账排在供应面之前",
+    stanceOf({ ...base, ev: { point: -0.1, low: -0.3, beWin: 33 }, supplyHit: true }).key === "wait-ev");
+  check("事件否决排在供应面之前",
+    stanceOf({ ...base, ev: evOk, riskVeto: true, supplyHit: true }).key === "wait-risk-event");
+  check("供应面排在情绪之前（这只票自己的事更贴身）",
+    stanceOf({ ...base, ev: evOk, supplyHit: true, moodWeak: true }).key === "build-supply");
+  check("解禁比看空评级更硬（同时命中时先说解禁）",
+    stanceOf({ ...base, ev: evOk, supplyHit: true, ratingHit: true }).key === "build-supply");
+  // 持有侧：只压「加」，不压「减」
+  const heldBase2 = { held: true, close: 10, exit: { stop: 9 }, hold: { state: "hold" }, plan: { ok: true }, tree: tree0 };
+  check("持有 + 有解禁减持 → 不加仓",
+    stanceOf({ ...heldBase2, ev: evOk, supplyHit: true }).key === "hold-supply");
+  check("持有 + 有看空评级 → 不加仓",
+    stanceOf({ ...heldBase2, ev: evOk, ratingHit: true }).key === "hold-rating");
+  check("持有 + 有解禁减持 + 已破止损 → 仍然先减仓",
+    stanceOf({ ...heldBase2, close: 8, ev: evOk, supplyHit: true }).key === "exit-stop");
+}
+
 console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);
 process.exitCode = fail === 0 ? 0 : 1;
