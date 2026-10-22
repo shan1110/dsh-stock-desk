@@ -19,6 +19,7 @@
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { collectAnalysis, INDEX_CODE } from '../lib/analysis.js';
 import { auditAnalysis } from '../lib/audit.js';
+import { renderFacts } from '../lib/facts.js';
 
 const args = process.argv.slice(2);
 const limitArg = args.find((a) => a.startsWith('--limit='));
@@ -74,6 +75,23 @@ for (const f of picked) {
     const bad = auditAnalysis(r.data) ?? [];
     if (!bad.length) clean++;
     else for (const b of bad) violations.push({ code, held, code2: b.code, msg: b.msg });
+    // ── text-hygiene：文本卫生
+    // 抓三类：① 原始浮点（46.75324675324675%）② 负零（-0.00）③ 同一行把同一个编号印两遍
+    let txt = '';
+    try { txt = renderFacts(r.data).join('\n'); } catch (e) { violations.push({ code, held, code2: 'text-throw', msg: e.message }); }
+    if (txt) {
+      for (const line of txt.split('\n')) {
+        const m1 = line.match(/\d\.\d{5,}/);
+        if (m1) violations.push({ code, held, code2: 'text-float', msg: `原始浮点 ${m1[0]}：${line.trim().slice(0, 70)}` });
+        if (/-0\.00(?![0-9])/.test(line)) violations.push({ code, held, code2: 'text-negzero', msg: `负零 −0.00：${line.trim().slice(0, 70)}` });
+        const ids2 = line.match(/[A-Z]{2,}(?:\.[A-Za-z0-9_]+)+/g) ?? [];
+        const seenLine = new Set();
+        for (const id of ids2) {
+          if (seenLine.has(id)) { violations.push({ code, held, code2: 'text-dup-id', msg: `同一行印了两遍 ${id}：${line.trim().slice(0, 70)}` }); break; }
+          seenLine.add(id);
+        }
+      }
+    }
   }
 }
 
@@ -125,6 +143,15 @@ for (const pc of PAID_CASES) {
   const bad = auditAnalysis(r.data) ?? [];
   if (!bad.length) clean++;
   else for (const b of bad) violations.push({ code: `${pc.code}（付费）`, held: false, code2: b.code, msg: b.msg });
+  { // 付费档文本卫生：付费节的原始浮点最多（PE 分位、增速、目标价）
+    let txt = '';
+    try { txt = renderFacts(r.data).join('\n'); } catch (e) { violations.push({ code: `${pc.code}（付费）`, held: false, code2: 'text-throw', msg: e.message }); }
+    for (const line of txt.split('\n')) {
+      const m1 = line.match(/\d\.\d{5,}/);
+      if (m1) violations.push({ code: `${pc.code}（付费）`, held: false, code2: 'text-float', msg: `原始浮点 ${m1[0]}：${line.trim().slice(0, 70)}` });
+      if (/-0\.00(?![0-9])/.test(line)) violations.push({ code: `${pc.code}（付费）`, held: false, code2: 'text-negzero', msg: `负零 −0.00：${line.trim().slice(0, 70)}` });
+    }
+  }
 }
 
 console.log(`跑了 ${cases} 个用例（空仓 + 持仓 + 付费），完全自洽 ${clean} 个\n`);
