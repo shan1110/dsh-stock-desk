@@ -84,7 +84,32 @@ for (let cut = 120; cut + HORIZON <= day.length; cut += step) {
     if (!path) path = 'flat';
   }
   const tree = (d?.trees ?? []).find((t) => t.horizon === (d?.primaryHorizon ?? 10));
-  rows.push({ cut, date: day[cut - 1].date, side, ret, path, pUpSaid: tree?.pUp ?? null });
+  // 实际 R 用的规则与决策层一致：先到上沿 +赔率 R，先到下沿 -1 R，两边都没碰按期末收盘折算
+  const ratio = Number.isFinite(upPx) && Number.isFinite(downPx) && downPx > 0 && Number.isFinite(d?.close)
+    ? (upPx - d.close) / (d.close - downPx) : null;
+  let realizedR = null;
+  if (Number.isFinite(ratio) && path) {
+    const endIdx = Math.min(day.length - 1, cut + HORIZON - 1);
+    const endClose = day[endIdx].close;
+    const downDist = d.close - downPx;
+    if (path === 'up') realizedR = ratio;
+    else if (path === 'down') realizedR = -1;
+    else realizedR = downDist > 0 ? (endClose - d.close) / downDist : null;
+  }
+  const claimedEv = Number.isFinite(d?.ev?.point) ? d.ev.point : null;
+  // 路上最深浮亏 / 浮盈（从决策那天的收盘算起，按窗口内最低价、最高价）
+  let maePct = null;
+  let mfePct = null;
+  if (Number.isFinite(d?.close) && d.close > 0) {
+    const win = day.slice(cut, Math.min(day.length, cut + HORIZON));
+    if (win.length) {
+      const low = Math.min(...win.map((b) => b.low));
+      const high = Math.max(...win.map((b) => b.high));
+      maePct = ((low - d.close) / d.close) * 100;
+      mfePct = ((high - d.close) / d.close) * 100;
+    }
+  }
+  rows.push({ cut, date: day[cut - 1].date, side, ret, path, pUpSaid: tree?.pUp ?? null, realizedR, claimedEv, maePct, mfePct });
 }
 
 const ok = rows.filter((x) => x.side && Number.isFinite(x.ret));
@@ -144,6 +169,65 @@ if (paths.length >= MIN_N * 2) {
   line('全部样本', paths);
   // 关键：把「当时说的胜率」与「实际先碰上沿的比例」并排，差多少一目了然
   console.log('  （最后一列是当天决策层自己说的「先到上方」概率；与实测并排才知道它准不准）');
+}
+
+// ---- 期望 R：当时说的与事后按同一规则算出来的
+const rs = rows.filter((x) => Number.isFinite(x.realizedR) && Number.isFinite(x.claimedEv));
+if (rs.length >= MIN_N) {
+  const avg = (a) => a.reduce((x, y) => x + y, 0) / a.length;
+  const se = (a) => {
+    const m = avg(a);
+    if (a.length < 2) return null;
+    return Math.sqrt(a.reduce((x, y) => x + (y - m) ** 2, 0) / (a.length - 1) / a.length);
+  };
+  console.log(`\n【期望 R】按同一套规则事后算：先到上沿 +赔率、先到下沿 −1R、都没碰按期末收盘折算`);
+  console.log('结论'.padEnd(12) + '次数'.padStart(6) + '当时说的'.padStart(12) + '实际平均'.padStart(12) + '差'.padStart(10) + '实际的标准误'.padStart(14));
+  const lineR = (label, list) => {
+    const n = list.length;
+    if (n < MIN_N) { console.log(`${label.padEnd(12)}${String(n).padStart(6)}  样本不够`); return; }
+    const said = avg(list.map((x) => x.claimedEv));
+    const real = avg(list.map((x) => x.realizedR));
+    const e = se(list.map((x) => x.realizedR));
+    console.log(`${label.padEnd(12)}${String(n).padStart(6)}`
+      + `${`${said >= 0 ? '+' : ''}${said.toFixed(2)}`.padStart(12)}`
+      + `${`${real >= 0 ? '+' : ''}${real.toFixed(2)}`.padStart(12)}`
+      + `${`${real - said >= 0 ? '+' : ''}${(real - said).toFixed(2)}`.padStart(10)}`
+      + `${(e === null ? '—' : `±${(e * 1.96).toFixed(2)}`).padStart(14)}`);
+  };
+  for (const side of [...new Set(rs.map((x) => x.side))]) lineR(side, rs.filter((x) => x.side === side));
+  lineR('全部样本', rs);
+  const allReal = rs.map((x) => x.realizedR);
+  const allSaid = rs.map((x) => x.claimedEv);
+  const diff = avg(allReal) - avg(allSaid);
+  const seD = Math.sqrt((se(allReal) ?? 0) ** 2 + (se(allSaid) ?? 0) ** 2);
+  console.log(`  总体：实际比当时说的 ${diff >= 0 ? '+' : ''}${diff.toFixed(2)} R，差的标准误 ±${seD.toFixed(2)}，`
+    + `t ≈ ${seD > 0 ? (diff / seD).toFixed(2) : '—'}`);
+  console.log('  （最后一列是实际平均值的 95% 区间半径；它跨过 0 就说明「这条路径本身赚不赚」判不了）');
+}
+
+// ---- 路上要扛多深：最大浮亏的中位与最差一成。这一栏对「该走的时候走」才有话
+const mm = rows.filter((x) => Number.isFinite(x.maePct));
+if (mm.length >= MIN_N) {
+  const q = (a, p) => {
+    const s2 = [...a].sort((x, y) => x - y);
+    const i = Math.min(s2.length - 1, Math.max(0, Math.floor((s2.length - 1) * p)));
+    return s2[i];
+  };
+  console.log(`\n【路上要扛多深】窗口 ${HORIZON} 个交易日，从决策那天的收盘算起`);
+  console.log('结论'.padEnd(12) + '次数'.padStart(6) + '浮亏中位'.padStart(12) + '最差一成'.padStart(12) + '浮盈中位'.padStart(12));
+  const lineM = (label, list) => {
+    const n = list.length;
+    if (n < MIN_N) { console.log(`${label.padEnd(12)}${String(n).padStart(6)}  样本不够`); return; }
+    const mae = list.map((x) => x.maePct);
+    const mfe = list.map((x) => x.mfePct);
+    console.log(`${label.padEnd(12)}${String(n).padStart(6)}`
+      + `${`${q(mae, 0.5).toFixed(2)}%`.padStart(12)}`
+      + `${`${q(mae, 0.1).toFixed(2)}%`.padStart(12)}`
+      + `${`${q(mfe, 0.5).toFixed(2)}%`.padStart(12)}`);
+  };
+  for (const side of [...new Set(mm.map((x) => x.side))]) lineM(side, mm.filter((x) => x.side === side));
+  lineM('全部样本', mm);
+  console.log('  （最差一成 = 第 10 百分位：十次里最难受的那一次大概要扛多深）');
 }
 
 const errs = rows.filter((x) => x.error);
