@@ -3547,6 +3547,23 @@ console.log('\n【价格提醒】命中判定与交易时段门禁\n');
       check('概率图跟着决策块一起出来（三行概率条）',
         m.all((n) => n.props?.className === 'skd-sc-row').length === 3,
         String(m.all((n) => n.props?.className === 'skd-sc-row').length));
+      // 财务否决那一行：付费档判「不行」时，决策块里要看见它，并与「这一步先不动」放在一起
+      {
+        const old2 = globalThis.fetch;
+        try {
+          globalThis.fetch = async (url) => {
+            const payload = String(url).includes('/narrate')
+              ? { narration: { summary: '测试摘要' } }
+              : { ...MIN_ANA, decision: { ...DEC, finance: { verdict: '不行', hard: 2, hits: [{ code: 'z', id: 'BUY.z', text: '破产风险分数 0.74' }] } } };
+            return { ok: true, status: 200, json: async () => ({ ok: true, data: payload }) };
+          };
+          const m2 = await globalThis.__mountLive(entry, 'CanAdd', { code: 'sz002739', autoOpen: true });
+          const body2 = JSON.stringify(m2.tree);
+          check('财务否决时决策块多出一行', m2.all((n) => n.props?.className === 'skd-meta skd-finance').length === 1,
+            String(m2.all((n) => n.props?.className === 'skd-meta skd-finance').length));
+          check('那一行写清几处硬伤与具体那条', body2.includes('2 处硬伤') && body2.includes('破产风险分数 0.74'), '');
+        } finally { globalThis.fetch = old2; }
+      }
     } finally { globalThis.fetch = oldFetch; }
   }
 
@@ -3805,16 +3822,3 @@ console.log('\n【价格提醒】命中判定与交易时段门禁\n');
 // ---- 结论 -----------------------------------------------------------------
 console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);
 process.exitCode = fail === 0 ? 0 : 1;
-
-
-
-
-
-
-
-
-
-
-
-
-
