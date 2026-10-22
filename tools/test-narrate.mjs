@@ -6,7 +6,7 @@
  * 这样跑一次不到一秒，改校验规则时能反复跑。
  */
 import {
-  SYSTEM_PROMPT, buildPrompt, allowedIds, checkText, validateNarration, narrate,
+  SYSTEM_PROMPT, buildPrompt, allowedIds, checkText, validateNarration, narrate, idMenu,
   explainTerms, idLabels, humanize, plainWords, maxReasoningEffort, ADVICE_VERDICT,
 } from '../lib/narrate.js';
 import { outcomeStats } from '../lib/outcome.js';
@@ -1123,6 +1123,26 @@ check('提示词要求线与触发条件必须带数', SYSTEM_PROMPT.includes('K
   check("相似日：标签带日期与之后的涨跌", /2024-01-18/.test(lab10.get("AN.d0") ?? "") && /-11.6%/.test(lab10.get("AN.d0") ?? ""), lab10.get("AN.d0"));
   check("相似日：标签里写明不是概率", /不是概率/.test(lab10.get("AN.d0") ?? ""), "");
   check("相似日：没有案例时一个都不放行", !allowedIds(A).has("AN.d0"), "");
+}
+
+// 编号菜单：模型能说多少，取决于它知道自己有什么
+{
+  const ids = new Set(["DEC.up", "DEC.down", "DEC.edge", "DEC.beWin", "SC.both", "SC.downWorse", "HZ.10", "PV.line", "PV.flow", "DIST.line", "PB.up", "AN.d0", "SD.supply", "LD.line", "S.lo20", "K.stop"]);
+  const menu = idMenu(ids).join("\n");
+  check("菜单：开头写明「只许引用这里出现的编号」", /只许引用这里出现的编号/.test(menu), "");
+  check("菜单：逐类列出结论编号（DEC/SC/HZ/PV/DIST/PB/AN/SD/LD 都在）",
+    ["DEC.", "SC.", "HZ.", "PV.", "DIST.", "PB.", "AN.", "SD.", "LD."].every((g) => menu.includes(`${g.replace(".", "")}：`) || menu.includes(g)), "");
+  check("菜单：每组给一句「这组能说什么」", /今日结论：方向/.test(menu) && /什么情况做什么/.test(menu), "");
+  check("菜单：位置类编号不进菜单（它们由事实表行负责）", !/S\.lo20/.test(menu) && !/K\.stop/.test(menu), "");
+  check("菜单：之前「放行了但提示词没提」的编号现在都出现了",
+    ["DEC.up", "DEC.edge", "AN.d0", "PV.line", "DIST.line", "HZ.10", "PB.up", "SD.supply", "LD.line"].every((x) => menu.includes(x)), "");
+  check("菜单：没有编号时为空", idMenu(new Set()).length === 0 && idMenu(undefined).length === 0, "");
+
+  const prompt = buildPrompt("【今日结论】表", { side: "wait", ids });
+  check("菜单：接进了提示词", prompt.includes("今天能引用的编号") && prompt.includes("DEC.up"), "");
+  check("菜单：没给编号时提示词里不出现这一节", !buildPrompt("【今日结论】表", {}).includes("今天能引用的编号"), "");
+  check("菜单：菜单在决定性规则之前（先给材料再给约束）",
+    prompt.indexOf("今天能引用的编号") < prompt.indexOf("请按下面的 JSON 结构输出"), "");
 }
 
 console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);
