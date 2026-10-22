@@ -198,6 +198,10 @@ window.__ModuleLoader__.load({
       narrAdvT: "五问",
       narrGateHead: "报表层判定",
       narrDowngraded: "模型原本写得更乐观，已按报表层下调",
+      // 卖点的脚注与买点分开：两者判的不是同一件事（「贵到不该买」不等于「公司变坏」）
+      narrSellGateHead: "公司层面判定",
+      narrSellDowngraded: "模型原本写得更乐观，已按公司层面下调",
+      narrSellGateHits: "命中 {n} 条基本面恶化",
       advBuy: "能不能买",
       advAdd: "能不能加仓",
       advSell: "该不该卖",
@@ -589,6 +593,9 @@ window.__ModuleLoader__.load({
       narrAdvT: "Five questions",
       narrGateHead: "Statement-level gate",
       narrDowngraded: "model was more optimistic; lowered to match the statements",
+      narrSellGateHead: "Business-level gate",
+      narrSellDowngraded: "model was more optimistic; lowered to match the business",
+      narrSellGateHits: "{n} signs of deterioration",
       advBuy: "Buy at this price?",
       advAdd: "Add to it?",
       advSell: "Sell or hold?",
@@ -2993,7 +3000,18 @@ window.__ModuleLoader__.load({
                     st.data?.buyGate ? h("div", { className: "skd-adv-gate", "data-tone": st.data.buyGate.tone ?? "" },
                       h("span", null, T("narrGateHead")),
                       h("span", { className: `skd-adv-v ${advTone(st.data.buyGate.verdict)}` }, st.data.buyGate.verdict),
-                      st.data.downgraded ? h("span", { className: "skd-adv-gate-n" }, T("narrDowngraded")) : null) : null) : null,
+                      // 只有买点（含连带压下来的加仓）被压才说这句；卖点被压归下面那条
+                      (st.data.downgraded ?? 0) - (st.data.downgradedSell ?? 0) > 0
+                        ? h("span", { className: "skd-adv-gate-n" }, T("narrDowngraded")) : null) : null,
+                    // 卖点的结论只看公司有没有实质变坏，与价格无关。单独一行，因为
+                    // 「贵到不该买」和「公司变坏」是两件事，合并会把两种意思搅在一起
+                    st.data?.sellGate?.applicable ? h("div", { className: "skd-adv-gate", "data-tone": st.data.sellGate.tone ?? "" },
+                      h("span", null, T("narrSellGateHead")),
+                      h("span", { className: `skd-adv-v ${advTone(st.data.sellGate.verdict)}` }, st.data.sellGate.verdict),
+                      st.data.sellGate.hard >= 2
+                        ? h("span", { className: "skd-adv-gate-n" }, fill(T("narrSellGateHits"), st.data.sellGate.hard)) : null,
+                      st.data.downgradedSell > 0
+                        ? h("span", { className: "skd-adv-gate-n" }, T("narrSellDowngraded")) : null) : null) : null,
                   n.why.length ? h("div", { className: "skd-narr-g" },
                     h("div", { className: "skd-narr-gt" }, T("narrWhyT")),
                     ...n.why.map((s, i) => h("div", { className: "skd-narr-li", key: `w${i}` }, s))) : null,

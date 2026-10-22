@@ -184,6 +184,70 @@ const ids = allowedIds(A);
     String(run('不行', '可以', '可以').downgraded));
 }
 
+// ------------------------------------------------ 五问：该不该卖的下限也由代码压
+// 与 buy 不是同一件事：buy 的上限来自「报表硬伤」，sell 的下限来自「公司是否在实质变坏」。
+// 就算 buyGate 说可以，只要 sellGate 说公司在变坏，sell 也不许写「继续拿」。
+{
+  const adviceOf = (sell) => ({
+    summary: '测试',
+    why: [],
+    observations: [],
+    glossary: {},
+    caveat: '',
+    advice: [{ q: 'sell', verdict: sell, text: '公司层面与价格层面分开说' }],
+  });
+  const run = (gate, sell) => validateNarration(JSON.stringify(adviceOf(sell)), ids, { sellGate: gate });
+  const verdictOf = (r) => r.narration.advice.find((a) => a.q === 'sell')?.verdict;
+
+  check('公司层面说「分批减」时，sell 写「继续拿」被压成「分批减」', verdictOf(run('分批减', '继续拿')) === '分批减');
+  check('公司层面说「该卖」时，sell 的「继续拿」被压成「该卖」', verdictOf(run('该卖', '继续拿')) === '该卖');
+  check('公司层面说「该卖」时，sell 写「分批减」也压到「该卖」', verdictOf(run('该卖', '分批减')) === '该卖');
+  check('公司层面说「继续拿」时，sell 写「分批减」保留（更保守是允许的）',
+    verdictOf(run('继续拿', '分批减')) === '分批减' && run('继续拿', '分批减').downgraded === 0);
+  check('公司层面说「数据不够」时不参与比较（它不是「好」也不是「差」）',
+    verdictOf(run('数据不够', '继续拿')) === '继续拿', String(verdictOf(run('数据不够', '继续拿'))));
+  check('没传 sellGate 时行为与以前一致', verdictOf(run(undefined, '继续拿')) === '继续拿');
+  check('卖点被压也计入 downgraded', run('分批减', '继续拿').downgraded === 1,
+    String(run('分批减', '继续拿').downgraded));
+
+  // 两个 gate 各管各的：buy 的下限不能顺手把 sell 也压掉，反之亦然
+  const both = (buy, sell, bg, sg) => validateNarration(JSON.stringify({
+    summary: '测试', why: [], observations: [], glossary: {}, caveat: '',
+    advice: [{ q: 'buy', verdict: buy, text: '买点' }, { q: 'sell', verdict: sell, text: '卖点' }],
+  }), ids, { buyGate: bg, sellGate: sg });
+  const bv = (r, q) => r.narration.advice.find((a) => a.q === q)?.verdict;
+  check('buyGate 不压 sell', bv(both('可以', '继续拿', '不行', '继续拿'), 'sell') === '继续拿');
+  check('sellGate 不压 buy', bv(both('可以', '继续拿', '可以', '该卖'), 'buy') === '可以');
+  check('两个都触发时各压一条', both('可以', '继续拿', '不行', '该卖').downgraded === 2,
+    String(both('可以', '继续拿', '不行', '该卖').downgraded));
+}
+
+// ------------------------------------------------ 卖点编号：白名单与标签
+{
+  const sellGate = {
+    applicable: true,
+    verdict: '分批减',
+    hard: 2,
+    hits: [
+      { code: 'turnLoss', id: 'SELL.turnLoss', text: '上一期还是盈利，这一期变成亏损' },
+      { code: 'cfo', id: 'SELL.cfo', text: '经营现金流为负' },
+    ],
+  };
+  const A3 = { ...A, sellGate };
+  const ids3 = allowedIds(A3);
+  check('sellGate 的结论与每条证据进白名单',
+    ids3.has('SELL.verdict') && ids3.has('SELL.turnLoss') && ids3.has('SELL.cfo'));
+  check('恶化两条以上才给 SELL.count', ids3.has('SELL.count'));
+  check('只有一条时不放 SELL.count', !allowedIds({ ...A, sellGate: { ...sellGate, hard: 1 } }).has('SELL.count'));
+  check('没有持仓（sellGate 为 null）时 SELL 编号不进白名单',
+    !allowedIds({ ...A, sellGate: null }).has('SELL.verdict'));
+
+  const lb = idLabels({ levels: { items: [] }, rows: [], baselines: [], sellGate });
+  check('卖点标签写清「公司是否在变坏」', /公司是否在变坏/.test(lb.get('SELL.verdict') ?? ''), lb.get('SELL.verdict'));
+  check('证据标签原样带出', lb.get('SELL.turnLoss') === '上一期还是盈利，这一期变成亏损', lb.get('SELL.turnLoss'));
+  check('SELL.count 说清几条', /2 条/.test(lb.get('SELL.count') ?? ''), lb.get('SELL.count'));
+}
+
 // ------------------------------------------------ 术语兜底（用户：术语太多，对小白不友好）
 {
   const n1 = validateNarration(JSON.stringify({

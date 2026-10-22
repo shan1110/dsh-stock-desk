@@ -17,7 +17,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   parseValuationFin, parseProfit, parseGrowth, parseStrength, parseBasic,
-  parseTables, parseInst, parseNotices, peerRank, financeVerdicts, isFinancial, buyGate,
+  parseTables, parseInst, parseNotices, peerRank, financeVerdicts, isFinancial, buyGate, sellGate,
 } from '../lib/finance.js';
 
 const RAW = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '.probe', 'raw');
@@ -102,6 +102,11 @@ console.log('\n【parseTables】中报是累计口径，Q2 单季必须自己减
     `${(t.singleQuarter.netProfit / 1e8).toFixed(2)} 亿`);
   check('Q2 单季营收 ≈ 317.47 亿', near(t.singleQuarter.revenue / 1e8, 317.47, 0.05),
     `${(t.singleQuarter.revenue / 1e8).toFixed(2)} 亿`);
+  // 上一期只留「由盈转亏」判据要用的三项。601127 是「一季度赚、中报亏」，
+  // 只看中报累计的负数会把它读成「一直亏」。
+  check('上一期是一季报（2026-03-31），净利 +6.11 亿',
+    t.prev?.period === '2026-03-31' && t.prev?.type === 'Q1' && near(t.prev.netProfit / 1e8, 6.105, 0.01),
+    `${t.prev?.period} ${t.prev?.type} ${(t.prev?.netProfit / 1e8).toFixed(2)} 亿`);
   check('经营现金流 −123.76 亿', near(t.cash.cfo / 1e8, -123.76, 0.05), `${(t.cash.cfo / 1e8).toFixed(2)} 亿`);
   check('现金从 483.63 亿掉到 144.38 亿', near(t.cash.cashBegin / 1e8, 483.63, 0.05) && near(t.cash.cashEnd / 1e8, 144.38, 0.05),
     `${(t.cash.cashBegin / 1e8).toFixed(2)} → ${(t.cash.cashEnd / 1e8).toFixed(2)} 亿`);
@@ -327,6 +332,131 @@ console.log('\n【buyGate】能不能买的财务层判定');
   check('只有公告数据没有财报时也算数据不够', buyGate({ notices: { hit: false } }).verdict === '数据不够');
   check('结论只出现在 buy 的词表里（可以/等一下/不行/数据不够）',
     ['可以', '等一下', '不行', '数据不够'].includes(bad.verdict) && ['可以', '等一下', '不行', '数据不够'].includes(one.verdict));
+}
+
+console.log('\n【sellGate】该不该卖的财务层判定');
+{
+  /** 601127 那套报表：由盈转亏、现金流负、Z 低、留存收益负、机构大幅下修 */
+  const mkIv = (over = {}) => ({
+    notices: { hit: false, st: 1 },
+    financial: false,
+    reports: { latest: { epsCutPct: -81.6 } },
+    fin: {
+      growth: { revGrowth: 12.92, epsGrowth: -12.14 },
+      strength: { zScore: 1.1344 },
+      tables: {
+        income: { period: '2026-06-30', netProfit: -21.92e8 },
+        prev: { period: '2026-03-31', netProfit: 6.11e8 },
+        singleQuarter: { period: '2026-06-30', netProfit: -28.03e8 },
+        cash: { cfo: -123.76e8 },
+        balance: { totalAssets: 1283.54e8, totalLiabilities: 877.1e8, retainedEarnings: -20.86e8 },
+      },
+    },
+    ...over,
+  });
+  /** 一份「公司没变坏」的对照：一直赚钱、现金流为正、Z 高、留存收益厚、预期没下调 */
+  const healthy = {
+    notices: { hit: false, st: 1 },
+    financial: false,
+    reports: { latest: { epsCutPct: 2 } },
+    fin: {
+      strength: { zScore: 4.2 },
+      tables: {
+        income: { period: '2026-06-30', netProfit: 30e8 },
+        prev: { period: '2026-03-31', netProfit: 12e8 },
+        cash: { cfo: 25e8 },
+        balance: { retainedEarnings: 400e8 },
+      },
+    },
+  };
+  const HELD = { held: true, cost: 42.05, shares: 100 };
+
+  // 没有持仓：这一问不适用，不能给出「该卖」或「继续拿」
+  const none = sellGate(mkIv(), { held: false });
+  check('没有持仓 → applicable:false 且不给结论', none.applicable === false && none.verdict === null, String(none.verdict));
+  check('没有持仓时的说明说清「不是该卖也不是继续拿」', /不是「该卖」也不是「继续拿」/.test(none.note), none.note.slice(0, 30));
+
+  const bad = sellGate(mkIv(), HELD);
+  check('601127 那套报表判「分批减」', bad.verdict === '分批减', `${bad.verdict}（恶化 ${bad.hard} 条）`);
+  check('五条恶化证据都被数到', bad.hard === 5, String(bad.hard));
+  check('理由里包含由盈转亏、现金流、Z 分数、留存收益、预期下修',
+    ['turnLoss', 'cfo', 'z', 'retained', 'epsCut'].every((c) => bad.codes.includes(c)), bad.codes.join(','));
+  check('每条证据都带一个 SELL 编号', bad.hits.every((h) => h.id.startsWith('SELL.')), bad.hits.map((h) => h.id).join(','));
+  check('说明里写清「公司层面在变坏」不等于「股价会跌」', /不是「股价会跌」/.test(bad.note), bad.note.slice(0, 40));
+  check('由盈转亏那条把上一期与单季都写出来', /还是盈利 6\.11 亿.*变成亏损 21\.92 亿.*单季亏 28\.03 亿/.test(bad.hits.find((h) => h.code === 'turnLoss')?.text ?? ''),
+    bad.hits.find((h) => h.code === 'turnLoss')?.text);
+  // 「亏损 −21.92 亿」是双负号，读起来像又赚回来了
+  check('亏损金额不写成双负号', !/亏损 -/.test(bad.hits.find((h) => h.code === 'turnLoss')?.text ?? ''));
+
+  // 一票否决：ST 命中不数别的
+  const st = sellGate(mkIv({ notices: { hit: true, st: 3 } }), HELD);
+  check('ST 命中直接判「该卖」且只给一条理由', st.verdict === '该卖' && st.codes.length === 1 && st.codes[0] === 'st',
+    st.codes.join(','));
+  check('ST 的说明是「先退出再想」', /先退出再想/.test(st.note), st.note.slice(0, 30));
+
+  // 只有由盈转亏一条：够不上「减」，判继续拿并盯着它
+  const one = sellGate({
+    ...healthy,
+    fin: {
+      strength: { zScore: 4.2 },
+      tables: {
+        income: { period: '2026-06-30', netProfit: -3e8 },
+        prev: { period: '2026-03-31', netProfit: 2e8 },
+        cash: { cfo: 5e8 },
+        balance: { retainedEarnings: 40e8 },
+      },
+    },
+  }, HELD);
+  check('只有一条恶化 → 继续拿', one.verdict === '继续拿' && one.hard === 1, `${one.verdict}，${one.hard} 条`);
+  check('一条时说明写「下一份财报要重点核对」', /下一份财报要重点核对/.test(one.note), one.note.slice(0, 30));
+
+  // 一直亏不能被读成「由盈转亏」：上一期也是负的
+  const always = sellGate({
+    ...healthy,
+    fin: {
+      strength: { zScore: 4.2 },
+      tables: {
+        income: { period: '2026-06-30', netProfit: -3e8 },
+        prev: { period: '2026-03-31', netProfit: -2e8 },
+        cash: { cfo: 5e8 },
+        balance: { retainedEarnings: 40e8 },
+      },
+    },
+  }, HELD);
+  check('上一期也是亏的 → 不算「由盈转亏」', !always.codes.includes('turnLoss'), always.codes.join(',') || '（无）');
+  check('一直亏但现金流与偿债都正常 → 继续拿', always.verdict === '继续拿', `${always.verdict}，${always.hard} 条`);
+
+  // 金融业：Z 分数不参与（银行本来就低）
+  const bank = sellGate({
+    ...healthy,
+    financial: true,
+    fin: {
+      strength: { zScore: 0.12 },
+      tables: {
+        income: { period: '2026-06-30', netProfit: 40e8 },
+        prev: { period: '2026-03-31', netProfit: 20e8 },
+        cash: { cfo: 30e8 },
+        balance: { retainedEarnings: 2000e8 },
+      },
+    },
+  }, HELD);
+  check('金融业不因 Z 分数低而判恶化', !bank.codes.includes('z') && bank.hard === 0, bank.codes.join(',') || '（无）');
+
+  // 预期下修是「别人的判断」，措辞要写明
+  const onlyCut = sellGate({
+    ...healthy,
+    reports: { latest: { epsCutPct: -50 } },
+  }, HELD);
+  check('只有预期下修一条 → 继续拿', onlyCut.verdict === '继续拿' && onlyCut.codes[0] === 'epsCut', onlyCut.codes.join(','));
+  check('预期下修写明「是别人的预期，不是事实」', /别人的预期/.test(onlyCut.hits[0]?.text ?? ''), onlyCut.hits[0]?.text);
+
+  const clean = sellGate(healthy, HELD);
+  check('报表干净 → 继续拿且没有理由', clean.verdict === '继续拿' && clean.codes.length === 0, clean.codes.join(',') || '（无）');
+  check('没有恶化证据时仍提醒「不等于股价不会跌」', /不等于股价不会跌/.test(clean.note), clean.note.slice(0, 30));
+
+  check('没有财务数据 → 数据不够', sellGate(null, HELD).verdict === '数据不够' && sellGate({}, HELD).verdict === '数据不够');
+  check('结论只出现在 sell 的词表里（该卖/分批减/继续拿/数据不够）',
+    ['该卖', '分批减', '继续拿', '数据不够'].includes(bad.verdict) && ['该卖', '分批减', '继续拿', '数据不够'].includes(clean.verdict));
 }
 
 console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);

@@ -2756,6 +2756,17 @@ console.log('\n【价格提醒】命中判定与交易时段门禁\n');
   check('通知已开启时写明「仅交易时段」', barText.includes('仅交易时段'), barText);
 }
 
+// ---- 卖点脚注：买点与公司层面各说各的 -------------------------------------
+// 两条脚注回答的不是同一件事：报表层说「该不该用买这个动作」，公司层面说
+// 「这家公司还在不在变坏」。混成一条会让「贵到不该买」被读成「公司烂了」。
+{
+  check('五问下有「报表层」与「公司层面」两条脚注',
+    /T\("narrGateHead"\)/.test(SRC) && /T\("narrSellGateHead"\)/.test(SRC));
+  check('公司层面那条只在有持仓（applicable）时渲染', /sellGate\?\.applicable/.test(SRC));
+  check('买点脚注用「总数 − 卖点被压数」，不把卖点的下调算到买点头上',
+    /downgradedSell \?\? 0\) > 0/.test(SRC) && !/st\.data\.downgraded \? h\("span"/.test(SRC));
+}
+
 // ---- 结论 -----------------------------------------------------------------
 console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);
 process.exitCode = fail === 0 ? 0 : 1;
