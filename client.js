@@ -333,6 +333,8 @@ window.__ModuleLoader__.load({
       anaExpand: "展开全部",
       anaCollapse: "收起",
       anaHist: "历史形态频率",
+      anaBarLegend: "柱长＝上涨占比　竖线＝基准",
+      hintAnaBar: "柱长比竖线长多少，就是这条形态相对基准高出的部分；短多少就是劣势。样本量与区间在下面表里。",
       anaLevels: "位置表",
       anaBaseShort: "基准",
       anaWhy: "历史频率不等于未来概率；区间跨过基准的格子等于没有信号。",
@@ -781,6 +783,8 @@ window.__ModuleLoader__.load({
       anaExpand: "Show all",
       anaCollapse: "Collapse",
       anaHist: "Pattern frequencies",
+      anaBarLegend: "Bar = up share　Line = baseline",
+      hintAnaBar: "How far the bar passes the line is the edge over baseline; shorter means a disadvantage. Sample size and interval are in the table below.",
       anaLevels: "Levels",
       anaBaseShort: "base",
       anaWhy: "Frequency is not probability; a CI that straddles the base rate is no signal.",
@@ -1181,6 +1185,17 @@ window.__ModuleLoader__.load({
 .skd-ana-tbl th:first-child { text-align: left; }
 .skd-ana-tbl td { text-align: right; padding: 2px 4px; border-top: 1px solid var(--dsw-alias-border-l1); }
 .skd-ana-tbl td:first-child { text-align: left; }
+/* 频率柱状图：柱子按结论上色；基准竖线用虚线，避免和柱子的边混成一条 */
+.skd-bars { margin: 4px 0 6px; }
+.skd-bars-hd { font-size: 10.5px; color: var(--dsw-alias-label-secondary); padding-bottom: 3px; }
+.skd-bar-row { display: grid; grid-template-columns: 118px 1fr 46px; align-items: center; gap: 6px; padding: 1px 0; }
+.skd-bar-name { font-size: 11px; color: var(--dsw-alias-label-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.skd-bar-track { position: relative; height: 10px; border-radius: 3px; background: var(--dsw-alias-bg-layer-2); }
+.skd-bar-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; background: var(--dsw-alias-label-secondary); }
+.skd-bar-row[data-judge="pos"] .skd-bar-fill { background: var(--dsw-alias-state-success-primary); }
+.skd-bar-row[data-judge="neg"] .skd-bar-fill { background: var(--dsw-alias-state-error-primary); }
+.skd-bar-base { position: absolute; top: -2px; bottom: -2px; width: 0; border-left: 1px dashed var(--dsw-alias-label-secondary); }
+.skd-bar-val { font-size: 10.5px; text-align: right; color: var(--dsw-alias-label-secondary); font-variant-numeric: tabular-nums; }
 .skd-ana-lv { display: grid; grid-template-columns: 1fr 56px 56px; align-items: baseline; gap: 6px; font-size: 11px; padding: 1px 0; }
 .skd-ana-lvname { color: var(--dsw-alias-label-primary); }
 .skd-ana-sub2 { font-size: 11px; color: var(--dsw-alias-label-secondary); margin: 4px 0 1px; }
@@ -3838,8 +3853,34 @@ window.__ModuleLoader__.load({
 
       // ---- 第 3 层：原始表 ---------------------------------------------------------------
       const rows = d ? d.rows.filter((r) => r.judge === "pos" || r.judge === "neg" || r.cond === d.primary) : [];
+      /**
+       * 柱状图：柱长是「上涨占比」，竖线是这条形态的基准。
+       *
+       * 图回答「比基准高还是低」，表回答「样本多少、区间多宽」—— 两件事，都要。
+       * 先前的教训是把 12 行频率表直接摊出来，用户读不出哪条算优势。
+       */
+      const bars = d && raw && rows.length > 0 ? h("div", { className: "skd-bars" },
+        h("div", { className: "skd-bars-hd" },
+          h("span", null, T("anaBarLegend")),
+          h(Hint, { text: T("hintAnaBar") })),
+        ...rows.map((r) => {
+          const up = Number.isFinite(r.upPct) ? Math.max(0, Math.min(100, r.upPct)) : null;
+          const base = Number.isFinite(r.base) ? Math.max(0, Math.min(100, r.base)) : null;
+          const span = `${COND_NAME(r.cond)} · ${T("anaHold")} ${r.horizon}${r.period === "week" ? T("unitW") : T("unitD")}`;
+          return h("div", { className: "skd-bar-row", key: `b${r.id}`, "data-judge": r.judge ?? "" },
+            h("span", { className: "skd-bar-name", title: span },
+              `${COND_NAME(r.cond)} ${r.horizon}${r.period === "week" ? T("unitW") : T("unitD")}`),
+            h("span", { className: "skd-bar-track" },
+              up === null ? null : h("span", { className: "skd-bar-fill", style: { width: `${up}%` } }),
+              base === null ? null : h("span", {
+                className: "skd-bar-base", style: { left: `${base}%` },
+                title: `${T("anaBaseCol")} ${pct(base)}`,
+              })),
+            h("span", { className: "skd-bar-val" }, pct(r.upPct)));
+        })) : null;
       const hist = d && raw ? h("div", { className: "skd-ana-sec" },
         h("div", { className: "skd-d-gt" }, T("anaHist")),
+        bars,
         h("table", { className: "skd-ana-tbl" },
           h("thead", null, h("tr", null,
             h("th", null, T("anaColWhat")), h("th", { title: T("hintAnaWin") }, T("anaWinCol")),

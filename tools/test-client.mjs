@@ -2741,6 +2741,16 @@ if (globalThis.__mountLive) {
       await m3.click(rawBtn);
       const t3 = txt(m3);
       check('能不能加仓：再展开才出历史形态频率表', t3.includes('历史形态频率'));
+      // 柱状图：图回答「比基准高多少」，表回答「样本多少、区间多宽」
+      const barRows = m3.all((n) => String(n.props?.className ?? '') === 'skd-bar-row');
+      check('频率图：每条命中形态一根柱', barRows.length >= 1, String(barRows.length));
+      check('频率图：每根柱都画了基准竖线',
+        barRows.every((r) => collectEls(r, []).some((c) => String(c.props?.className ?? '') === 'skd-bar-base')),
+        String(barRows.length));
+      check('频率图：优势形态的柱子有 data-judge 标记',
+        barRows.some((r) => r.props?.['data-judge'] === 'pos' || r.props?.['data-judge'] === 'neg'),
+        JSON.stringify(barRows.map((r) => r.props?.['data-judge'])));
+      check('频率图：注明柱与竖线各代表什么', t3.includes('柱长') && t3.includes('基准'), '');
       check('能不能加仓：表头用「形态」而不是 id', t3.includes('形态') && t3.includes('结论'));
       check('能不能加仓：表里带区间与样本量', t3.includes('49~77%') && t3.includes('83'));
       check('能不能加仓：位置表按「现价下方 / 上方」分组',
