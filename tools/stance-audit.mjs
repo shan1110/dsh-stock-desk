@@ -109,7 +109,10 @@ for (let cut = 120; cut + HORIZON <= day.length; cut += step) {
       mfePct = ((high - d.close) / d.close) * 100;
     }
   }
-  rows.push({ cut, date: day[cut - 1].date, side, ret, path, pUpSaid: tree?.pUp ?? null, realizedR, claimedEv, maePct, mfePct });
+  // 计划进场价（回踩均线那一档）：产品说的是「等回踩再买」，不是「按收盘买」——
+  // 用收盘价检验它，等于检验一个它没主张过的东西
+  const planPx = Number.isFinite(r.data?.entry?.ma20) ? r.data.entry.ma20 : null;
+  rows.push({ cut, date: day[cut - 1].date, side, ret, path, pUpSaid: tree?.pUp ?? null, realizedR, claimedEv, maePct, mfePct, planPx, closePx: d?.close ?? null });
 }
 
 const ok = rows.filter((x) => x.side && Number.isFinite(x.ret));
@@ -229,6 +232,81 @@ if (mm.length >= MIN_N) {
   lineM('全部样本', mm);
   console.log('  （最差一成 = 第 10 百分位：十次里最难受的那一次大概要扛多深）');
 }
+
+// ---- 回踩进场 vs 收盘进场：只比「动手类」那些天
+// 产品的主张是「等回踩到计划价再买」。用收盘价检验它是不公平的口径：
+// 若回踩进场明显更好，那说明结论本身没那么糟，是我的检验方式不对。
+const FILL_WIN = 5;
+const pickActions = (list) => list.filter((x) => Number.isFinite(x.planPx) && Number.isFinite(x.closePx));
+const pullbackStats = (list) => {
+  const out = [];
+  for (const x of list) {
+    let fillIdx = null;
+    let fillPx = null;
+    for (let k = 1; k <= FILL_WIN; k++) {
+      const b = day[x.cut - 1 + k];
+      if (!b) break;
+      if (b.low <= x.planPx) {
+        fillIdx = x.cut - 1 + k;
+        // 开盘就低于计划价时按开盘成交（跳空不占便宜），否则按计划价成交
+        fillPx = b.open <= x.planPx ? b.open : x.planPx;
+        break;
+      }
+    }
+    if (fillIdx === null) { out.push({ ...x, filled: false }); continue; }
+    const exitIdx = Math.min(day.length - 1, fillIdx + HORIZON - 1);
+    const exitPx = day[exitIdx].close;
+    out.push({
+      ...x,
+      filled: true,
+      retFromFill: ((exitPx - fillPx) / fillPx) * 100,
+      retFromClose: ((exitPx - x.closePx) / x.closePx) * 100,
+      fillLag: fillIdx - (x.cut - 1),
+    });
+  }
+  return out;
+};
+const avg = (a) => a.reduce((x, y) => x + y, 0) / a.length;
+const sdOf = (a) => {
+  if (a.length < 2) return null;
+  const m = avg(a);
+  return Math.sqrt(a.reduce((x, y) => x + (y - m) ** 2, 0) / (a.length - 1));
+};
+
+/**
+ * 回踩进场 vs 收盘进场。
+ *
+ * 产品的主张是「等回踩到计划价再买」。用收盘价检验它是不公平的口径：
+ * 若回踩进场明显更好，那说明结论本身没那么糟，是检验方式不对。
+ *
+ * 但必须两组都算：若「等待」那些天回踩进场也一样更好，那这个好处与结论无关，
+ * 只是「在上涨行情里买回调」的通用效应 —— 那样就不能算结论的功劳。
+ */
+const report = (label, list) => {
+  const acts = pickActions(list);
+  if (acts.length < MIN_N) { console.log(`\n【${label}】样本不足 ${acts.length} 次`); return; }
+  const pb = pullbackStats(acts);
+  const filled = pb.filter((x) => x.filled);
+  console.log(`\n【${label}】${acts.length} 次，回踩窗口 ${FILL_WIN} 天，持有 ${HORIZON} 天`);
+  console.log(`  等到了 ${filled.length} 次（${((filled.length / acts.length) * 100).toFixed(0)}%），等不到就不交易`);
+  if (filled.length < MIN_N) { console.log("    等到的次数不足，不给对比"); return; }
+  const rf = filled.map((x) => x.retFromFill);
+  const rc = filled.map((x) => x.retFromClose);
+  console.log(`    回踩进场：平均 ${avg(rf).toFixed(2)}%，涨的比例 ${((rf.filter((x) => x > 0).length / rf.length) * 100).toFixed(0)}%`);
+  console.log(`    收盘进场：平均 ${avg(rc).toFixed(2)}%，涨的比例 ${((rc.filter((x) => x > 0).length / rc.length) * 100).toFixed(0)}%`);
+  const diffs = filled.map((x) => x.retFromFill - x.retFromClose);
+  const d2 = avg(diffs);
+  const sd = sdOf(diffs);
+  const se = sd ? sd / Math.sqrt(diffs.length) : null;
+  console.log(`    回踩比收盘 ${d2 >= 0 ? "好" : "差"} ${Math.abs(d2).toFixed(2)} 个百分点`
+    + `（配对差 ±${se === null ? "—" : se.toFixed(2)}，t ≈ ${se ? (d2 / se).toFixed(2) : "—"}）`);
+};
+
+const actionRows = rows.filter((x) => ["build", "build-trial", "add"].includes(x.side));
+const waitRows = rows.filter((x) => x.side === "wait");
+report("动手类：等回踩再买 vs 按收盘买", actionRows);
+report("等待类：同样两种进场方式（对照）", waitRows);
+console.log("  （两组都算的原因：若等待类也一样更好，那好处与结论无关，只是「买回调」的通用效应）");
 
 const errs = rows.filter((x) => x.error);
 if (errs.length) console.log(`\n算不出来的 ${errs.length} 个（第一个：${errs[0].error}）`);
