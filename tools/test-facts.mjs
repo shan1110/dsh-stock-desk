@@ -12,6 +12,7 @@
 import { renderFacts, decisionLines, watchLines } from '../lib/facts.js';
 import { compareOptions } from '../lib/options.js';
 import { briefing } from '../lib/briefing.js';
+import { auditAnalysis, auditLine } from '../lib/audit.js';
 import { allowedIds, idLabels } from '../lib/narrate.js';
 
 let pass = 0;
@@ -145,7 +146,72 @@ console.log('\n【四种做法的对比】');
 {
   console.log('\n【一句话】总起句');
 {
-  const A = stockA();
+  console.log('\n【一屏自洽】块与块之间不许互相矛盾');
+{
+  const base = () => stockA();
+  const codes = (A) => auditAnalysis(A).map((x) => x.code);
+
+  check("干净的一份分析通过自洽检查", codes(base()).length === 0, auditLine(auditAnalysis(base())));
+
+  // ① 门与动作：本项目的头号回归
+  const risk = base();
+  risk.decision.stance = { side: "build", key: "build" };
+  risk.decision.risk = { veto: true, days: 30, items: [{ date: "2026-08-26", risk: "业绩预告", ageDays: 57 }] };
+  check("公告门判了却给建仓 → 报出来", codes(risk).includes("action-vs-risk"), codes(risk).join(","));
+
+  const fin = base();
+  fin.decision.stance = { side: "add", key: "add-ok" };
+  fin.decision.finance = { verdict: "不行", hard: 2, hits: [{ id: "z" }, { id: "retained" }] };
+  check("财务门判了却给加仓 → 报出来", codes(fin).includes("action-vs-finance"), codes(fin).join(","));
+
+  const keyNo = base();
+  keyNo.decision.stance = { side: "wait", key: "wait-finance" };
+  check("结论说被财务挡着、门却没判 → 报出来", codes(keyNo).includes("finance-key-without-gate"), codes(keyNo).join(","));
+
+  // ② 改口条件：价格必须在现价的正确一侧，否则挂单即刻成交
+  const side1 = base();
+  side1.invalidation = { kind: "price", price: 9.0, id: null, dir: "下", becomes: "可以建仓", why: "x" };
+  check("「跌破」给了高于现价的数 → 报出来", codes(side1).includes("inv-price-side"), codes(side1).join(","));
+
+  const side2 = base();
+  side2.invalidation = { kind: "price", price: 7.0, id: null, dir: "上", becomes: "可以买回来", why: "x" };
+  check("「站上」给了低于现价的数 → 报出来", codes(side2).includes("inv-price-side"), codes(side2).join(","));
+
+  const inv2 = base();
+  inv2.decision.stance = { side: "trim", key: "trim-ev" };
+  inv2.invalidation = { kind: "price", price: 8.35, id: null, dir: "上", becomes: "可以建仓", why: "x" };
+  check("判减仓、改口却说改成建仓 → 报出来", codes(inv2).includes("inv-vs-action"), codes(inv2).join(","));
+
+  // ③ 十次结果与这一档的频率必须一致
+  const oc = base();
+  oc.decision.stance = { side: "build", key: "build" };
+  oc.outcome = { trials: 10, nWin: 5, nLose: 3, nFlat: 2, winR: 1, loseR: 1, evR: -0.01, totalR: -0.1, riskPct: 1, totalPct: -0.1, maxLoseStreak: 3, streakPct: 6, pWin: 90, pLose: 37.7 };
+  check("十次里用的上涨概率与该档不一致 → 报出来", codes(oc).includes("oc-vs-tree"), codes(oc).join(","));
+
+  // ④ 四种做法：判减仓却说「加一半最好」，以及金额算错
+  const op = base();
+  op.decision.stance = { side: "trim", key: "trim-ev" };
+  op.position = { held: true, shares: 1000, cost: 8.5 };
+  op.close = 8.05;
+  op.options = compareOptions({ close: 8.05, shares: 1000, up: 8.35, down: 7.69, tree: { pUp: 46.8, pDown: 37.7, pFlat: 15.6 } });
+  op.options.best = "add";
+  check("判减仓、却把「加一半」标成期望最高 → 报出来", codes(op).includes("op-best-vs-action"), codes(op).join(","));
+
+  const math = base();
+  math.position = { held: true, shares: 1000, cost: 8.5 };
+  math.close = 8.05;
+  math.options = compareOptions({ close: 8.05, shares: 1000, up: 8.35, down: 7.69, tree: { pUp: 46.8, pDown: 37.7, pFlat: 15.6 } });
+  math.options.rows.find((r) => r.key === "hold").ifUp = 999;
+  check("「不动」的上行金额与价位算不回来 → 报出来", codes(math).includes("op-math"), codes(math).join(","));
+
+  // ⑤ 事实表印了编号、解读层不放行（三次回归里最隐蔽的一次）
+  const un = base();
+  un.levels = { items: [] };
+  un.keys = [];
+  check("事实表印了白名单里没有的编号 → 报出来", codes(un).includes("facts-id-not-allowed"), codes(un).join(",").slice(0, 80));
+}
+
+const A = stockA();
   const base = { code: "sz002739", name: "测试股", position: { held: false }, decision: A.decision, isIndex: false };
   const b1 = briefing({
     ...base,
