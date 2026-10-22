@@ -460,6 +460,38 @@ const ids = allowedIds(A);
   check('SELL.count 说清几条', /2 条/.test(lb.get('SELL.count') ?? ''), lb.get('SELL.count'));
 }
 
+// ------------------------------------------------ 个股诊断：编号要能引到，标签要说人话
+// 这一节是付费档独有的一格（相对参照的强弱）。编号不进白名单，事实表里印了也白印 ——
+// 模型照规矩只能写编号，写不出来就等于没有这一节。
+{
+  const DG = {
+    total: 61.6703, totalRef: 63.5289,
+    items: [
+      { key: 'fin', label: '财务面', score: 67.2487, ref: 59.7682, delta: 7.4805 },
+      { key: 'tech', label: '技术面', score: 57.0862, ref: 68.6865, delta: -11.6003 },
+      { key: 'emotion', label: '情绪面', score: 54.1032, ref: 70.558, delta: -16.4548 },
+      { key: 'ind', label: '赛道', score: 37.7902, ref: 53.0644, delta: -15.2742 },
+    ],
+    best: { label: '财务面', delta: 7.4805 },
+    worst: { label: '情绪面', delta: -16.4548 },
+    industry: { lv1: '传媒', lv2: '影视院线', lv3: '院线' },
+  };
+  const AD = { levels: { items: [] }, rows: [], baselines: [], iv: { diagnosis: DG } };
+  const idsDg = allowedIds(AD);
+  check('四维与综合的编号都进白名单',
+    ['IV.score', 'IV.scoreFin', 'IV.scoreTech', 'IV.scoreEmotion', 'IV.scoreInd', 'IV.scoreDiag'].every((k) => idsDg.has(k)),
+    ['IV.score', 'IV.scoreFin', 'IV.scoreTech', 'IV.scoreEmotion', 'IV.scoreInd', 'IV.scoreDiag'].filter((k) => !idsDg.has(k)).join(','));
+  const lb = idLabels(AD);
+  check('IV.score 的标签写「得分 + 参照 + 方向」，不是裸数字',
+    /综合得分 61\.7/.test(lb.get('IV.score') ?? '') && /低于参照 1\.9 分/.test(lb.get('IV.score') ?? ''),
+    lb.get('IV.score'));
+  check('单维标签同样带参照与方向',
+    /财务面得分 67\.2/.test(lb.get('IV.scoreFin') ?? '') && /高于参照 7\.5 分/.test(lb.get('IV.scoreFin') ?? ''),
+    lb.get('IV.scoreFin'));
+  check('没有诊断数据时这些编号一个都不放行',
+    !allowedIds({ levels: { items: [] }, rows: [], baselines: [] }).has('IV.score'));
+}
+
 // ------------------------------------------------ 术语兜底（用户：术语太多，对小白不友好）
 {
   const n1 = validateNarration(JSON.stringify({
