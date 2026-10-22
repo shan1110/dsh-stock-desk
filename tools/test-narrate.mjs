@@ -248,6 +248,20 @@ const ids = allowedIds(A);
     check("提示词要求注明「从今天算」", SYSTEM_PROMPT.includes("PN.stop") && SYSTEM_PROMPT.includes("从今天算"));
   }
 
+  // 等的代价：三个编号放行，标签就是那段话
+  {
+    const waiting = { items: [
+      { key: "WT.dear", text: "等到 8.35 才买，等于比今天贵 3.86%" },
+      { key: "WT.miss", text: "有 50.2% 的样本先往上走" },
+      { key: "WT.flat", text: "还有 16.1% 的样本到期末两边都没碰" },
+    ] };
+    const A16 = { ...A4, waiting };
+    check("等的代价编号都放行", waiting.items.every((x) => allowedIds(A16).has(x.key)));
+    check("标签与事实表那句一致", waiting.items.every((x) => idLabels(A16).get(x.key) === x.text));
+    check("没有这一段时不放行 WT.*", ![...allowedIds(A4)].some((x) => x.startsWith("WT.")));
+    check("提示词要求成本与条件一起说", SYSTEM_PROMPT.includes("WT.dear") && SYSTEM_PROMPT.includes("不许只讲成本"));
+  }
+
   // 付费台账：编号放行、标签分清改了/参照、提示词三条纪律
   {
     const L1 = { changed: [{ key: 'finance', label: '财务体检', effect: 'veto', text: '2 条报表硬伤 → 不买、不加仓' }], observe: ['资金流', '估值分位'], absent: [] };

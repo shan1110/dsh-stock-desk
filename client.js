@@ -373,6 +373,7 @@ window.__ModuleLoader__.load({
       brTitle: "一句话",
       bbTitle: "支持与反对（成不成立的都列）",
       pnTitle: "持有体验（过程，不是预测）",
+      wtTitle: "等的代价（等不是免费的）",
       bbBull: "支持",
       bbBear: "反对",
       bbUnk: "判不了",
@@ -957,6 +958,7 @@ window.__ModuleLoader__.load({
       brTitle: "In one line",
       bbTitle: "For and against (including what failed)",
       pnTitle: "What holding feels like (the path, not a forecast)",
+      wtTitle: "What waiting costs",
       bbBull: "For",
       bbBear: "Against",
       bbUnk: "Unknown",
@@ -4584,6 +4586,20 @@ window.__ModuleLoader__.load({
       })();
 
       /**
+       * 等的代价：等不是免费的。
+       *
+       * 紧跟在改口条件后面：前一块说「什么价位改口」，这一块说「等到那个价位要付什么」。
+       * 只看前一块，等看起来是没有成本的默认选项。
+       */
+      const wtBlock = (() => {
+        const w = d?.waiting;
+        if (!w?.items?.length) return null;
+        return h("div", { className: "skd-ana-sec skd-wt", "data-wt": w.items.length },
+          h("div", { className: "skd-d-gt" }, T("wtTitle")),
+          ...w.items.map((it) => h("div", { className: "skd-meta skd-wt-row", "data-wt-key": it.key }, it.text)));
+      })();
+
+      /**
        * 改口条件：一个价、一个方向、一句「改成什么」。
        *
        * 为什么不并进「今天盯这几个价」：那一块是三个价位并列（止损、目标、修回线），
@@ -4874,6 +4890,8 @@ window.__ModuleLoader__.load({
                 // 改口条件紧跟结论：这一屏只有这一个数是需要盯着的。
                 // 放到概率图之后会被读成「又一张图」，而它的用法是挂单/设提醒
                 invBlock,
+                // 等的代价紧跟改口条件：条件给了，还得说等到那个价要付什么
+                wtBlock,
                 // 付费台账紧跟结论：它回答的是「上面这个结论里，付费数据到底起没起作用」。
                 // 放到下面任何位置都会读成「又一块数据」
                 ledgerBlock,

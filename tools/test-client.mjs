@@ -3718,6 +3718,27 @@ console.log('\n【价格提醒】命中判定与交易时段门禁\n');
               const body9 = JSON.stringify(m9.tree);
               check("带上「不止损」那段最深跌幅", body9.includes("-13.55%"), "");
             } finally { globalThis.fetch = old9; }
+          // 等的代价：三行都在，且不再把「等」画成免费
+          {
+            const old10 = globalThis.fetch;
+            try {
+              const waiting = { items: [
+                { key: "WT.dear", text: "等到 8.35 才买，等于比今天贵 3.86%" },
+                { key: "WT.miss", text: "有 50.2% 的样本先往上走" },
+                { key: "WT.flat", text: "还有 16.1% 的样本到期末两边都没碰" },
+              ] };
+              globalThis.fetch = async (url) => {
+                const payload = String(url).includes("/narrate")
+                  ? { narration: { summary: "测试摘要" } }
+                  : { ...MIN_ANA, decision: DEC, waiting };
+                return { ok: true, status: 200, json: async () => ({ ok: true, data: payload }) };
+              };
+              const m10 = await globalThis.__mountLive(entry, "CanAdd", { code: "sz002739", autoOpen: true });
+              const rows10 = m10.all((n) => n.props?.["data-wt-key"] !== undefined).map((n) => n.props["data-wt-key"]);
+              check("等的代价三行都渲染", rows10.join(",") === "WT.dear,WT.miss,WT.flat", rows10.join(","));
+              check("写出「买贵」那个数", JSON.stringify(m10.tree).includes("3.86%"), "");
+            } finally { globalThis.fetch = old10; }
+          }
           }
           }
           }

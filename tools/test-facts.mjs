@@ -14,6 +14,7 @@ import { compareOptions } from '../lib/options.js';
 import { briefing } from '../lib/briefing.js';
 import { bullBear } from '../lib/balance.js';
 import { painExperience } from '../lib/pain.js';
+import { waitCost } from '../lib/waiting.js';
 import { auditAnalysis, auditLine } from '../lib/audit.js';
 import { allowedIds, idLabels } from '../lib/narrate.js';
 
@@ -210,7 +211,23 @@ console.log('\n【四种做法的对比】');
   {
     console.log('\n【持有体验】过程，不是预测');
 {
+  console.log('\n【等的代价】等不是免费的');
+{
   const A = stockA();
+  const tree = A.decision.trees[0];
+  const w = waitCost({ close: 8.05, entry: 8.35, tree, side: "wait" });
+  check("三条代价都在（买贵 / 等不到 / 白等）", ["WT.dear", "WT.miss", "WT.flat"].every((id) => w.items.some((x) => x.key === id)),
+    w.items.map((x) => x.key).join(","));
+  check("「买贵」按触发价与现价算", /3\.73%/.test(w.items[0].text) || /3\.7\d%/.test(w.items[0].text), w.items[0].text.slice(0, 30));
+  check("「等不到」用这一档的 pUp", /46\.8%/.test(w.items[1].text), w.items[1].text.slice(0, 26));
+  check("已经在动手的没有「等」的成本", waitCost({ close: 8.05, entry: 8.35, tree, side: "build" }) === null);
+  check("小仓试也算等（它同样没到位）", waitCost({ close: 8.05, entry: 8.35, tree, side: "build-trial" }) !== null);
+  check("没有触发价时不给「买贵」这一条", !waitCost({ close: 8.05, tree, side: "wait" }).items.some((x) => x.key === "WT.dear"));
+  const text = renderFacts({ ...A, waiting: w }).join("\n");
+  check("事实表印出这一段", /【等的代价】/.test(text) && /WT\.dear/.test(text));
+}
+
+const A = stockA();
   const tree = A.decision.trees[0];
   const p = painExperience({ close: 8.05, upPct: 3.73, downPct: 4.47, shares: 1000, tree });
   check("三段都在（止损那天 / 不止损 / 时间）", ["PN.stop", "PN.worse", "PN.time"].every((id) => p.items.some((x) => x.key === id)),
