@@ -1001,6 +1001,19 @@ pctConsistency();
   check("相似：没有案例时整节不出现", !/【类似的过去】/.test(renderFacts(stockA()).join("\n")), "");
 }
 
+// 结论站在边缘：这句话要比结论本身更容易被看到，且带得出是哪个数贴着改判线
+{
+  const A = stockA();
+  A.decision = { ...(A.decision ?? {}), edge: { edge: true, why: "期望只有 -0.03 R，离改判线不到 0.1 R" } };
+  const text = renderFacts(A).join("\n");
+  check("边缘：事实表里有一行", /DEC\.edge/.test(text), "");
+  check("边缘：写明是哪个数贴着改判线", /离改判线不到 0\.1 R/.test(text), "");
+  check("边缘：写明会改口、别当成已决定", /可能改口/.test(text) && /别把它当成「已经决定」/.test(text), "");
+  const noEdge = stockA();
+  noEdge.decision = { ...(noEdge.decision ?? {}), edge: { edge: false, why: null } };
+  check("边缘：不在边缘时这一行不出现", !/DEC\.edge/.test(renderFacts(noEdge).join("\n")), "");
+}
+
 console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);
 process.exit(fail ? 1 : 0);
 

@@ -419,6 +419,12 @@ window.__ModuleLoader__.load({
       ledgerDown: "降档",
       pvTitle: "付费数据值不值",
       pbTitle: "什么情况做什么",
+      anTitle: "类似的过去",
+      edgeNote: "结论站在边缘：",
+      anNote: "这是案例，不是概率 —— 几个样本撑不起比例；要谈概率看上面那三条走法",
+      anHead: "日期",
+      anAfter: "之后 {n} 个交易日",
+      anGap: "与今天差 {n}",
       pvGate: "会否决动作",
       pvDown: "会降一档",
       pvObserve: "只做展示",
@@ -1032,6 +1038,12 @@ window.__ModuleLoader__.load({
       ledgerDown: "Downgrade",
       pvTitle: "Is the paid data worth it",
       pbTitle: "What to do in each case",
+      anTitle: "类似的过去",
+      edgeNote: "结论站在边缘：",
+      anNote: "这是案例，不是概率 —— 几个样本撑不起比例；要谈概率看上面那三条走法",
+      anHead: "日期",
+      anAfter: "之后 {n} 个交易日",
+      anGap: "与今天差 {n}",
       pvGate: "Can veto",
       pvDown: "Can downgrade",
       pvObserve: "Display only",
@@ -4806,6 +4818,40 @@ window.__ModuleLoader__.load({
       })();
 
       /**
+       * 结论站在边缘时的那一行提示。
+       *
+       * 它必须紧贴结论，不能放到页面底部：这条提示的作用是给上面那四个字减温，
+       * 隔远了读起来就像免责声明。
+       */
+      const edgeNote = (d?.decision?.edge ?? d?.edge)?.edge
+        ? h("div", { className: "skd-meta skd-edge", "data-edge": ((d.decision ?? d).edge.why ?? "") },
+          T("edgeNote"), `　${(d.decision ?? d).edge.why}`)
+        : null;
+
+      /**
+       * 类似的过去：三个具体日期 + 之后怎么走。
+       *
+       * 为什么放在情况表之后：先给概率，再给「真到了怎么办」，最后才是案例。
+       * 顺序反了，读者会拿三个案例当概率用 —— 这正是这一块最容易被误读的地方，
+       * 所以末尾那行「案例，不是概率」是必画的，不是装饰。
+       */
+      const anBlock = (() => {
+        const an = d?.analog;
+        if (!an?.cases?.length) return null;
+        const sgn = (v) => (Number.isFinite(v) ? `${v > 0 ? "+" : ""}${v}` : "—");
+        return h("div", { className: "skd-ana-sec skd-an", "data-an": an.cases.length },
+          h("div", { className: "skd-d-gt" }, T("anTitle"),
+            h("span", { className: "skd-meta skd-dim" }, `　${T("anHead")} · ${fill(T("anAfter"), String(an.horizon ?? ""))}`)),
+          an.cases.map((c) => h("div", { className: "skd-meta skd-an-row", key: c.id, "data-an-row": c.id },
+            h("span", { className: "skd-an-date" }, String(c.date ?? "—")),
+            h("span", { className: "skd-an-gap skd-dim" }, ` ${fill(T("anGap"), String(c.gap ?? "—"))}`),
+            h("span", { className: "skd-an-ret " + (c.ret > 0 ? "skd-up" : c.ret < 0 ? "skd-down" : "") },
+              `　收 ${sgn(c.ret)}%`),
+            h("span", { className: "skd-meta skd-dim" }, `（最多 ${sgn(c.up)}%、最深 ${sgn(c.down)}%）`))),
+          h("div", { className: "skd-meta skd-dim skd-an-note" }, T("anNote")));
+      })();
+
+      /**
        * 今日结论：整屏第一块。
        *
        * 为什么放在模型那一段前面：这一段是**程序算的动作**，模型那段是对它的解释。
@@ -4990,6 +5036,8 @@ window.__ModuleLoader__.load({
                 ledgerBlock,
         pvBlock,
         pbBlock,
+        anBlock,
+        edgeNote,
                 scenarioChart({ d, held: Boolean(d.position?.held), hz: scHz, onHz: setScHz, sel: scSel, onSel: setScSel }),
                 // 十次结果紧贴概率图：它就是把图上那三个百分比换成次数。
                 // 隔开的话，读图的人不会把它当成同一件事的另一种说法

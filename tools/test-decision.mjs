@@ -10,7 +10,7 @@
 import {
   firstPassage, rates, expectedValue, barriers, treeAt, stanceOf, buildDecision, regimeSizeScale,
   DECISION_HORIZONS, PRIMARY_HORIZON, MIN_REGIME_N, MIN_TREE_N, MAX_RISK_ATR, MAX_UP_ATR,
-  relativeStrengthAt,
+  relativeStrengthAt, edgeOf,
 } from '../lib/decision.js';
 import { riskEvent, RISK_ANN_DAYS, HARD_RISK_KINDS } from '../lib/risk.js';
 import { entryLadder, ladderLine } from '../lib/ladder.js';
@@ -568,6 +568,18 @@ console.log('\n【弱档里再切一刀】相对大盘强度');
   // 一路只涨的窗口：最深回撤必须是 0，不能是正数（那是「浮盈」不是「回撤」）
   const rise = firstPassage(mk([10, 10.2, 10.4, 10.6, 10.8, 11, 11.2]), { horizon: 5, upPct: 10, downPct: 12, ratio: 1, from: 0 });
   check("回撤：一路上涨的窗口最深回撤是 0", rise.maeUp[0] === 0, String(rise.maeUp[0]));
+}
+
+// 结论站在边缘：三条边缘线各自能触发，且不误判
+{
+  check("边缘：期望贴着 0 算边缘", edgeOf({ ev: { point: -0.03 } }).edge === true, "");
+  check("边缘：期望够远不算边缘", edgeOf({ ev: { point: 0.6 } }).edge === false, "");
+  check("边缘：赔率贴着 1 倍算边缘", edgeOf({ ev: { point: 0.8 }, ratio: 0.95 }).edge === true, "");
+  check("边缘：样本只比门槛多一点算边缘", edgeOf({ ev: { point: 0.8 }, n: 14 }).edge === true, "");
+  check("边缘：三条都不沾就不算", edgeOf({ ev: { point: 0.8 }, ratio: 1.6, n: 60 }).edge === false, "");
+  const why = edgeOf({ ev: { point: 0.0 }, ratio: 1.0, n: 13 }).why;
+  check("边缘：说清是哪几个数贴着改判线", /期望/.test(why) && /赔率/.test(why) && /样本/.test(why), why);
+  check("边缘：数据缺失时不误报", edgeOf({}).edge === false, "");
 }
 
 console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);

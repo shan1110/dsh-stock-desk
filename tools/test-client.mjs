@@ -4216,5 +4216,27 @@ process.exitCode = fail === 0 ? 0 : 1;
   check("情况表：挂在渲染树里", /\n\s+pbBlock,\n/.test(SRC), "", "");
 }
 
+// 类似的过去：案例上屏，且必须带「不是概率」那一行
+{
+  const dict = localeRegs[0]?.dicts?.zh ?? {};
+  check("相似：标题与脚注在语言包里", dict.anTitle === "类似的过去" && /不是概率/.test(dict.anNote ?? ""), dict.anNote);
+  check("相似：按 A.analog 画，不在界面里重算", /const an = d\?\.analog;/.test(SRC), "", "");
+  check("相似：每行带 data 属性", /"data-an-row": c\.id/.test(SRC), "", "");
+  check("相似：涨跌用同一套颜色类", /skd-an-ret ".*skd-up"/.test(SRC) || /c\.ret > 0 \? "skd-up"/.test(SRC), "", "");
+  check("相似：没有案例时整块不画", /if \(!an\?\.cases\?\.length\) return null;/.test(SRC), "", "");
+  check("相似：脚注是必画的（不是装饰）", /skd-an-note"/.test(SRC), "", "");
+  check("相似：挂在渲染树里", /\n\s+anBlock,\n/.test(SRC), "", "");
+}
+
+// 边缘结论提示：紧贴结论、读的是程序给的 edge
+{
+  const dict = localeRegs[0]?.dicts?.zh ?? {};
+  check("边缘：词条在语言包里", dict.edgeNote === "结论站在边缘：", dict.edgeNote);
+  check("边缘：读 A.decision.edge，不在界面里重算", /d\?\.decision\?\.edge/.test(SRC), "", "");
+  check("边缘：带 data-edge 便于断言", /"data-edge":/.test(SRC), "", "");
+  check("边缘：没有 edge 时不画", /\?\s*h\("div", \{ className: "skd-meta skd-edge"/.test(SRC), "", "");
+  check("边缘：挂在渲染树里", /\n\s+edgeNote,\n/.test(SRC), "", "");
+}
+
 console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);
 process.exitCode = fail === 0 ? 0 : 1;
