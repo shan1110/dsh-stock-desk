@@ -11,6 +11,7 @@ import {
 } from '../lib/narrate.js';
 import { outcomeStats } from '../lib/outcome.js';
 import { compareOptions } from '../lib/options.js';
+import { briefing } from '../lib/briefing.js';
 
 let pass = 0, fail = 0;
 const check = (name, cond, extra = '') => {
@@ -196,6 +197,21 @@ const ids = allowedIds(A);
       /先到上方 \+\d/.test(lb3) && /先到下方 -\d/.test(lb3) && /期望 /.test(lb3), lb3);
     check("没有对比表时不放行 OP.*", ![...allowedIds(A4)].some((x) => x.startsWith("OP.")));
     check("提示词禁止自己拿股数再乘一遍", SYSTEM_PROMPT.includes("OP.hold") && SYSTEM_PROMPT.includes("不许自己拿股数再乘一遍"));
+  }
+
+  // 总起句：四个编号放行，标签与事实表逐字一致
+  {
+    const b = briefing({
+      code: "sz002739", name: "测试股", position: { held: false },
+      decision: { ...D, stance: { side: "wait", key: "wait-ev" }, ev: { point: -0.01 }, ratio: 0.89, regime: { label: "大盘弱档" } },
+      invalidation: { kind: "none", price: null, becomes: "不建仓（不是等信号）", why: "期望只有 -0.01 R" },
+      outcome: null, options: null,
+    });
+    const A13 = { ...A4, brief: b };
+    check("总起句的编号都放行", b.lines.every((x) => allowedIds(A13).has(x.id)), b.lines.map((x) => x.id).join(","));
+    check("放行的标签与事实表那句一致", b.lines.every((x) => idLabels(A13).get(x.id) === x.text));
+    check("没有总起句时不放行 BR.*", ![...allowedIds(A4)].some((x) => x.startsWith("BR.")));
+    check("提示词要求按编号引用总起句", SYSTEM_PROMPT.includes("BR.do") && SYSTEM_PROMPT.includes("不许自己另写一句摘要"));
   }
 
   // 付费台账：编号放行、标签分清改了/参照、提示词三条纪律

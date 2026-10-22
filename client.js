@@ -370,6 +370,7 @@ window.__ModuleLoader__.load({
       ocMoney: "按单笔亏 {b}% 总资金算约 {a}%",
       ocStreak: "最坏要能扛住连亏 {a} 次（概率 {b}%）",
       ocNote: "假设：先碰到上下边界就按计划处理，都没碰按到期平仓；十次是同一套条件的重复抽样，不是十只票 —— 同一只票的连续交易高度相关，真实连亏会更集中",
+      brTitle: "一句话",
       opTitle: "四种做法放在一起",
       opWhat: "做法",
       opUp: "先到上方",
@@ -947,6 +948,7 @@ window.__ModuleLoader__.load({
       ocMoney: "about {a}% of capital at {b}% risk per trade",
       ocStreak: "You must survive a {a}-trade losing streak (chance {b}%)",
       ocNote: "Assumes you act at the barriers and exit at the horizon otherwise; these are ten repeats of one setup, not ten different stocks — trades on the same stock are correlated, so real streaks are lumpier",
+      brTitle: "In one line",
       opTitle: "Four ways side by side",
       opWhat: "Action",
       opUp: "If up first",
@@ -4520,6 +4522,22 @@ window.__ModuleLoader__.load({
         h("div", { className: "skd-ana-intraday-n" }, T("intradayNote"))) : null;
 
       /**
+       * 一句话总起：整屏的入口。
+       *
+       * 为什么放在最上面而不是并进【今日结论】：用户打开这一屏的第一个问题是
+       * 「我今天到底干什么」。四块细节都读完之后才拼得出这句，而人是不会读完再拼的。
+       *
+       * 四句都由 lib/briefing.js 拼好（程序，不是模型），这里只排版。
+       */
+      const brBlock = (() => {
+        const b = d?.brief;
+        if (!b?.lines?.length) return null;
+        return h("div", { className: "skd-ana-sec skd-brief", "data-brief": b.lines.length },
+          h("div", { className: "skd-d-gt" }, T("brTitle")),
+          ...b.lines.map((it) => h("div", { className: "skd-meta skd-brief-l", "data-br": it.id }, it.text)));
+      })();
+
+      /**
        * 改口条件：一个价、一个方向、一句「改成什么」。
        *
        * 为什么不并进「今天盯这几个价」：那一块是三个价位并列（止损、目标、修回线），
@@ -4802,6 +4820,8 @@ window.__ModuleLoader__.load({
                 d.isIndex ? h("div", { className: "skd-meta skd-ana-idx", "data-idx": "1" }, T("anaIndexNote")) : null,
                 // 模型那一段排在最前面：它的五问就是这一屏的结论
                 narr.phase === "err" ? h("div", { className: "skd-meta" }, `${T("narrFailed")}：${narr.err}`) : null,
+                // 总起句排在结论之前：它就是「打开先看的那一句」
+                brBlock,
                 decBlock,
                 // 改口条件紧跟结论：这一屏只有这一个数是需要盯着的。
                 // 放到概率图之后会被读成「又一张图」，而它的用法是挂单/设提醒

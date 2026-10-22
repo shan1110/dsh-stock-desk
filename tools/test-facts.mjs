@@ -11,6 +11,7 @@
  */
 import { renderFacts, decisionLines, watchLines } from '../lib/facts.js';
 import { compareOptions } from '../lib/options.js';
+import { briefing } from '../lib/briefing.js';
 import { allowedIds, idLabels } from '../lib/narrate.js';
 
 let pass = 0;
@@ -142,7 +143,35 @@ function indexA() {
   
 console.log('\n【四种做法的对比】');
 {
+  console.log('\n【一句话】总起句');
+{
   const A = stockA();
+  const base = { code: "sz002739", name: "测试股", position: { held: false }, decision: A.decision, isIndex: false };
+  const b1 = briefing({
+    ...base,
+    invalidation: { kind: "price", price: 7.69, id: "K.stop", dir: "下", becomes: "不建仓", why: "收盘跌破 7.69 元，这套赔率的前提就不成立" },
+    outcome: null, options: null,
+  });
+  const t1 = renderFacts({ ...A, brief: b1 }).join("\n");
+  check("总起印在最前面（在今日结论之前）", t1.indexOf("【一句话】") >= 0 && t1.indexOf("【一句话】") < t1.indexOf("【今日结论】"));
+  check("第一句说清做什么", /今天：/.test(t1));
+  check("第二句给出改口条件（带价）", /BR\.flip/.test(t1) && /7\.69/.test(t1));
+  check("空仓不带「做十次」那一句", !/BR\.ten/.test(t1) || !/十次里/.test(t1));
+  check("持仓才给四种做法的比较句", !/BR\.opts/.test(t1));
+  const b2 = briefing({
+    ...base, position: { held: true, shares: 1000 },
+    invalidation: { kind: "price", price: 7.69, id: "K.stop", dir: "下", becomes: "离场", why: "收盘跌破就走" },
+    outcome: { trials: 10, nWin: 5, nLose: 3, nFlat: 2, winR: 1.2, evR: 0.03, totalR: 0.3, riskPct: 1, totalPct: 0.3, maxLoseStreak: 4, streakPct: 6.4 },
+    options: compareOptions({ close: 8.05, shares: 1000, up: 8.35, down: 7.69, tree: { pUp: 50.2, pDown: 33.7, pFlat: 16.1 } }),
+  });
+  const t2 = renderFacts({ ...A, brief: b2 }).join("\n");
+  check("持仓时补上十次与四种做法两句", /BR\.ten/.test(t2) && /BR\.opts/.test(t2));
+  check("「期望最高」与「风险也是同倍数」写在同一句里", /期望最高的是/.test(t2) && /倍下注/.test(t2));
+  check("指数不给总起（那一屏没有动作）", briefing({ isIndex: true, decision: A.decision }) === null);
+  check("没有结论时不硬编一句", briefing({ code: "x" }) === null);
+}
+
+const A = stockA();
   // 持有 1000 股时的并排对比：四行，各有自己的编号
   const table = compareOptions({
     close: 8.05, shares: 1000, up: 8.35, down: 7.69,

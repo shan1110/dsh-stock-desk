@@ -16,6 +16,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { compareOptions } from '../lib/options.js';
+import { briefing } from '../lib/briefing.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SRC = readFileSync(join(ROOT, 'client.js'), 'utf8');
@@ -3647,6 +3648,31 @@ console.log('\n【价格提醒】命中判定与交易时段门禁\n');
               check('表头三列都在', body6.includes('先到上方') && body6.includes('先到下方') && body6.includes('期望'), '');
               check('不动那一行写出了它的代价（不再是「没有代价的默认选项」）', body6.includes('"不动"'), '');
             } finally { globalThis.fetch = old6; }
+          // 总起句：四句都在，顺序是「做什么 → 改口 → 十次 → 四种做法」
+          {
+            const old7 = globalThis.fetch;
+            try {
+              const table = compareOptions({ close: 8.05, shares: 1000, up: 8.35, down: 7.69, tree: { pUp: 50.2, pDown: 33.7, pFlat: 16.1 } });
+              const brief = briefing({
+                code: "sz002739", name: "测试股", position: { held: true, shares: 1000 },
+                decision: { ...DEC, stance: { side: "hold", key: "hold" }, ev: { point: 0.03 }, ratio: 1.2 },
+                invalidation: { kind: "price", price: 7.69, dir: "下", becomes: "离场", why: "收盘跌破就走" },
+                outcome: null, options: table,
+              });
+              globalThis.fetch = async (url) => {
+                const payload = String(url).includes("/narrate")
+                  ? { narration: { summary: "测试摘要" } }
+                  : { ...MIN_ANA, decision: DEC, options: table, brief };
+                return { ok: true, status: 200, json: async () => ({ ok: true, data: payload }) };
+              };
+              const m7 = await globalThis.__mountLive(entry, "CanAdd", { code: "sz002739", autoOpen: true });
+              const ids7 = m7.all((n) => n.props?.["data-br"] !== undefined).map((n) => n.props["data-br"]);
+              check("总起四句都渲染出来", ids7.join(",") === "BR.do,BR.flip,BR.opts", ids7.join(","));
+              const body7 = JSON.stringify(m7.tree);
+              check("第一句含「今天：」与动作", body7.includes("今天：") && body7.includes("持有"), "");
+              check("改口那句带价位", body7.includes("7.69"), "");
+            } finally { globalThis.fetch = old7; }
+          }
           }
           }
           }
