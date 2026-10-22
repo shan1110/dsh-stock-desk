@@ -210,6 +210,8 @@ window.__ModuleLoader__.load({
       anaNCol: "样本次数",
       // ---- 模型解读（P3）。措辞刻意与「计算」区分：这一块是模型写的，不是算出来的
       narrTitle: "模型解读",
+      narrHistory: "历史解读",
+      hintNarrHistory: "同一只票以前几天的判断，只存摘要；每天每档留一条",
       narrBadge: "模型生成 · 非计算",
       narrHint: "由模型把这一屏的数字翻译成人话。结论、位置、概率都来自代码，这一段只解释它们，不参与判断。",
       narrMake: "生成解读",
@@ -657,6 +659,8 @@ window.__ModuleLoader__.load({
       anaNCol: "Samples",
       // ---- model narration (P3). Wording keeps it apart from anything computed
       narrTitle: "Model read",
+      narrHistory: "Past reads",
+      hintNarrHistory: "Earlier verdicts for this stock, summary only; one per day per tier",
       narrBadge: "Model-written · not computed",
       narrHint: "A model translating this screen's numbers into plain words. Verdicts, levels and odds all come from code; this section only explains them.",
       narrMake: "Generate",
@@ -1150,6 +1154,11 @@ window.__ModuleLoader__.load({
 .skd-narr-li::before { content: "·"; position: absolute; left: 2px; color: var(--dsw-alias-label-secondary); }
 .skd-narr-term { font-weight: 600; }
 .skd-narr-cav { margin-top: 6px; }
+/* 历史留档：一行一天，只显示日期与一句话结论 */
+.skd-narr-hist { margin-top: 8px; border-top: 1px dotted var(--dsw-alias-border-l1); padding-top: 6px; }
+.skd-narr-hi { display: flex; gap: 8px; align-items: baseline; font-size: 11.5px; padding: 2px 0; }
+.skd-narr-hs { color: var(--dsw-alias-label-secondary); flex: 0 0 auto; font-variant-numeric: tabular-nums; }
+.skd-narr-hq { color: var(--dsw-alias-label-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* 五问：一行一问，问题名 + 结论徽标 + 一句话依据。徽标只说方向，
    不给「强烈/一般」这种程度词 —— 程度由正文里的样本与编号交代 */
 .skd-adv { margin-top: 8px; display: flex; flex-direction: column; gap: 6px; }
@@ -3346,6 +3355,73 @@ window.__ModuleLoader__.load({
     })();
 
     /**
+     * 解读留档：按「代码 + 档位 + 日期」每天留一条，总共留最近 60 条。
+     *
+     * 为什么单开一份而不是复用上面那个缓存：缓存是为了「别重复花钱」，
+     * 30 分钟就过期；这里是为了「上周判断它能到多少」这种回看，
+     * 所以放 localStorage、按天保留，且只存摘要（一句话结论 + 五问的判定）。
+     */
+    const narrHistory = (() => {
+      const KEY = "stock-desk.narrHistory";
+      const MAX = 60;
+      const read = () => {
+        try {
+          const arr = JSON.parse(window.localStorage?.getItem(KEY) ?? "[]");
+          return Array.isArray(arr) ? arr : [];
+        } catch { return []; }
+      };
+      const write = (arr) => {
+        try { window.localStorage?.setItem(KEY, JSON.stringify(arr)); } catch { /* 存不下就算了 */ }
+      };
+      return {
+        all: read,
+        /**
+         * 记一条。同一天、同一只票、同一档位只留最新的一条 ——
+         * 一天里点五次「重新生成」不该在历史里堆五行。
+         */
+        push(entry) {
+          if (!entry || !entry.code || !entry.day) return;
+          const sameDay = (x) => x.code === entry.code && x.day === entry.day
+            && Boolean(x.paid) === Boolean(entry.paid);
+          const arr = read().filter((x) => !sameDay(x));
+          arr.push(entry);
+          write(arr.sort((a, b) => b.at - a.at).slice(0, MAX));
+        },
+        /** 这只票这一档的历史，最新在前 */
+        of(code, paid) {
+          return read()
+            .filter((x) => x.code === code && Boolean(x.paid) === Boolean(paid))
+            .sort((a, b) => b.at - a.at)
+            .slice(0, 10);
+        },
+      };
+    })();
+
+    /** 把一次解读压成一条留档记录（只留摘要，不留整段文本） */
+    function narrEntry(code, paid, data) {
+      const n = data?.narration ?? {};
+      if (!n.summary && !(n.advice ?? []).length) return null;
+      return {
+        at: Date.now(),
+        day: todayKey(),
+        code,
+        paid: Boolean(paid),
+        summary: String(n.summary ?? "").slice(0, 200),
+        advice: (n.advice ?? []).map((a) => ({ q: a?.q ?? "", verdict: String(a?.verdict ?? "").slice(0, 40) })),
+        route: data?.route?.model ?? "",
+      };
+    }
+
+    /** 历史里那一行：8-22 14:05 */
+    function narrStamp(at) {
+      try {
+        const d = new Date(at);
+        const p = (v) => String(v).padStart(2, "0");
+        return `${d.getMonth() + 1}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+      } catch { return ""; }
+    }
+
+    /**
      * 模型解读（P3）。
      *
      * 为什么单开一块而不是塞进结论行：这一段的每一句都是模型写的，出错的概率与
@@ -3385,6 +3461,8 @@ window.__ModuleLoader__.load({
       React.useEffect(() => {
         if (seed?.narration) {
           narrStore.set(code, paid, seed);
+          const he = narrEntry(code, paid, seed);
+          if (he) narrHistory.push(he);
           setSt({ phase: "ok", data: seed, err: null });
         }
       }, [seed]);
@@ -3399,7 +3477,12 @@ window.__ModuleLoader__.load({
         if (!paid) qs.push("paid=0");
         // 180 秒：最大思考档 + 加大的输出额度下，一次解读可能要一两分钟
         api(`/narrate${qs.length ? `?${qs.join("&")}` : ""}`, { code }, 180_000)
-          .then((d) => { narrStore.set(code, paid, d); setSt({ phase: "ok", data: d, err: null }); })
+          .then((d) => {
+            narrStore.set(code, paid, d);
+            const he = narrEntry(code, paid, d);
+            if (he) narrHistory.push(he);
+            setSt({ phase: "ok", data: d, err: null });
+          })
           .catch((e) => setSt({ phase: "err", data: null, err: e?.message ?? String(e) }));
       };
 
@@ -3479,7 +3562,19 @@ window.__ModuleLoader__.load({
                           : st.data.iv ? fill(T("narrIvQuota"), st.data.iv.quota) : "")
                     // 有分块失败时不进缓存：必须说清「再点一次会再扣一遍」，
                     // 否则用户以为重试免费，连点几次就是几倍的钱
-                    + (st.data.iv?.partial ? T("narrIvPartial") : "")));
+                    + (st.data.iv?.partial ? T("narrIvPartial") : "")),
+                  // 历史留档：这只票这一档过去几天的判定，最新在前。
+                  // 不重复今天这条 —— 今天的内容就在上面，列表只回答「以前怎么说的」
+                  (() => {
+                    const hist = narrHistory.of(code, paid).filter((x) => x.day !== todayKey());
+                    if (hist.length === 0) return null;
+                    return h("div", { className: "skd-narr-hist" },
+                      h("div", { className: "skd-narr-gt" }, `${T("narrHistory")} ${hist.length}`,
+                        h(Hint, { text: T("hintNarrHistory") })),
+                      ...hist.map((x) => h("div", { className: "skd-narr-hi", key: `${x.day}-${x.at}` },
+                        h("span", { className: "skd-narr-hs" }, narrStamp(x.at)),
+                        h("span", { className: "skd-narr-hq" }, x.summary))));
+                  })());
 
       return h("div", { className: "skd-ana-sec skd-narr" },
         h("div", { className: "skd-narr-hd" },
@@ -3570,6 +3665,8 @@ window.__ModuleLoader__.load({
         api(`/narrate${paid ? "" : "?paid=0"}`, { code }, 180_000)
           .then((x) => {
             narrStore.set(code, paid, x);
+            const he = narrEntry(code, paid, x);
+            if (he) narrHistory.push(he);
             if (narrReqRef.current === id) setNarr({ phase: "ok", data: x, err: null });
           })
           // 模型失败也把表格放出来：数字那半已经算完了，不能因为一段人话丢掉整屏
@@ -6064,6 +6161,8 @@ window.__ModuleLoader__.load({
         groupOf, nextGroupName,
         // 键盘在行间走一步（纯函数，不碰 DOM）
         nextRowCode,
+        // 解读留档的读写与摘要（纯函数，便于单验）
+        narrHistory, narrEntry, narrStamp,
         // 配置页现在有两个入口，独立那个要能单独渲染出来才算数 ——
         // 它自己取 /state，跟整页那条路径不共享状态，整页绿了不代表它也绿。
         SettingsTab,

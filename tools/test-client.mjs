@@ -279,7 +279,7 @@ const { quoteDate, todayKey, nextRefreshSec, RefreshMeter, applyDraftEdit, Quote
   BreadthBar, LimitGrid, BoardGrid, BoardDrill, Kline, klineChart, minuteChart, chartPick, chartYTicks, CH,
   DEFAULT_BARS, MIN_BARS, ZOOM_STEP, zoomWindow, panWindow,
   desk, DeskPage, DeskButton, Pill, SettingsTab, Settings, pillFlag, clampPillPos, sectorHint,
-  PillView, isPillClick, nextIndexCode, heldRows, pillAnchor, swipeStep, narrStore, groupOf, nextGroupName, nextRowCode } = mod.__test ?? {};
+  PillView, isPillClick, nextIndexCode, heldRows, pillAnchor, swipeStep, narrStore, groupOf, nextGroupName, nextRowCode, narrHistory, narrEntry, narrStamp } = mod.__test ?? {};
 check('导出了自检入口 __test',
   Boolean(QuoteDetail && QuoteTable && IndexStrip && fieldText && positionRows
     && BreadthBar && LimitGrid && BoardGrid && BoardDrill && desk && DeskPage && DeskButton && Pill));
@@ -3183,9 +3183,49 @@ console.log('\n【价格提醒】命中判定与交易时段门禁\n');
     tagText.includes('跌幅提醒') && tagText.includes('回本提醒'), JSON.stringify(tagText));
 }
 
+// ---- 解读留档 ------------------------------------------------------------
+{
+  memStore.delete('stock-desk.narrHistory');
+  const data = (summary, verdict) => ({
+    narration: { summary, advice: [{ q: 'buy', verdict, text: '…' }], why: [], observations: [], glossary: {}, caveat: '' },
+    route: { model: 'm' },
+  });
+  const e1 = narrEntry('sh600519', false, data('第一天的判断', '等一下'));
+  check('摘要条目带日期 / 档位 / 一句话结论',
+    e1?.code === 'sh600519' && e1?.day === todayKey() && e1?.paid === false && e1?.summary === '第一天的判断',
+    JSON.stringify(e1));
+  check('摘要只留五问的判定，不留整段正文',
+    JSON.stringify(e1?.advice) === JSON.stringify([{ q: 'buy', verdict: '等一下' }]), JSON.stringify(e1?.advice));
+  check('没有摘要也没有五问时返回 null（不写空记录）',
+    narrEntry('sh600519', false, { narration: {} }) === null, '');
+
+  narrHistory.push({ ...e1, day: '2026-08-01', at: Date.now() - 86400000 * 3 });
+  narrHistory.push({ ...e1, day: '2026-08-02', at: Date.now() - 86400000 * 2 });
+  narrHistory.push(e1);
+  const list = narrHistory.of('sh600519', false);
+  check('历史按时间倒序，最新在前', list[0].day === todayKey(), JSON.stringify(list.map((x) => x.day)));
+  check('同一天同档只留一条（点五次重新生成不会堆五行）',
+    list.filter((x) => x.day === todayKey()).length === 1, JSON.stringify(list.map((x) => x.day)));
+  check('付费档与免费档分开查', narrHistory.of('sh600519', true).length === 0, '');
+  check('时间戳写成「8-22 14:05」这种短格式', /^\d{1,2}-\d{2} \d{2}:\d{2}$/.test(narrStamp(Date.now())), narrStamp(Date.now()));
+
+  // 渲染：有历史时在解读块底部列出
+  memStore.set('stock-desk.narrHistory', JSON.stringify([
+    { at: Date.now() - 86400000 * 2, day: '2026-08-01', code: 'sh600519', paid: true, summary: '两天前说：等回到 45', advice: [] },
+  ]));
+  const m = await globalThis.__mountLive(globalThis.__entry, 'NarrBlock', {
+    code: 'sh600519', paid: true,
+    seed: { narration: { summary: '今天的判断', advice: [], why: [], observations: [], glossary: {}, caveat: '' } },
+  });
+  const txt = strings(m.tree).join('|');
+  check('解读块底部列出历史留档', txt.includes('历史解读') && txt.includes('两天前说：等回到 45'), txt.slice(-160));
+  memStore.delete('stock-desk.narrHistory');
+}
+
 // ---- 结论 -----------------------------------------------------------------
 console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);
 process.exitCode = fail === 0 ? 0 : 1;
+
 
 
 
