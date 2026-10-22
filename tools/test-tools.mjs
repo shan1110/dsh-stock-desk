@@ -73,7 +73,7 @@ const defs = mod.buildToolDefs(market, store);
 const byName = new Map(defs.map((d) => [d.name, d]));
 
 console.log('【1】定义本身的形状（defineTool 的契约在 DSH 里，这里只查我自己写的部分）');
-check('共 7 个工具', defs.length === 7, defs.map((d) => d.name).join(', '));
+check('共 8 个工具', defs.length === 8, defs.map((d) => d.name).join(', '));
 check('每个都有 name / description / parameters / execute',
   defs.every((d) => typeof d.name === 'string' && typeof d.description === 'string'
     && d.parameters && typeof d.execute === 'function'));
@@ -81,6 +81,12 @@ check('每个都有 output.render', defs.every((d) => typeof d.output?.render ==
 check('参数都带 description', defs.every((d) => Object.values(d.parameters).every((p) => typeof p.description === 'string' && p.description.length > 0)));
 check('参数表中的 required 都是布尔', defs.every((d) => Object.values(d.parameters).every((p) => p.required === undefined || typeof p.required === 'boolean')));
 check('没有重名', new Set(defs.map((d) => d.name)).size === defs.length);
+// 一屏工具：描述里要写明「不传就取自选」「默认不花钱」，参数要有 codes 与 limit
+const tScreen = byName.get('stock_screen');
+check('stock_screen 存在且不需要必填参数', Boolean(tScreen) && !Object.values(tScreen.parameters).some((p) => p.required), '');
+check('stock_screen：说清不传 codes 就取自选', /自选/.test(tScreen?.description ?? ''), '');
+check('stock_screen：说清默认不花钱', /不花钱|0 额度/.test(tScreen?.description ?? ''), '');
+check('stock_screen：两个参数都有说明', Boolean(tScreen?.parameters?.codes?.description && tScreen?.parameters?.limit?.description), '');
 check('必需参数不超过 1 个', defs.every((d) => Object.values(d.parameters).filter((p) => p.required).length <= 1));
 
 const defSize = defs.reduce((a, d) => a + d.name.length + d.description.length

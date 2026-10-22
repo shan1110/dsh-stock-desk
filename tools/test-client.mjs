@@ -4327,5 +4327,12 @@ process.exitCode = fail === 0 ? 0 : 1;
   check("扫一眼：界面上就是后端给的顺序，不重排", seq.join(",") === "sh600206,sz002739,bad", `实际 ${seq.join(",")}`);
 }
 
+// 概率的取整只在显示层做：库里保留原值，否则「同一屏两个数」
+{
+  check("四种做法：表格里的概率按一位小数印", /r\.odds\.pct\.toFixed\(1\)/.test(SRC), "", "");
+  check("四种做法：data 属性也按一位小数（不把长尾塞进属性）", /Math\.round\(r\.odds\.pct \* 10\) \/ 10/.test(SRC), "", "");
+  check("自选一屏：行内概率一位小数", /r\.pUp \?\? "—"|r\.pUp === null/.test(SRC) || /\$\{r\.pUp \?\? "—"\}%/.test(SRC), "", "");
+}
+
 console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);
 process.exitCode = fail === 0 ? 0 : 1;

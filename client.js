@@ -5372,10 +5372,10 @@ window.__ModuleLoader__.load({
           // 口径不同的两个百分比并排而不标口径，就是在制造误读
           h("td", {
             className: "skd-num skd-op-odds",
-            "data-op-odds": r.odds?.pct === null || r.odds?.pct === undefined ? "" : String(r.odds.pct),
+            "data-op-odds": Number.isFinite(r.odds?.pct) ? String(Math.round(r.odds.pct * 10) / 10) : "",
             "data-op-odds-def": r.odds?.def ?? "",
             title: r.odds?.def ? `${r.odds.def}${r.odds.n ? `（${r.odds.n} 次样本）` : ""}` : "",
-          }, r.odds?.pct === null || r.odds?.pct === undefined ? "—" : `${r.odds.pct}%`),
+          }, Number.isFinite(r.odds?.pct) ? `${r.odds.pct.toFixed(1)}%` : "—"),
           num(r.ifUp, r.ifUp > 0 ? "skd-up" : ""),
           num(r.ifDown, r.ifDown < 0 ? "skd-down" : ""),
           num(r.ifFlat, r.ifFlat < 0 ? "skd-down" : ""),

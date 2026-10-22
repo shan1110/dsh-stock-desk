@@ -22,7 +22,8 @@ const check = (name, cond, extra = '') => {
   if (cond) { pass++; console.log('  PASS  ' + name + (extra ? '  → ' + extra : '')); }
   else { fail++; console.log('  FAIL  ' + name + (extra ? '  → ' + extra : '')); }
 };
-const near = (a, b, tol = 0.11) => Number.isFinite(a) && Number.isFinite(b) && Math.abs(a - b) <= tol;
+// 容差收到千分位：0.11 等于允许「四舍五入后差一点」，那正好盖住取整造成的不一致
+const near = (a, b, tol = 0.0001) => Number.isFinite(a) && Number.isFinite(b) && Math.abs(a - b) <= tol;
 
 const marketFor = (fx) => ({
   async kline(c, o = {}) {
