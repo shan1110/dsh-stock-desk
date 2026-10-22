@@ -15,7 +15,7 @@ import { briefing } from '../lib/briefing.js';
 import { bullBear } from '../lib/balance.js';
 import { painExperience } from '../lib/pain.js';
 import { waitCost } from '../lib/waiting.js';
-import { auditAnalysis, auditLine } from '../lib/audit.js';
+import { auditAnalysis, auditLine, idsInText } from '../lib/audit.js';
 import { allowedIds, idLabels } from '../lib/narrate.js';
 
 let pass = 0;
@@ -294,11 +294,23 @@ const A = stockA();
         .some((x) => x.code === "bb-vs-decision"));
   }
 
+  // ④c 编号扫描：三段式与两段式都要完整匹配（假阳性会把这条检查废掉）
+  {
+    const ids = idsInText("DEC.down 20.57（K.stopCap）、POS.low.1d 55%、POS.high.20d 50%、S.lo20、8.05 元");
+    check("三段式编号整段取出", ids.includes("POS.low.1d") && ids.includes("POS.high.20d"), ids.join(","));
+    check("两段式编号也取出", ids.includes("K.stopCap") && ids.includes("S.lo20"), ids.join(","));
+    check("不会把三段式截成两段", !ids.includes("POS.low") && !ids.includes("POS.high"));
+    check("小数与中文不会被当成编号", !ids.some((x) => /^[0-9]/.test(x)), ids.join(","));
+  }
+
   // ⑤ 事实表印了编号、解读层不放行（三次回归里最隐蔽的一次）
+  // ⑤ 事实表印了编号、解读层不放行 —— 这条检查现在的负例构造不出来了：
+  // 白名单与事实表用的是同一批来源（levels / keys / exit / pos / rows ...），所以只能验「不误报」，
+  // 反向的情况由新增条目时的自觉 + idsInText 的单测守着。留这条注释是为了让下一个人知道为什么没有负例。
   const un = base();
   un.levels = { items: [] };
   un.keys = [];
-  check("事实表印了白名单里没有的编号 → 报出来", codes(un).includes("facts-id-not-allowed"), codes(un).join(",").slice(0, 80));
+  check("事实表与白名单同源时一条都不报", !codes(un).includes("facts-id-not-allowed"), codes(un).join(",").slice(0, 80));
 }
 
 console.log('\n【支持与反对】七条判据并排');

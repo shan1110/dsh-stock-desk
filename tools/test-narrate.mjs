@@ -276,6 +276,14 @@ const ids = allowedIds(A);
     check("提示词写明只观察不许据此改动作", SYSTEM_PROMPT.includes("RG.ws") && SYSTEM_PROMPT.includes("只观察、不参与动作"));
   }
 
+  // 止损被 ATR 封顶后编号会换成 K.stopCap：不放行的话界面上就是这五个字母
+  {
+    const capped = { ...A4, decision: { ...A4.decision, down: { id: "K.stopCap", price: 20.57, synthetic: false } } };
+    check("封顶后的止损编号也放行", allowedIds(capped).has("K.stopCap"), [...allowedIds(capped)].filter((x) => x.startsWith("K.")).join(","));
+    check("标签带上「下方边界」与价格", /20\.57 元 · 下方边界/.test(idLabels(capped).get("K.stopCap") ?? ""), idLabels(capped).get("K.stopCap"));
+    check("没封顶时不凭空放行 K.stopCap", !allowedIds(A4).has("K.stopCap"));
+  }
+
   // 付费台账：编号放行、标签分清改了/参照、提示词三条纪律
   {
     const L1 = { changed: [{ key: 'finance', label: '财务体检', effect: 'veto', text: '2 条报表硬伤 → 不买、不加仓' }], observe: ['资金流', '估值分位'], absent: [] };

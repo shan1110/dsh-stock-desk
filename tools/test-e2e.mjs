@@ -1,0 +1,129 @@
+/**
+ * 端到端重放（开发用）
+ * 用法：node tools/test-e2e.mjs [--only=sz002739] [--self-check]
+ *
+ * 存在理由。十一个离线套件证明的是「每块自己算得对」，证明不了「拼在一起、拿真实数据跑，
+ * 一屏是否自洽」。这件事只能靠真实数据验，而数据源被拦时验不了 —— 于是：
+ *
+ *   ① 数据源可用时先跑 `node tools/record-fixture.mjs` 录一份夹具（一次性成本）；
+ *   ② 这个脚本把夹具伪造成 market / ivSnapshot，跑完整 collectAnalysis，
+ *      再用 lib\audit.js 查一屏是否自洽，并断言几件与数据无关但必须成立的事。
+ *
+ * `--self-check` 用一段合成的确定性序列验「重放管道本身没坏」（不伪装成真实行情）：
+ * 它只证明夹具→market→分析→断言这条路能跑通，不证明分析方法在真实数据上成立。
+ *
+ * 退出码：0 全部通过 / 1 有失败 / 2 没有夹具（未录制）
+ */
+
+import { readFileSync, existsSync, readdirSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { collectAnalysis, INDEX_CODE } from '../lib/analysis.js';
+import { auditAnalysis, auditLine } from '../lib/audit.js';
+import { renderFacts } from '../lib/facts.js';
+import { allowedIds } from '../lib/narrate.js';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const DIR = resolve(here, 'fixtures');
+const argv = process.argv.slice(2);
+const selfCheck = argv.includes('--self-check');
+const only = argv.find((a) => a.startsWith('--only='))?.slice('--only='.length) ?? null;
+
+let pass = 0;
+let fail = 0;
+const check = (name, ok, note = '') => {
+  if (ok) { pass += 1; console.log(`    PASS ${name}${note ? `  → ${note}` : ''}`); } else { fail += 1; console.log(`    FAIL ${name}${note ? `  → ${note}` : ''}`); }
+};
+
+/** 合成序列：只在 --self-check 里用，确定性（同一个种子永远同一段），不冒充真实行情 */
+function synthetic(n = 400, seed = 20261022) {
+  let x = seed;
+  const rnd = () => { x = (x * 1103515245 + 12345) % 2147483648; return x / 2147483648; };
+  const bars = [];
+  let close = 20;
+  for (let i = 0; i < n; i += 1) {
+    const drift = 0.0004 + (rnd() - 0.5) * 0.02;
+    const open = close;
+    close = Math.max(1, close * (1 + drift));
+    const hi = Math.max(open, close) * (1 + rnd() * 0.006);
+    const lo = Math.min(open, close) * (1 - rnd() * 0.006);
+    const day = new Date(Date.UTC(2024, 0, 1) + i * 86400000).toISOString().slice(0, 10);
+    bars.push({ date: day, open: +open.toFixed(2), high: +hi.toFixed(2), low: +lo.toFixed(2), close: +close.toFixed(2), volume: Math.round(1e5 + rnd() * 9e5) });
+  }
+  return { ok: true, candles: bars };
+}
+
+/** 把一份夹具折成 market 与 ivSnapshot */
+function replayFrom(fx) {
+  const day = fx.day?.candles ?? [];
+  const week = fx.week?.candles ?? [];
+  const idxDay = fx.index?.candles ?? [];
+  const market = {
+    async kline(code, opts = {}) {
+      if (code === INDEX_CODE) return { ok: true, name: '上证指数', candles: idxDay, deepOk: true };
+      if (opts.period === 'week') return { ok: true, name: fx.name ?? '', candles: week };
+      return { ok: true, name: fx.name ?? '', candles: day, deepOk: Boolean(fx.day?.deepOk) };
+    },
+    async session() { return fx.session ?? { open: true, ts: null }; },
+    async quote() { return { ok: false, error: '夹具不含实时报价' }; },
+  };
+  const store = { async load() { return fx.settings ?? {}; }, async save() {} };
+  const ivSnapshot = async () => (fx.paid
+    ? { ok: true, data: fx.paid.data, ms: 0 }
+    : { ok: false, code: 'NO_PAID_FIXTURE', ms: 0, error: '夹具里没有付费快照' });
+  return { market, store, ivSnapshot, day };
+}
+
+/** 跑一份并断言 */
+async function runOne(label, fx, paid) {
+  const { market, store, ivSnapshot, day } = replayFrom(fx);
+  console.log(`\n──── ${label}（${day.length} 根日线${fx.week?.candles?.length ? ` / ${fx.week.candles.length} 根周线` : ''}${fx.paid ? ' / 含付费' : ''}）`);
+  const r = await collectAnalysis({ market, store, ivSnapshot }, fx.code, { paid });
+  check('分析能跑完', r?.ok === true, r?.ok ? '' : String(r?.error ?? '').slice(0, 90));
+  if (!r?.ok) return;
+  const A = r.data;
+
+  // ① 与数据无关、但必须成立的几件事
+  const last = day[day.length - 1]?.close;
+  check('现价 = 最后一根收盘', Number.isFinite(A.decision?.close) && Math.abs(A.decision.close - last) < 0.005,
+    `${A.decision?.close} vs ${last}`);
+  check('默认持有期是十天', A.decision?.primaryHorizon === 10 || A.isIndex, String(A.decision?.primaryHorizon));
+  if (!A.position?.held) check('空仓时不给四种做法', !A.options, Boolean(A.options));
+  else check('持仓时给四种做法（有不动的三档金额）', Boolean(A.options?.rows?.length), String(A.options?.rows?.length));
+
+  // ② 一屏自洽
+  const bad = auditAnalysis(A);
+  check('一屏自洽', bad.length === 0, auditLine(bad).slice(0, 160));
+
+  // ③ 事实表能渲染、每个编号都在白名单里
+  const text = renderFacts(A).join('\n');
+  check('事实表非空', text.length > 500, `${text.length} 字`);
+  const allowed = allowedIds(A);
+  check('事实表里没有放行不了的编号', !bad.some((x) => x.code === 'facts-id-not-allowed'),
+    bad.filter((x) => x.code === 'facts-id-not-allowed').map((x) => x.msg).join('；').slice(0, 120));
+  check('大盘分档这一节在场（夹具含上证日线时）', !fx.index?.candles?.length || /大盘|REG|regime/.test(text) || Boolean(A.decision?.regime), String(Boolean(A.decision?.regime)));
+  check('白名单非空', allowed.size > 5, String(allowed.size));
+}
+
+if (selfCheck) {
+  console.log('【自检】合成序列：只验重放管道，不验方法论在真实数据上的表现');
+  await runOne('合成序列（管道自检）', { code: 'sz000000', day: synthetic(), week: { ok: true, candles: [] }, index: synthetic() }, false);
+} else {
+  const files = existsSync(DIR)
+    ? readdirSync(DIR).filter((f) => f.endsWith('.json') && (!only || f.includes(only)))
+    : [];
+  if (!files.length) {
+    console.log('没有夹具。数据源恢复后先跑：node tools/record-fixture.mjs --codes=sz002739');
+    console.log('这一轮：未录制（退出码 2），不代表通过。');
+    process.exitCode = 2;
+  } else {
+    for (const f of files) {
+      const fx = JSON.parse(readFileSync(resolve(DIR, f), 'utf8'));
+      // eslint-disable-next-line no-await-in-loop
+      await runOne(f.replace(/\.json$/, '') + (fx.paid ? ' · 付费' : ''), fx, Boolean(fx.paid));
+    }
+  }
+}
+
+console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);
+if (fail > 0) process.exitCode = 1;

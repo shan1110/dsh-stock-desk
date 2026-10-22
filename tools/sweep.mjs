@@ -38,6 +38,7 @@ const SUITES = [
   ['test-indicators', '技术指标'],
   ['test-market', '组合层'],
   ['test-doc', '文档一致'],
+  ['test-e2e', '端到端'],
 ];
 
 const argv = process.argv.slice(2);
@@ -82,15 +83,19 @@ for (const [name, label] of SUITES) {
   console.log(`\n──── ${label}（${name}）`);
   // eslint-disable-next-line no-await-in-loop
   const code = await run(name);
-  results.push({ name, label, status: code === 0 ? 'pass' : 'fail', code });
+  // 端到端重放没有夹具时用退出码 2 明说「没验证」—— 这里要照实记成未运行，不能算失败也不能算通过
+  const status = code === 0 ? 'pass' : (name === 'test-e2e' && code === 2 ? 'nofix' : 'fail');
+  results.push({ name, label, status, code });
 }
 
 const pass = results.filter((r) => r.status === 'pass').length;
 const fail = results.filter((r) => r.status === 'fail').length;
-const skipped = results.filter((r) => r.status === 'skipped').length;
+const skipped = results.filter((r) => r.status === 'skipped' || r.status === 'nofix').length;
 console.log('\n════════ 汇总 ════════');
 for (const r of results) {
-  const mark = r.status === 'pass' ? '通过' : r.status === 'fail' ? `失败（exit ${r.code}）` : '未运行（数据源取不到）';
+  const mark = r.status === 'pass' ? '通过'
+    : r.status === 'fail' ? `失败（exit ${r.code}）`
+      : r.status === 'nofix' ? '未运行（没有夹具）' : '未运行（数据源取不到）';
   console.log(`  ${r.label.padEnd(8, '　')} ${mark}`);
 }
 console.log(`\n${pass} 套通过 / ${fail} 套失败 / ${skipped} 套未运行`);
