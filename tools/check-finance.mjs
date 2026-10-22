@@ -393,6 +393,8 @@ console.log('\n【sellGate】该不该卖的财务层判定');
   check('ST 命中直接判「该卖」且只给一条理由', st.verdict === '该卖' && st.codes.length === 1 && st.codes[0] === 'st',
     st.codes.join(','));
   check('ST 的说明是「先退出再想」', /先退出再想/.test(st.note), st.note.slice(0, 30));
+  // hard 是「恶化条数」，不是严重度权重：写成 99 会让界面显示「命中 99 条基本面恶化」
+  check('ST 的恶化条数按实际一条算，不用哨兵值', st.hard === 1, String(st.hard));
 
   // 只有由盈转亏一条：够不上「减」，判继续拿并盯着它
   const one = sellGate({
