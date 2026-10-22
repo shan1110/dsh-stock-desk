@@ -30,7 +30,9 @@ const step = Math.max(5, Number(process.argv[3]) || 20);
 const HORIZON = 10;
 const MIN_N = 5;
 
-const fx = JSON.parse(readFileSync(`tools/fixtures/${code}.json`, 'utf8'));
+// 夹具目录可配：汇总脚本把它指向临时目录，免得把带付费快照的大夹具覆盖掉
+const FIX_DIR = process.env.AUDIT_FIXTURES ?? 'tools/fixtures';
+const fx = JSON.parse(readFileSync(`${FIX_DIR}/${code}.json`, 'utf8'));
 const day = fx.day.candles;
 const idx = fx.index.candles;
 
@@ -236,6 +238,7 @@ if (mm.length >= MIN_N) {
 // ---- 回踩进场 vs 收盘进场：只比「动手类」那些天
 // 产品的主张是「等回踩到计划价再买」。用收盘价检验它是不公平的口径：
 // 若回踩进场明显更好，那说明结论本身没那么糟，是我的检验方式不对。
+const JSON_MODE = process.argv.includes('--json');
 const FILL_WIN = 5;
 const pickActions = (list) => list.filter((x) => Number.isFinite(x.planPx) && Number.isFinite(x.closePx));
 const pullbackStats = (list) => {
@@ -301,6 +304,30 @@ const report = (label, list) => {
   console.log(`    回踩比收盘 ${d2 >= 0 ? "好" : "差"} ${Math.abs(d2).toFixed(2)} 个百分点`
     + `（配对差 ±${se === null ? "—" : se.toFixed(2)}，t ≈ ${se ? (d2 / se).toFixed(2) : "—"}）`);
 };
+
+// 把回踩进场的结果挂回 rows：汇总脚本要按票合并，不能只留在控制台文字里
+const pbAll = pullbackStats(rows);
+for (const x of pbAll) {
+  const row = rows.find((r) => r.cut === x.cut);
+  if (!row) continue;
+  row.pbFilled = Boolean(x.filled);
+  if (x.filled) {
+    row.pbFillRet = x.retFromFill;
+    row.pbCloseRet = x.retFromClose;
+    row.pbLag = x.fillLag;
+  }
+}
+
+if (JSON_MODE) {
+  // 汇总脚本只认这行 JSON：要合并多只票，不能靠解析控制台文字
+  console.log('AUDIT_JSON ' + JSON.stringify({ code, step, horizon: HORIZON, rows: rows.map((x) => ({
+    cut: x.cut, date: x.date, side: x.side, ret: x.ret, path: x.path, pUpSaid: x.pUpSaid,
+    realizedR: x.realizedR, claimedEv: x.claimedEv, maePct: x.maePct, mfePct: x.mfePct,
+    planPx: x.planPx, closePx: x.closePx, pbFilled: x.pbFilled, pbFillRet: x.pbFillRet, pbCloseRet: x.pbCloseRet,
+    error: x.error ?? null,
+  })) }));
+  process.exit(0);
+}
 
 const actionRows = rows.filter((x) => ["build", "build-trial", "add"].includes(x.side));
 const waitRows = rows.filter((x) => x.side === "wait");
