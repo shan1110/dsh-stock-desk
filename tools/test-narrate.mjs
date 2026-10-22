@@ -7,7 +7,7 @@
  */
 import {
   SYSTEM_PROMPT, buildPrompt, allowedIds, checkText, validateNarration, narrate,
-  explainTerms, idLabels, humanize, plainWords,
+  explainTerms, idLabels, humanize, plainWords, maxReasoningEffort,
 } from '../lib/narrate.js';
 
 let pass = 0, fail = 0;
@@ -157,6 +157,16 @@ const ids = allowedIds(A);
   const highLlm = mkLlm(JSON.stringify({ summary: '缩量回踩没有优势', why: [], observations: [], glossary: {}, caveat: '' }));
   await narrate({ llm: highLlm, provider: 'gy', model: 'm', factsText: '表', ids, maxTokens: 900 });
   check('maxTokens 可覆盖', highLlm.seen.maxTokens === 900, String(highLlm.seen.maxTokens));
+
+  // 推理档位：用户要求「必须最大思考强度」，只能在 max/xhigh/high 里取，取不到不猜
+  {
+    const info = (...ids) => ({ reasoning: { efforts: ids.map((id) => ({ id })) } });
+    check('最强档优先 max', maxReasoningEffort(info('low', 'high', 'max')) === 'max');
+    check('没有 max 时取 high', maxReasoningEffort(info('low', 'high')) === 'high');
+    check('只有低档时不硬塞（返回 undefined，交给宿主默认）',
+      maxReasoningEffort(info('low', 'off')) === undefined);
+    check('模型没有推理档位时返回 undefined', maxReasoningEffort({}) === undefined);
+  }
 
   // 宿主不认这个档位（建流时抛错）：退回默认档重试，不能让解读整块挂掉
   {

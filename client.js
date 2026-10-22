@@ -3007,7 +3007,8 @@ window.__ModuleLoader__.load({
         const qs = [];
         if (noCache) qs.push("nocache=1");
         if (!paid) qs.push("paid=0");
-        api(`/narrate${qs.length ? `?${qs.join("&")}` : ""}`, { code }, 90_000)
+        // 180 秒：最大思考档 + 加大的输出额度下，一次解读可能要一两分钟
+        api(`/narrate${qs.length ? `?${qs.join("&")}` : ""}`, { code }, 180_000)
           .then((d) => setSt({ phase: "ok", data: d, err: null }))
           .catch((e) => setSt({ phase: "err", data: null, err: e?.message ?? String(e) }));
       };
