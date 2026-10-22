@@ -351,6 +351,7 @@ window.__ModuleLoader__.load({
       // ---- 今日决策与三种走法（2026-10-22）
       decTitle: "今日结论",
       decAction: "今天该做的",
+      exitStopNote: "这个期望按今天的收盘价重算，不等于继续持有的结果；止损已破，按纪律先离场",
       histLine: "长期位置：近 {a}，现在的价高于 {b}% 的收盘价",
       histFromHigh: "距那段最高",
       liqLine: "可执行性：日均 {a}，你这笔占 {b}",
@@ -993,6 +994,7 @@ window.__ModuleLoader__.load({
       // ---- Today's decision and the three paths (2026-10-22)
       decTitle: "Today's call",
       decAction: "What to do",
+      exitStopNote: "This EV is recomputed from today close; it is not what holding would have returned",
       histLine: "Long-term: last {a}, price above {b}% of closes",
       histFromHigh: "From that high",
       liqLine: "Tradability: avg {a}/day, your order is {b}",
@@ -5031,6 +5033,11 @@ window.__ModuleLoader__.load({
           kv(T("decRisk"), `${px(x.down.price)} → ${px(x.close)}（${Math.abs(x.down.pct).toFixed(2)}%）`, "", "d3"),
           kv(T("decRatio"), `${x.ratio} : 1　${T("decBeWin")} ${x.ev.beWin}%`, "", "d4"),
           kv(T("decEv"), `${r(x.ev.point)} R（${r(x.ev.low)} ~ ${r(x.ev.high)}）`, "", "d5"),
+          // 已跌破止损时，期望是按**今天的价**重算的，不等于继续持有的结果。
+          // 不写这一句，「清仓」与「期望 +0.25R」并排摆着就是自相矛盾
+          x.stance?.key === "exit-stop"
+            ? h("div", { className: "skd-meta skd-dim", "data-exit-note": "1" }, T("exitStopNote"))
+            : null,
           // 仓位上限已经含大盘折扣（事实表 DEC.size 与它是同一个数）。
           // 折扣来源放在 title 里：数值只给一个，想知道为什么把鼠标放上去
           kv(T("decSize"),

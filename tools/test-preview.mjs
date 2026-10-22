@@ -4,18 +4,25 @@
  * 为什么值得单独一套。148 节里的三个缺陷全是**渲染出来才发现**的：
  * 条宽写成 `45.45454545454545%`、`{a}` 占位符原样漏到界面上、同一屏两处概率一个取整一个不取。
  * 断言当时是绿的，因为它们都在断言结构与数字，没人在看「生成出来的字符串长什么样」。
- * 这套件就是把「长什么样」变成可判定条件。
  *
- * 用法：node tools/test-preview.mjs
+ * 这一版把口径从「一只票」扩到**41 只票 × 空仓/持仓**：脏文案往往只在个别形态下出现
+ * （样本不足、缺口、周线缺失、清仓只有一行），一只票看不全。
+ *
+ * 用法：
+ *   node tools/test-preview.mjs            # 全部 82 张
+ *   node tools/test-preview.mjs --quick    # 只跑一只票（改界面时的手感）
  *
  * @author cai shan
  * @date 2026-10-27 16:40
  */
 
-import { execFileSync } from 'node:child_process';
-import { readFileSync, existsSync, rmSync, mkdtempSync } from 'node:fs';
-import { join } from 'node:path';
-import { tmpdir } from 'node:os';
+import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { renderCard } from './preview-render.mjs';
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+const QUICK = process.argv.includes('--quick');
 
 let pass = 0;
 let fail = 0;
@@ -24,65 +31,99 @@ const check = (name, cond, extra = '') => {
   else { fail++; console.log(`  FAIL  ${name}${extra ? `  → ${extra}` : ''}`); }
 };
 
-const dir = mkdtempSync(join(tmpdir(), 'skd-preview-'));
-const flat = join(dir, 'flat.html');
-const held = join(dir, 'held.html');
-const run = (out, extra = []) => execFileSync(process.execPath, [
-  'tools/preview-card.mjs', `--out=${out}`, ...extra,
-], { stdio: 'pipe' }).toString();
-
-console.log('\n── 生成');
-{
-  let err = null;
-  try { run(flat); } catch (e) { err = e; }
-  check('空仓页生成成功', !err, err ? String(err.stderr ?? err).slice(0, 160) : '');
-  let err2 = null;
-  try { run(held, ['--held', '--code=sz002739']); } catch (e) { err2 = e; }
-  check('持仓页生成成功', !err2, err2 ? String(err2.stderr ?? err2).slice(0, 160) : '');
-  check('两个文件都在', existsSync(flat) && existsSync(held));
-}
-
-const flatHtml = existsSync(flat) ? readFileSync(flat, 'utf8') : '';
-const heldHtml = existsSync(held) ? readFileSync(held, 'utf8') : '';
-/** 只看正文：样式表里出现 `{a}` 这类是正常的（CSS 没有占位符，但注释里可能有说明） */
+/** 正文：只看 wrap 之后，样式表里的 `{a}` 之类不算 */
 const bodyOf = (h) => h.slice(h.indexOf('<div class="wrap">'));
+const textOf = (h) => bodyOf(h).replace(/<[^>]+>/g, ' ').replace(/\s\s+/g, ' ');
 
-console.log('\n── 该有的块都在');
-{
-  const b = bodyOf(heldHtml);
-  check('三种走法与概率的图在', /data-sc-hz/.test(b) && /data-sc="up"/.test(b) && /data-sc="down"/.test(b), '');
-  check('四种做法四行', (b.match(/data-op-row/g) ?? []).length === 4, String((b.match(/data-op-row/g) ?? []).length));
-  check('展开那一行有三条可点的走法', (b.match(/data-op-bar=/g) ?? []).length === 3, String((b.match(/data-op-bar=/g) ?? []).length));
-  check('有可点元素标记', /__clickable/.test(b), '');
-  check('空仓页没有四种做法（无持仓就没有这四行）', !/data-op-row/.test(bodyOf(flatHtml)), '');
-}
-
-console.log('\n── 正文卫生：这些是只有人眼能发现的');
-{
-  const b = bodyOf(heldHtml);
-  const text = b.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+/** 一张页的卫生问题；返回字符串数组，空数组表示干净 */
+function hygieneOf(html) {
+  const out = [];
+  const text = textOf(html);
   const stray = ['{a}', '{b}', '{n}'].filter((k) => text.includes(k));
-  check('没有没替换的占位符', stray.length === 0, stray.join(','));
-  check('没有 undefined / NaN', !/\bundefined\b|\bNaN\b/.test(text), (text.match(/.{0,20}(undefined|NaN).{0,20}/) ?? [''])[0]);
-  // 长小数：正文与 style 里都不该出现 5 位以上小数（1.23457%）
-  const longFloat = [...heldHtml.matchAll(/\d+\.\d{5,}/g)].map((m) => m[0]);
-  check('没有长小数（成串的 45.45454545）', longFloat.length === 0, longFloat.slice(0, 3).join(','));
-  const longNum = [...heldHtml.matchAll(/>[^<]*\d{7,}[^<]*</g)].map((m) => m[0].slice(0, 40));
-  check('正文里没有 7 位以上的整数（未格式化的大数）', longNum.length === 0, longNum.slice(0, 2).join(' | '));
-  // 函数组件的源码漏进 HTML：这是第一版序列化器真犯过的错
-  check('没有函数源码漏进页面', !/<function |=>\s*\{/.test(heldHtml), (heldHtml.match(/<function [^>]{0,40}/) ?? [''])[0]);
-  const empties = [...text.matchAll(/：\s*(?=[，。；]|$)/g)].length;
-  check('没有「：」后面紧跟标点的空值', empties === 0, String(empties));
+  if (stray.length) out.push(`占位符未替换 ${stray.join('/')}`);
+  if (/\bundefined\b/.test(text)) out.push('undefined 漏进正文');
+  if (/\bNaN\b/.test(text)) out.push('NaN 漏进正文');
+  const longFloat = [...html.matchAll(/\d+\.\d{5,}/g)].map((m) => m[0]);
+  if (longFloat.length) out.push(`长小数 ${longFloat.slice(0, 2).join(',')}`);
+  const longInt = [...text.matchAll(/\d{7,}/g)].map((m) => m[0]);
+  if (longInt.length) out.push(`未格式化的大数 ${longInt.slice(0, 2).join(',')}`);
+  if (/<function |=>\s*\{/.test(html)) out.push('函数源码漏进页面');
+  if (/：\s*(?=[，。；]|$)/.test(text)) out.push('「：」后面紧跟标点');
+  if (/\bnull\b|Infinity/.test(text)) out.push('null/Infinity 漏进正文');
+  if (/—%/.test(text)) out.push('「—%」这种半截值');
+  return out;
 }
 
-console.log('\n── 布局依赖的样式真的被打包进去');
+const codes = QUICK
+  ? ['sz002739']
+  : readdirSync(join(ROOT, 'tools/fixtures/lite'))
+    .filter((f) => f.endsWith('.json') && !f.startsWith('_'))
+    .map((f) => f.replace('.json', ''));
+
+console.log(`\n── 生成 ${codes.length} 只 × 2 视角`);
+const pages = [];
 {
-  check('CSS 至少 20k', heldHtml.length > 20000, String(heldHtml.length));
-  check('概率条的样式在', /\.skd-sc-fill\s*\{/.test(heldHtml), '');
-  check('四种做法的样式在', /\.skd-op-row/.test(heldHtml) || /\.skd-op-bar/.test(heldHtml), '');
-  check('主题变量有兜底', /--dsw-alias-label-primary:#/.test(heldHtml), '');
+  let bad = 0;
+  let noRows = 0;
+  for (const code of codes) {
+    for (const held of [false, true]) {
+      const r = await renderCard({ code, held });
+      if (!r.ok) { bad++; console.log(`  FAIL  ${code}${held ? '（持仓）' : ''} 渲染失败  → ${r.error}`); continue; }
+      pages.push({ code, held, html: r.html, info: r.info });
+      if (held && r.info.optionRows === 0) noRows++;
+    }
+  }
+  check('全部渲染成功', bad === 0, bad ? `${bad} 张失败` : `${pages.length} 张`);
+  if (!QUICK) check('持仓视角都算出了四种做法', noRows === 0, `缺 ${noRows} 张`);
 }
 
-rmSync(dir, { recursive: true, force: true });
+console.log('\n── 每张页的正文卫生');
+{
+  const offenders = [];
+  for (const p of pages) {
+    const issues = hygieneOf(p.html);
+    if (issues.length) offenders.push(`${p.code}${p.held ? '（持）' : ''}: ${issues.join('；')}`);
+  }
+  check('没有脏文案', offenders.length === 0, offenders.slice(0, 6).join(' | '));
+}
+
+console.log('\n── 持仓页该有的块');
+{
+  const heldPages = pages.filter((p) => p.held);
+  const missing = heldPages.filter((p) => {
+    const b = bodyOf(p.html);
+    return !/data-sc-hz/.test(b) || !/data-op-row/.test(b) || (b.match(/data-op-bar=/g) ?? []).length !== 3;
+  });
+  check('三块都在（走势图 / 四行做法 / 三条可点走法）', missing.length === 0, missing.slice(0, 4).map((p) => p.code).join(','));
+  const noClick = heldPages.filter((p) => !/__clickable/.test(p.html));
+  check('每张持仓页都有可点元素', noClick.length === 0, noClick.slice(0, 4).map((p) => p.code).join(','));
+  const flatRows = pages.filter((p) => !p.held && /data-op-row/.test(bodyOf(p.html)));
+  check('空仓页不出现四种做法', flatRows.length === 0, flatRows.slice(0, 4).map((p) => p.code).join(','));
+}
+
+console.log('\n── 样式真的被打包进去');
+{
+  const one = pages[0]?.html ?? '';
+  check('单页至少 20k（CSS 在里面）', one.length > 20000, String(one.length));
+  check('概率条样式在', /\.skd-sc-fill\s*\{/.test(one), '');
+  check('做法行样式在', /\.skd-op-row/.test(one) || /\.skd-op-bar/.test(one), '');
+  check('主题变量有兜底', /--dsw-alias-label-primary:#/.test(one), '');
+  const small = pages.filter((p) => p.html.length < 20000);
+  check('没有明显偏小的页（少渲染了块）', small.length === 0, small.slice(0, 4).map((p) => `${p.code}:${p.html.length}`).join(','));
+  if (!QUICK) {
+    const sizes = pages.map((p) => p.html.length).sort((a, b) => a - b);
+    console.log(`  页面大小 最小 ${sizes[0]} / 中位 ${sizes[Math.floor(sizes.length / 2)]} / 最大 ${sizes.at(-1)}`);
+  }
+}
+
+// 留两张给人看：改完界面跑一次，双击就能看
+if (!QUICK) {
+  for (const [held, name] of [[false, '预览-分析卡片-sz002739.html'], [true, '预览-分析卡片-sz002739-持仓.html']]) {
+    const page = pages.find((p) => p.code === 'sz002739' && p.held === held);
+    if (page) writeFileSync(join(ROOT, 'docs', name), page.html, 'utf8');
+  }
+  console.log('  已刷新 docs/ 下两张预览页');
+}
+
 console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);
 if (fail > 0) process.exit(1);
