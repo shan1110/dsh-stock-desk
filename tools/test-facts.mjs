@@ -1053,6 +1053,25 @@ pctConsistency();
   check("大盘分档：没有数据时整节不出现", !/【大盘这样时/.test(renderFacts(stockA()).join("\n")), "");
 }
 
+// 持有期曲线：只印五个点、标出期望最高那档、带读法
+{
+  const A = stockA();
+  const mk = (h, pUp, pFlat, ev, n) => ({ id: `HC.h${h}`, h, n, pUp, pDown: 100 - pUp - pFlat, pFlat, ev });
+  A.hcurve = { best: { id: "HC.h13", h: 13, ev: 0.09 }, rows: [
+    mk(1, 11.4, 88.6, -0.02, 2040), mk(3, 29.7, 60, 0.0, 680), mk(5, 38, 45, -0.01, 408),
+    mk(10, 47.1, 10.3, -0.03, 204), mk(13, 52.2, 8, 0.09, 157), mk(20, 50, 0, -0.06, 102),
+  ] };
+  A.hcurveText = "拿 1 天 11.4%、拿 3 天 29.7%、拿 5 天 38%、拿 10 天 47.1%、拿 20 天 50%；时间多给的是「碰到」的机会";
+  A.hcurveCaveat = "每一档各自一套非重叠取样，曲线会抖";
+  const text = renderFacts(A).join("\n");
+  check("持有期曲线：有这一节", /【拿几天更好】/.test(text), "");
+  check("持有期曲线：只印 1/3/5/10/20 五个点", /HC\.h1\s/.test(text) && /HC\.h20/.test(text) && !/HC\.h13/.test(text), "");
+  check("持有期曲线：每行给胜率、不动的比例、期望、样本", /胜率 47\.1%/.test(text) && /不动的比例 10\.3%/.test(text) && /期望 -0\.03 R/.test(text) && /样本 204 个/.test(text), "");
+  check("持有期曲线：说明期望最高是哪一档（即便那一档没印出来）", /期望最高的是第 13 天/.test(text), "");
+  check("持有期曲线：带读法说明曲线会抖", /曲线会抖/.test(text), "");
+  check("持有期曲线：没有数据时整节不出现", !/【拿几天更好】/.test(renderFacts(stockA()).join("\n")), "");
+}
+
 console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);
 process.exit(fail ? 1 : 0);
 

@@ -46,6 +46,7 @@ const SUITES = [
   ['test-narrlog', '解读记录'],
   ['test-stopsens', '止损对照'],
   ['test-marketstate', '大盘分档'],
+  ['test-hzcurve', '持有期曲线'],
   ['test-screen', '自选一屏'],
   ['test-screen-route', '一屏接口'],
   ['test-doc', '文档一致'],
