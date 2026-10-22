@@ -113,6 +113,7 @@ const ids = allowedIds(A);
     check('humanize 能把它换掉', !/DEC\.consensus/.test(humanize('看 DEC.consensus', idLabels(A7))), humanize('看 DEC.consensus', idLabels(A7)).slice(0, 40));
     check('没有一致预期时不放行', !allowedIds(A4).has('DEC.consensus'));
     check('提示词要求正向不许说成加仓理由', SYSTEM_PROMPT.includes('DEC.consensus') && SYSTEM_PROMPT.includes('不许说成加仓或买入理由'));
+    check('提示词要求修订与差距分开说', SYSTEM_PROMPT.includes('DEC.revision') && SYSTEM_PROMPT.includes('别把修订和差距混成一句'));
   }
 
   // 三档持有期：不一致时必须点出来，一致时一句话带过
@@ -808,3 +809,4 @@ const ids = allowedIds(A);
 
 console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);
 process.exit(fail ? 1 : 0);
+
