@@ -260,6 +260,11 @@ window.__ModuleLoader__.load({
       lvAtr2: "现价下方 2 个平均波动",
       lvVp: "成交最密集的价位",
       lvCost: "你的成本价",
+      lvAtr3: "3 个 ATR 上方（没有更近的压力）",
+      lvAtrDown: "1 个 ATR 下方",
+      lvStop: "止损位",
+      lvStopCap: "止损（已收窄）",
+      lvEntry: "加仓触发价",
       lvCostLine: "你的成本价（买入价，不是市场位置）",
       lvBelow: "现价下方（跌到这里可能有承接）",
       lvAbove: "现价上方（涨到这里可能受阻）",
@@ -756,6 +761,11 @@ window.__ModuleLoader__.load({
       lvAtr2: "2 average swings below price",
       lvVp: "densest traded price",
       lvCost: "your cost",
+      lvAtr3: "3 ATR above (no closer resistance)",
+      lvAtrDown: "1 ATR below",
+      lvStop: "stop level",
+      lvStopCap: "stop (tightened)",
+      lvEntry: "add trigger",
       lvCostLine: "your cost (entry price, not a market level)",
       lvBelow: "Below price (possible support)",
       lvAbove: "Above price (possible resistance)",
@@ -3418,6 +3428,13 @@ window.__ModuleLoader__.load({
       if (base === "atr2") return T("lvAtr2");
       if (base === "vp") return T("lvVp");
       if (base === "cost") return T("lvCost");
+      // 决策引擎自己造出来的三条边界：没有现成位置可引用时会用到。
+      // 不补这几条的话，概率图上会直接冒出 U.atr3 / K.stopCap 这种代号
+      if (base === "atr3") return T("lvAtr3");
+      if (base === "atr") return T("lvAtrDown");
+      if (base === "stop") return T("lvStop");
+      if (base === "stopCap") return T("lvStopCap");
+      if (base === "entry") return T("lvEntry");
       return id;
     };
 
@@ -3829,7 +3846,10 @@ window.__ModuleLoader__.load({
         cur.price !== null ? h("div", { className: "skd-ana-kv" },
           // 用大白话名称而不是 R.ma20 这种代号：代号是给模型与程序看的，
           // 摆在界面上等于把内部编码泄露给用户，用户还得自己去猜哪条是哪条
-          h("span", { className: "skd-ana-k" }, LEVEL_NAME(cur.id)),
+          h("span", { className: "skd-ana-k" },
+            // 兜一层：LEVEL_NAME 认不出来的编号宁可退回「先到上方/先到下方」，
+            // 也不把 U.atr3 这种代号摆到界面上 —— 认不出的编号以后还会再加
+            LEVEL_NAME(cur.id) === cur.id ? T(cur.sc === "down" ? "scDown" : "scUp") : LEVEL_NAME(cur.id)),
           h("span", { className: "skd-ana-v" },
             `${px(cur.price)}　${cur.after}${Number.isFinite(cur.days) ? `　${fill(T("scDays"), String(cur.days))}` : ""}`)) : null,
         h("div", { className: "skd-ana-kv" },
@@ -6610,6 +6630,7 @@ window.__ModuleLoader__.load({
     };
   },
 });
+
 
 
 

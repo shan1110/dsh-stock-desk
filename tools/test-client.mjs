@@ -3380,6 +3380,23 @@ console.log('\n【价格提醒】命中判定与交易时段门禁\n');
     .includes('样本不够'));
   check('没有决策数据时整块不渲染', draw({ d: {} }) === null);
 
+  // 决策引擎自己造的边界（没有更近的压力 / 止损被收窄）会给出 U.atr3、K.stopCap 这类编号，
+  // 界面上一个字都不许露 —— 与位置表那条「只说大白话」是同一个要求
+  {
+    const synth = {
+      ...DEC,
+      up: { id: 'U.atr3', price: 8.84, pct: 9.7, atrMult: 3, synthetic: true },
+      down: { id: 'K.stopCap', price: 7.41, pct: -8.1, atrMult: 2.5, capped: true },
+    };
+    const s = draw({ d: { decision: synth } });
+    const upName = JSON.stringify(collectEls(s).find((x) => x.props?.['data-sc-detail'] === 'up') ?? {});
+    const downName = JSON.stringify(draw({ d: { decision: synth }, sel: 'down' })
+      .children?.find?.((c) => c?.props?.['data-sc-detail'] === 'down') ?? {});
+    check('合成的上方边界不给代号，给「3 个 ATR 上方」', !upName.includes('U.atr3') && upName.includes('ATR'), upName.slice(0, 200));
+    check('被收窄的止损不给代号，给「止损（已收窄）」',
+      !downName.includes('K.stopCap') && downName.includes('收窄'), downName.slice(0, 200));
+  }
+
   // 决策块本身：动作、依据、四组数必须都落到界面上，且动作带规则名供追溯
   const MIN_ANA = {
     plan: {
