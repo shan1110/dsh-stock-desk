@@ -387,6 +387,8 @@ window.__ModuleLoader__.load({
       pillShow: "显示药丸",
       hintPillShow: "关掉药丸后回到这里重新打开。药丸是页面右上角那个可拖动的小条，显示一个指数和自选涨跌家数。",
       hidePill: "隐藏药丸（可在设置页重新打开）",
+      pillResetPos: "药丸回到默认位置",
+      hintPillReset: "药丸被拖到屏幕外面时点这里：清掉记住的坐标，让它回到右下角。换过显示器或缩过窗口后最常见。",
       pillOpen: "点一下展开：持有股的涨跌 + 换指数；按住拖动改位置",
       pillHeld: "持有",
       pillUnit: "只",
@@ -791,6 +793,8 @@ window.__ModuleLoader__.load({
       pillShow: "Show the pill",
       hintPillShow: "Turn it back on here after closing it. The pill is the draggable strip in the top-right corner showing one index plus the watchlist up/down counts.",
       hidePill: "Hide the pill (turn it back on in settings)",
+      pillResetPos: "Reset pill position",
+      hintPillReset: "Use this when the pill was dragged off screen: it clears the saved coordinates so the pill returns to the bottom-right corner.",
       pillOpen: "Click to expand: holdings today's move and index switch; press and drag to move it",
       pillHeld: "Holding",
       pillUnit: "",
@@ -4307,6 +4311,16 @@ window.__ModuleLoader__.load({
             checked: !pillOff,
             onChange: (e) => pillFlag.set(!e.target.checked) }),
           h(Hint, { text: T("hintPillShow") })),
+        // 药丸被拖到屏幕外时，这里清坐标让它回右下角 —— 除此之外没有入口能碰到它
+        h("div", { className: "skd-f" },
+          h("button", {
+            className: "skd-btn", "data-xs": "1", type: "button", "data-pill-reset": "1",
+            onClick: () => {
+              try { window.localStorage.removeItem("stock-desk.pill"); } catch { /* 忽略 */ }
+              window.dispatchEvent(new CustomEvent("stock-desk:pill-reset"));
+            },
+          }, T("pillResetPos")),
+          h(Hint, { text: T("hintPillReset") })),
         h("div", { className: "skd-f" }, h("span", { className: "skd-f-l" }, T("configPath")),
           h("code", { className: "skd-path" }, info?.store?.path ?? "—")),
         h("div", { className: "skd-tools" },
@@ -5044,14 +5058,53 @@ window.__ModuleLoader__.load({
      * 手势分工：按下后位移在阈值内抬起 = 展开/收起面板；超过阈值 = 拖动改位置。
      * 两者共用同一条 pointer 序列，所以拖动**不能**顺带弹面板 —— 见 isPillClick。
      */
+    /**
+     * 把记住的位置拉回可视区。
+     *
+     * 为什么必须夹：位置是按像素存在浏览器里的，换一次窗口大小、拔一次外接屏，
+     * 原来的坐标就可能落在可视区外 —— 药丸还在、还在轮询、还能被设置页打开，
+     * 但用户看起来就是「不见了」，而且没有任何入口能把它拉回来（它本身在屏幕外）。
+     *
+     * @param {object|null} raw localStorage 里的 {x,y}
+     * @param {number} vw 视口宽
+     * @param {number} vh 视口高
+     * @returns {{x:number,y:number}|null} 合法就返回夹紧后的坐标，不合法返回 null（用默认位置）
+     */
+    function clampPillPos(raw, vw, vh) {
+      const x = Number(raw?.x);
+      const y = Number(raw?.y);
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+      // 至少留 60×40 在视口内，否则拖不回来
+      return {
+        x: Math.min(Math.max(x, 0), Math.max(0, vw - 60)),
+        y: Math.min(Math.max(y, 0), Math.max(0, vh - 40)),
+      };
+    }
+
     function Pill() {
       const { data } = useDesk();
       const [pos, setPos] = React.useState(() => {
         try {
           const raw = window.localStorage.getItem("stock-desk.pill");
-          return raw ? JSON.parse(raw) : null;
+          const parsed = raw ? JSON.parse(raw) : null;
+          const clamped = clampPillPos(parsed, window.innerWidth, window.innerHeight);
+          // 存着的坐标已经在屏幕外：清掉它，免得下次刷新又「不见」
+          if (parsed && !clamped) { try { window.localStorage.removeItem("stock-desk.pill"); } catch { /* 忽略 */ } }
+          return clamped;
         } catch { return null; }
       });
+      // 设置页的「药丸回到默认位置」：清掉记住的坐标，回到右下角
+      React.useEffect(() => {
+        const onReset = () => setPos(null);
+        window.addEventListener("stock-desk:pill-reset", onReset);
+        return () => window.removeEventListener("stock-desk:pill-reset", onReset);
+      }, []);
+      // 窗口变小后把药丸拉回可视区：不处理的话它会停在新的边界之外
+      React.useEffect(() => {
+        const onResize = () => setPos((p) => (p ? clampPillPos(p, window.innerWidth, window.innerHeight) : p));
+        window.addEventListener("resize", onResize);
+        return () => window.removeEventListener("resize", onResize);
+      }, []);
       // 隐藏状态与设置页共用同一个 store：在设置里勾上「显示药丸」当场就回来
       const [hidden, setHidden] = React.useState(() => pillFlag.get());
       React.useEffect(() => pillFlag.subscribe(setHidden), []);
@@ -5096,7 +5149,7 @@ window.__ModuleLoader__.load({
       // 药丸显示哪个指数跟着配置走，没配置就取目录里的第一个
       const code = picked ?? data?.config?.pill?.indexCode ?? data?.indexCatalog?.[0]?.code ?? "sh000001";
 
-      const style = pos ? { left: pos.x, top: pos.y, right: "auto", bottom: "auto" } : undefined;
+      const style = pos ? { left: `${pos.x}px`, top: `${pos.y}px`, right: "auto", bottom: "auto" } : undefined;
 
       const step = (delta) => {
         const next = nextIndexCode(data?.indexCatalog, code, delta);
@@ -5119,7 +5172,7 @@ window.__ModuleLoader__.load({
       };
       const onMove = (e) => {
         if (!drag.current) return;
-        setPos({ x: `${e.clientX - drag.current.dx}px`, y: `${e.clientY - drag.current.dy}px` });
+        setPos({ x: e.clientX - drag.current.dx, y: e.clientY - drag.current.dy });
       };
       const onUp = (e) => {
         if (!drag.current) return;
@@ -5301,7 +5354,7 @@ window.__ModuleLoader__.load({
         SettingsTab,
         // 配置页里那个外壳（Settings）单独导出：药丸显隐开关在里面，
         // 而 SettingsTab 自己要先取一遍 /state 才画得出来，定位一个勾选框不必绕那么远。
-        Settings, pillFlag,
+        Settings, pillFlag, clampPillPos,
         // 图片识别面板：三个分支（能识别 / 本机没有 OCR / 认出候选）都得能渲染出来。
         // 「没装语言包时按钮点了没反应」这种故障，只靠肉眼点一次是碰不到的。
         ImageImport, fill,

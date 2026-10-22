@@ -261,7 +261,7 @@ const { quoteDate, todayKey, nextRefreshSec, RefreshMeter, applyDraftEdit, Quote
   alertHit, alertsAllowed,
   BreadthBar, LimitGrid, BoardGrid, BoardDrill, Kline, klineChart, minuteChart, chartPick, chartYTicks, CH,
   DEFAULT_BARS, MIN_BARS, ZOOM_STEP, zoomWindow, panWindow,
-  desk, DeskPage, DeskButton, Pill, SettingsTab, Settings, pillFlag, sectorHint,
+  desk, DeskPage, DeskButton, Pill, SettingsTab, Settings, pillFlag, clampPillPos, sectorHint,
   PillView, isPillClick, nextIndexCode, heldRows, pillAnchor, swipeStep } = mod.__test ?? {};
 check('导出了自检入口 __test',
   Boolean(QuoteDetail && QuoteTable && IndexStrip && fieldText && positionRows
@@ -2202,6 +2202,21 @@ check('详情面板与卡片边框之间留了横向间距（.skd-card-b 横向 
   check('打开后药丸又能渲染出来', (strings(Pill?.() ?? null)).length > 0);
   check('设置页说明了关掉后回哪里打开', /重新打开/.test(strings(Settings?.({ config: { ui: {}, pill: {} },
     info: { indexCatalog: [] }, save: async () => {}, onMigrate: () => {} }) ?? null).join('|')), '');
+}
+
+// ---- 药丸被拖到屏幕外：必须能拉回来 ------------------------------------------
+{
+  const clamped = clampPillPos({ x: 5000, y: 5000 }, 1200, 800);
+  check('屏幕外的坐标会被夹回可视区', Boolean(clamped) && clamped.x <= 1140 && clamped.y <= 760,
+    JSON.stringify(clamped));
+  const neg = clampPillPos({ x: -50, y: -50 }, 1200, 800);
+  check('负坐标夹到 0', Boolean(neg) && neg.x === 0 && neg.y === 0, JSON.stringify(neg));
+  check('没有存过位置时返回 null（用默认右下角）', clampPillPos(null, 1200, 800) === null);
+  check('坐标不是数字时返回 null', clampPillPos({ x: 'abc', y: 1 }, 1200, 800) === null);
+  const resetBtn = collectEls(Settings?.({ config: { ui: {}, pill: {} }, info: { indexCatalog: [] },
+    save: async () => {}, onMigrate: () => {} }) ?? null)
+    .find((n) => n.props?.['data-pill-reset'] === '1');
+  check('设置页有一个「药丸回到默认位置」按钮', Boolean(resetBtn));
 }
 
 // ---- 自选表的默认排序：持有的在前 -------------------------------------------
