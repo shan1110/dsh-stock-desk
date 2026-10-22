@@ -40,6 +40,7 @@ const SUITES = [
   ['test-supply', '供应面'],
   ['test-paidvalue', '付费值不值'],
   ['test-voice', '语气与句式'],
+  ['test-basedist', '到期分布'],
   ['test-doc', '文档一致'],
   ['test-e2e', '端到端'],
 ];

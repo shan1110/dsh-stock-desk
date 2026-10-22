@@ -384,7 +384,8 @@ const A = stockA();
   check('每行都带编号（OP.hold / OP.add / OP.trim / OP.exit）',
     ['OP.hold', 'OP.add', 'OP.trim', 'OP.exit'].every((id) => text.includes(id)));
   check('写了「先到上方 / 先到下方 / 期望」三个数', /先到上方 \+?\d/.test(text) && /先到下方 [-−]/.test(text) && /期望 /.test(text));
-  check('点破「加仓不提高胜率」', /不提高胜率|只放大同一次下注/.test(text));
+  check('点破「四种做法问的不是同一个问题」', /问的不是同一个问题/.test(text), text.slice(-80));
+  check('每行各自的口径说明也进了事实表', /首达|到期浮盈|躲过下跌/.test(text));
   check('没有持仓时这一节整体不出现', !/【四种做法的对比】/.test(renderFacts(A).join('\n')));
   check('边界不合法时不硬算', compareOptions({ close: 8.05, shares: 1000, up: 8.0, down: 7.69, tree: { pUp: 50, pDown: 34 } }) === null);
   check('没有股数时返回 null（那是建仓问题）', compareOptions({ close: 8.05, shares: 0, up: 8.35, down: 7.69, tree: { pUp: 50, pDown: 34 } }) === null);

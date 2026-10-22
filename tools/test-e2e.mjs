@@ -90,6 +90,20 @@ async function runOne(label, fx, paid) {
   check('默认持有期是十天', A.decision?.primaryHorizon === 10 || A.isIndex, String(A.decision?.primaryHorizon));
   if (!A.position?.held) check('空仓时不给四种做法', !A.options, Boolean(A.options));
   else check('持仓时给四种做法（有不动的三档金额）', Boolean(A.options?.rows?.length), String(A.options?.rows?.length));
+  // 四种做法的概率口径：不动那一行必须与决策层同一棵树，其余三行各有各的口径。
+  // 这条断言是「一屏两个数」的守门人：加仓那一行如果偷偷用了 pUp，这里立刻红
+  if (A.options?.rows?.length) {
+    const hold = A.options.rows.find((r) => r.key === "hold");
+    const tree = A.decision?.trees?.find((t) => t.horizon === A.decision.primaryHorizon);
+    check("四种做法：不动那一行的概率 = 主持有期那棵树的 pUp",
+      !tree || Math.abs(hold.odds.pct - Math.round(tree.pUp * 10) / 10) < 0.05,
+      `${hold.odds.pct} vs ${tree?.pUp}`);
+    const defs = A.options.rows.map((r) => r.odds.def);
+    check("四种做法：每行口径不同", new Set(defs).size === A.options.rows.length, defs.join(" / "));
+    const add = A.options.rows.find((r) => r.key === "add");
+    check("四种做法：加仓那一行用到期分布，不是首达概率",
+      !A.dist || add.odds.pct === A.dist.pPositive, `${add.odds.pct} vs ${A.dist?.pPositive}`);
+  }
 
   // ② 一屏自洽
   const bad = auditAnalysis(A);
@@ -119,6 +133,8 @@ async function runOne(label, fx, paid) {
     bad.filter((x) => x.code === 'facts-id-not-allowed').map((x) => x.msg).join('；').slice(0, 120));
   check('大盘分档这一节在场（夹具含上证日线时）', !fx.index?.candles?.length || /大盘|REG|regime/.test(text) || Boolean(A.decision?.regime), String(Boolean(A.decision?.regime)));
   check('白名单非空', allowed.size > 5, String(allowed.size));
+  // 到期收益分布那一行：只有四种做法在场时才印，印了就必须能被引用
+  check('四种做法：事实表里印了 DIST.line', !A.options || /DIST\.line/.test(text), String(Boolean(A.options)));
 }
 
 if (selfCheck) {
@@ -137,6 +153,10 @@ if (selfCheck) {
       const fx = JSON.parse(readFileSync(resolve(DIR, f), 'utf8'));
       // eslint-disable-next-line no-await-in-loop
       await runOne(f.replace(/\.json$/, '') + (fx.paid ? ' · 付费' : ''), fx, Boolean(fx.paid));
+      // 空仓是常态，但「持有能不能加/减」这一问只有持仓才跑得到：
+      // 夹具里没有持仓时，四种做法那一整段在验收里等于没执行
+      const held = { ...fx, settings: { ...(fx.settings ?? {}), positions: { [fx.code]: { held: true, cost: Math.round((fx.day.candles.at(-1).close * 0.97) * 100) / 100, shares: 2000 } } } };
+      await runOne(f.replace(/\.json$/, '') + ' · 持仓' + (fx.paid ? ' · 付费' : ''), held, Boolean(fx.paid));
     }
   }
 }
