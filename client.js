@@ -194,6 +194,7 @@ window.__ModuleLoader__.load({
       anaConfirmYes: "继续（扣 {n} 次额度）",
       anaConfirmFree: "改用免费分析",
       anaTitle: "能不能加仓",
+      hintOpenAna: "在右侧打开「能不能加仓」：四条门槛、加仓位与止损止盈都在那里；单看数字不会自动打开它",
       anaLoading: "正在算…",
       anaNarratingWait: "数字已经算好了，正在让模型逐条解读…已等 {n} 秒（最大思考档通常一两分钟）",
       anaShowNumbersEarly: "先看数字（模型回来再补文字）",
@@ -645,6 +646,7 @@ window.__ModuleLoader__.load({
       anaConfirmYes: "Continue ({n} credits)",
       anaConfirmFree: "Switch to free analysis",
       anaTitle: "Can I add here",
+      hintOpenAna: "Open the analysis in its own column: four gates, add zone, stop and target live there; viewing the numbers alone does not open it",
       anaLoading: "Calculating…",
       anaNarratingWait: "Numbers are ready; the model is reading this screen… {n}s elapsed (max thinking usually takes 1-2 minutes)",
       anaShowNumbersEarly: "Show the numbers now (model text follows)",
@@ -1010,7 +1012,7 @@ window.__ModuleLoader__.load({
 .skd-stock{padding:0 3px;font-size:inherit;font-weight:400;line-height:inherit}
 .skd-d{margin:10px 10px 6px;border:1px solid var(--dsw-alias-border-l1);border-radius:10px;
   background:var(--dsw-alias-bg-layer-1);overflow:hidden}
-.skd-d-hd{display:flex;align-items:center;gap:8px;padding:9px 12px;
+.skd-d-hd{display:flex;align-items:center;gap:8px;padding:9px 12px;flex-wrap:wrap;
   border-bottom:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-2)}
 .skd-d-name{font-weight:600}
 .skd-d-stamp{font-size:11px;color:var(--skd-dim);margin-left:auto}
@@ -1226,6 +1228,18 @@ window.__ModuleLoader__.load({
 .skd-split-main{min-width:0}
 .skd-split-side{min-width:0;position:sticky;top:6px}
 .skd-split-side .skd-d{margin:0}
+/* 三栏：表格 / 详情 / 分析。分析要放得下门槛与表格，所以给它比详情更宽的份额。
+   窗口不够宽时不再三栏并排（每列只剩几个字），而是把表格提到上面一整行，
+   下面仍然「详情 | 分析」左右并排 —— 用户要的就是这两块并排看得见，
+   退回上下堆等于把它又塞回详情底下 */
+.skd-split-3{grid-template-columns:minmax(340px,1.15fr) minmax(270px,0.8fr) minmax(300px,1fr)}
+.skd-split-side2{max-height:calc(100vh - 80px);overflow:auto;overscroll-behavior:contain}
+@media (max-width:1100px){
+  .skd-split-3{grid-template-columns:minmax(0,1fr) minmax(0,1.1fr)}
+  .skd-split-3 .skd-split-main{grid-column:1 / -1}
+  .skd-split-3 .skd-split-side{grid-column:1;grid-row:2;position:static}
+  .skd-split-3 .skd-split-side2{grid-column:2;grid-row:2;position:static;max-height:none}
+}
 @media (max-width:720px){.skd-split{grid-template-columns:1fr}.skd-split-side{position:static}}
 /* 术语后面的小问号：鼠标一停看说明，不占版面 */
 .skd-hint{display:inline-flex;align-items:center;justify-content:center;flex:0 0 13px;
@@ -1938,7 +1952,7 @@ window.__ModuleLoader__.load({
      * 没有 detail 时不改变原有布局：列表独占整行，不会凭空留出一条空白列。
      * 窄屏（<720px）退回上下堆叠 —— 硬并排会把两边都挤成一条缝。
      */
-    function splitView(detail, children) {
+    function splitView(detail, children, extra = null) {
       // 刻意写成普通函数而不是 React 组件：自检的 walk 只遍历 children、不展开子组件，
       // 一旦包成组件，.skd-split 就不会出现在被测树里，「到底有没有分栏」也就验不到。
       // 它不持有任何状态，直接返回元素反而更简单。
@@ -1947,10 +1961,19 @@ window.__ModuleLoader__.load({
       // 但自检的 walk 不会往数组里钻 —— 整块内容会从被测树里消失，
       // 表现为「一页渲染 0 只」，而界面上其实是好的。
       const list = Array.isArray(children) ? children : [children];
-      if (!detail) return h(React.Fragment, null, ...list);
-      return h("div", { className: "skd-split" },
-        h("div", { className: "skd-split-main" }, ...list),
-        h("div", { className: "skd-split-side" }, detail));
+      const main = h("div", { className: "skd-split-main" }, ...list);
+      if (!detail && !extra) return h(React.Fragment, null, ...list);
+      if (!extra) {
+        return h("div", { className: "skd-split" },
+          main,
+          h("div", { className: "skd-split-side" }, detail));
+      }
+      // 三栏：表格 / 详情 / 分析各占一列。分析不再挂在详情卡片底下 ——
+      // 那样看详情得滚过整块分析，反过来看分析也要先滚到底。
+      return h("div", { className: "skd-split skd-split-3" },
+        main,
+        detail ? h("div", { className: "skd-split-side" }, detail) : null,
+        h("div", { className: "skd-split-side skd-split-side2" }, extra));
     }
 
     /**
@@ -4005,7 +4028,7 @@ window.__ModuleLoader__.load({
           ...btns),
         body);
     }
-    function QuoteDetail({ q, onClose, analysisAutoOpen, analysisPaid, analysisNarrKey, onNarrConsumed, onSwitchFree }) {
+    function QuoteDetail({ q, onClose, onAnalyze }) {
       if (!q) return null;
       const f = F(q);
 
@@ -4059,6 +4082,12 @@ window.__ModuleLoader__.load({
           q.kind ? h("span", { className: "skd-tag" }, q.kind) : null,
           h("span", { className: "skd-code" }, q.code),
           stamp !== null ? h("span", { className: "skd-d-stamp" }, stamp) : null,
+          // 「能不能加仓」从这张卡片里搬走了：它有自己的栏位，这里只留一个入口，
+          // 否则单看详情时那块结论会一直在下面催你加仓
+          h("button", {
+            className: "skd-btn", type: "button", "data-analyze": q.code,
+            title: T("hintOpenAna"), onClick: () => onAnalyze?.(q.code),
+          }, T("anaTitle")),
           h("button", { className: "skd-btn", type: "button", onClick: () => onClose?.() }, T("close"))),
         h("div", { className: "skd-d-groups" }, ...groups.map((g) => h("div", { className: "skd-d-g", key: g.title },
           h("div", { className: "skd-d-gt" }, T(g.title)),
@@ -4068,16 +4097,32 @@ window.__ModuleLoader__.load({
         position,
         board,
         // 图放在最后：先给数字（一眼看完），再给走势（要看细节时往下看）
-        // K 线与分析各自包一层局部边界：它们出错不该把「现价、五档、位置」一起拖垮
-        h(BlockBoundary, { label: T("kline") }, h(Kline, { code: q.code })),
+        // K 线包一层局部边界：它出错不该把「现价、五档、位置」一起拖垮
+        h(BlockBoundary, { label: T("kline") }, h(Kline, { code: q.code })));
+    }
+
+    /**
+     * 分析栏：独立一列，不再挂在详情卡片底下。
+     *
+     * 用户原话：「单独看股票详情他还在提醒我」—— 原来的 CanAdd 常驻详情底部，
+     * 看个盘口都会看到「现在不该加」。拆成独立栏之后，只有点了「能不能加仓」
+     * 才会出现，关掉也不影响详情。
+     */
+    function AnalysisPane({ q, paid = true, narrKey = 0, onNarrConsumed, onSwitchFree, onClose }) {
+      if (!q) return null;
+      return h("div", { className: "skd-d skd-ana-pane", "data-ana-pane": q.code },
+        h("div", { className: "skd-d-hd" },
+          h("span", { className: "skd-d-name" }, T("anaTitle")),
+          h("span", { className: "skd-code" }, `${q.name ?? ""} ${q.code}`),
+          h("button", { className: "skd-btn", type: "button", onClick: () => onClose?.() }, T("close"))),
         h(BlockBoundary, { label: T("anaTitle") }, h(CanAdd, {
           code: q.code,
-          autoOpen: analysisAutoOpen,
+          // 打开这一栏本身就是一次明确请求：四条门槛直接展开，不让人再点一次
+          autoOpen: true,
           // 免费档也要显式传：面板要标「免费档」，NarrBlock 还要用它决定 /narrate 带不带 paid=0
-          paid: analysisPaid !== false,
-          // 用户点过行尾「分析」才算一次：点一下 → 等模型 → 才整块展示。
-          // 传 key 而不是布尔值，是因为 focusAna 会留在 viewMemo 里，刷新后不该再自动花一次模型调用
-          narrKey: analysisNarrKey ?? 0,
+          paid: paid !== false,
+          // 传 key 而不是布尔值：focusAna 会留在 viewMemo 里，刷新后不该再自动花一次模型调用
+          narrKey: narrKey ?? 0,
           onNarrConsumed,
           onSwitchFree,
         })));
@@ -5522,14 +5567,8 @@ window.__ModuleLoader__.load({
             h("div", { className: "skd-drill-body", style: { paddingTop: 0 } },
               splitView(selQ ? h(QuoteDetail, {
                 q: selQ,
-                analysisAutoOpen: focusAna === selQ?.code,
-                analysisPaid: anaPaid,
-                // 点一次「分析」就递增一次：它才是「用户刚点了」的凭据。
-                // 只在点的正是当前这只票时才给 key，避免切换股票带出模型调用
-                analysisNarrKey: narrReq && narrReq.code === selQ?.code ? narrReq.seq : 0,
-                onNarrConsumed: () => setNarrReq(null),
-                // 确认条上的「改用免费分析」：只切档位，不关面板
-                onSwitchFree: () => setAnaPaid(false),
+                // 详情头上的「能不能加仓」只开栏、不花钱：解读要用户在里面再点一次
+                onAnalyze: () => setFocusAna(selQ.code),
                 onClose: () => { setSel(null); setPicked(null); setFocusAna(null); },
               }) : null, [
                 // 编辑态 / 没填过持仓时各给一句提示，放在表格上方
@@ -5538,7 +5577,9 @@ window.__ModuleLoader__.load({
                   : (Object.keys(cur?.positions ?? {}).length === 0 && Object.keys(cur?.alerts ?? {}).length === 0
                     ? h("div", { className: "skd-meta skd-hold-hint" }, T("holdingsHint")) : null),
                 h(QuoteTable, {
-                  list: watchRows, watch: true, onRemove: removeCode, onPick: setSel,
+                  list: watchRows, watch: true, onRemove: removeCode,
+                  // 点另一只票就把分析栏收掉：留着的话它显示的还是上一只票的结论
+                  onPick: (code) => { setSel(code); setFocusAna((f) => (f === code ? f : null)); },
                   onClearPos: clearPosition,
                   onAnalyze: (code, paid) => {
                     setSel(code); setFocusAna(code); setAnaPaid(paid !== false);
@@ -5550,7 +5591,16 @@ window.__ModuleLoader__.load({
                     setEditDraft((d) => applyDraftEdit(d, kind, code, field, raw)),
                   onEdit: beginEdit, onSave: saveEdit, onCancel: cancelEdit,
                 }),
-              ]))),
+              ], selQ && focusAna === selQ.code ? h(AnalysisPane, {
+                q: selQ,
+                paid: anaPaid,
+                narrKey: narrReq && narrReq.code === selQ.code ? narrReq.seq : 0,
+                onNarrConsumed: () => setNarrReq(null),
+                // 确认条上的「改用免费分析」：只切档位，不关面板
+                onSwitchFree: () => setAnaPaid(false),
+                // 关分析栏不动详情：用户可能只是想「先只看数字」
+                onClose: () => setFocusAna(null),
+              }) : null))),
           h(SourceBar, { sources: data?.sources })));
     }
 
@@ -6204,6 +6254,8 @@ window.__ModuleLoader__.load({
         nextRowCode,
         // 解读留档的读写与摘要（纯函数，便于单验）
         narrHistory, narrEntry, narrStamp,
+        // 分栏：两栏与三栏是同一份逻辑，自检要能单独验「加了第三栏会不会挤掉前两栏」
+        splitView, AnalysisPane,
         // 配置页现在有两个入口，独立那个要能单独渲染出来才算数 ——
         // 它自己取 /state，跟整页那条路径不共享状态，整页绿了不代表它也绿。
         SettingsTab,

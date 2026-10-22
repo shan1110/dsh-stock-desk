@@ -279,7 +279,7 @@ const { quoteDate, todayKey, nextRefreshSec, RefreshMeter, applyDraftEdit, Quote
   BreadthBar, LimitGrid, BoardGrid, BoardDrill, Kline, klineChart, minuteChart, chartPick, chartYTicks, CH,
   DEFAULT_BARS, MIN_BARS, ZOOM_STEP, zoomWindow, panWindow,
   desk, DeskPage, DeskButton, Pill, SettingsTab, Settings, pillFlag, clampPillPos, sectorHint,
-  PillView, isPillClick, nextIndexCode, heldRows, pillAnchor, swipeStep, narrStore, groupOf, nextGroupName, nextRowCode, narrHistory, narrEntry, narrStamp } = mod.__test ?? {};
+  PillView, isPillClick, nextIndexCode, heldRows, pillAnchor, swipeStep, narrStore, groupOf, nextGroupName, nextRowCode, narrHistory, narrEntry, narrStamp, splitView, AnalysisPane } = mod.__test ?? {};
 check('导出了自检入口 __test',
   Boolean(QuoteDetail && QuoteTable && IndexStrip && fieldText && positionRows
     && BreadthBar && LimitGrid && BoardGrid && BoardDrill && desk && DeskPage && DeskButton && Pill));
@@ -3232,9 +3232,52 @@ console.log('\n【价格提醒】命中判定与交易时段门禁\n');
   memStore.delete('stock-desk.narrHistory');
 }
 
+// ---- 分析栏与详情拆开：左右分栏，而不是堆在详情底下 ------------------------
+{
+  const map = (el) => (el?.children ?? []).filter(Boolean);
+  const clsOf = (el) => String(el?.props?.className ?? '');
+
+  const two = splitView('DETAIL', ['MAIN']);
+  check('两栏：只有详情时是 .skd-split（两列）', clsOf(two) === 'skd-split', clsOf(two));
+  check('两栏：主列、侧列各一个', map(two).map(clsOf).join('|') === 'skd-split-main|skd-split-side',
+    map(two).map(clsOf).join('|'));
+
+  const three = splitView('DETAIL', ['MAIN'], 'ANALYSIS');
+  check('三栏：分析打开时是 .skd-split.skd-split-3', clsOf(three) === 'skd-split skd-split-3', clsOf(three));
+  check('三栏：表格 / 详情 / 分析各占一列',
+    map(three).map(clsOf).join('|') === 'skd-split-main|skd-split-side|skd-split-side skd-split-side2',
+    map(three).map(clsOf).join('|'));
+  check('三栏：第三列装的是分析，不是详情',
+    JSON.stringify(map(three)[2]) === JSON.stringify({
+      type: 'div', props: { className: 'skd-split-side skd-split-side2' }, children: ['ANALYSIS'],
+    }),
+    JSON.stringify(map(three)[2]).slice(0, 120));
+  check('没有详情时只有主列（不套空的分栏壳）',
+    clsOf(splitView(null, ['MAIN'])) === '', String(clsOf(splitView(null, ['MAIN']))));
+
+  // 详情卡片里不该再长出分析：单看数字时不该被「现在不该加」催
+  const detailEl = QuoteDetail({ q: QUOTE_STOCK });
+  const dTxt = texts(detailEl).join('|');
+  check('详情里不再嵌整块分析（没有分析栏、没有「看全部数据」）',
+    !collectEls(detailEl, []).some((n) => String(n.props?.className ?? '').includes('skd-ana-pane'))
+    && !dTxt.includes('看全部数据'), dTxt.slice(0, 120));
+  check('详情头上留了打开分析的入口', dTxt.includes('能不能加仓'), dTxt.slice(0, 160));
+  const openBtn = collectEls(QuoteDetail({ q: QUOTE_STOCK, onAnalyze: () => {} }), [])
+    .find((n) => n.props?.['data-analyze']);
+  check('入口按钮带着代码，好定位是哪只票', openBtn?.props?.['data-analyze'] === QUOTE_STOCK.code,
+    String(openBtn?.props?.['data-analyze']));
+
+  check('DeskPage 用三栏：分析只在 focusAna 命中当前票时出现',
+    /splitView\(selQ \? h\(QuoteDetail[\s\S]{0,4000}selQ && focusAna === selQ\.code \? h\(AnalysisPane/
+      .test(SRC), /splitView\(selQ \? h\(QuoteDetail/.test(SRC) ? '找到了前半段，后半段没接上' : '连 splitView 调用都没找到');
+  check('点另一只票会收起分析栏（不留上一只的结论）',
+    /onPick: \(code\) => \{ setSel\(code\); setFocusAna\(\(f\) => \(f === code \? f : null\)\); \}/.test(SRC), '');
+}
+
 // ---- 结论 -----------------------------------------------------------------
 console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);
 process.exitCode = fail === 0 ? 0 : 1;
+
 
 
 
