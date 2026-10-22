@@ -242,7 +242,7 @@ window.__ModuleLoader__.load({
       advRisk: "要注意什么",
       narrObsT: "接下来看什么",
       narrGlossT: "术语",
-      narrMeta: "用时 {s}s · {m}",
+      narrMeta: "用时 {a}s · {b}",
       narrIvQuota: " · 取数消耗 {n} 次额度",
       narrIvCached: " · 命中当日缓存，未消耗额度",
       narrIvPartial: " · 这次有数据块没取到，本次结果不进缓存，再点会重新扣额度",
@@ -416,7 +416,12 @@ window.__ModuleLoader__.load({
       scRegimeHint: "这一档只用来把结论降一档，不用来抬高：样本只有几十个，没资格说服你动手，有资格劝你住手。",
       scNoTree: "这只票的历史样本不够，这一节算不出来。",
       scSample: "样本",
-      scNeed: "这个赔率要 {p} 的胜率才不亏",
+      scNeed: "这个赔率要 {n} 的胜率才不亏",
+      scHzCall: "这一档（{n} 日）的结论",
+      scHzEv: "期望",
+      scHzN: "样本",
+      scHzDiffers: "与默认的 {n} 日不同",
+      scHzSameAsDefault: "与默认一致",
       decBuild: "建仓（分批买）",
       decTrial: "只用小仓位试",
       decAdd: "加仓（补一档）",
@@ -781,7 +786,7 @@ window.__ModuleLoader__.load({
       advRisk: "What to watch",
       narrObsT: "What to watch",
       narrGlossT: "Terms",
-      narrMeta: "{s}s · {m}",
+      narrMeta: "{a}s · {b}",
       narrIvQuota: " · {n} quota used",
       narrIvCached: " · cached today, no quota used",
       narrIvPartial: " · some blocks failed, this result is not cached; retrying will charge again",
@@ -955,7 +960,12 @@ window.__ModuleLoader__.load({
       scRegimeHint: "This bucket can only downgrade the call, never upgrade it: a few dozen samples cannot argue you into a trade, only out of one.",
       scNoTree: "Not enough history for this stock to compute this section.",
       scSample: "n",
-      scNeed: "Break-even win rate for this reward/risk: {p}",
+      scNeed: "Break-even win rate for this reward/risk: {n}",
+      scHzCall: "Call for the {n}-day window",
+      scHzEv: "expectancy",
+      scHzN: "samples",
+      scHzDiffers: "differs from the {n}-day default",
+      scHzSameAsDefault: "same as the default",
       decBuild: "Build (in parts)",
       decTrial: "Probe size only",
       decAdd: "Add one tranche",
@@ -3851,8 +3861,11 @@ window.__ModuleLoader__.load({
                   n.caveat ? h("div", { className: "skd-meta skd-narr-cav" }, n.caveat) : null,
                   st.data.dropped > 0 ? h("div", { className: "skd-meta" }, fill(T("narrSkipped"), st.data.dropped)) : null,
                   h("div", { className: "skd-meta" },
-                    T("narrMeta").replace("{s}", String(Math.round((st.data.ms ?? 0) / 100) / 10))
-                      .replace("{m}", `${st.data.route?.provider ?? ""}/${st.data.route?.model ?? ""}`)
+                    // 占位符统一走 fill：手写 replace("{s}") 只有这一处用过，
+                    // 结果是「哪些键用 fill、哪些键自己 replace」变成了要记的知识
+                    fill(T("narrMeta"),
+                      String(Math.round((st.data.ms ?? 0) / 100) / 10),
+                      `${st.data.route?.provider ?? ""}/${st.data.route?.model ?? ""}`)
                     // 这一屏里有一部分是按次计费的数据：把用量写在用时旁边，
                     // 用户才知道「再点一次要不要花钱」
                     + (st.data.iv?.noKey ? T("narrIvNoKey")
@@ -3888,6 +3901,20 @@ window.__ModuleLoader__.load({
         !paid ? h("div", { className: "skd-meta skd-narr-free" }, T("narrFreeNote")) : null,
         body);
     }
+
+    /**
+     * 结论词：决策块与场景块都要用同一份。
+     *
+     * 写两份的后果是同一个 build 在一处叫「建仓（分批买）」、另一处叫「可以建仓」——
+     * 用户会以为那是两件事。所以只留这一个函数。
+     *
+     * @param {string} side decision.js 里的 stance.side
+     * @returns {string} 人话
+     */
+    const stanceWord = (side) => ({
+      build: T("decBuild"), "build-trial": T("decTrial"), add: T("decAdd"),
+      hold: T("decHold"), trim: T("decTrim"), exit: T("decExit"), wait: T("decWait"),
+    }[side] ?? side);
 
     /**
      * 三种走法与概率：可点的概率条。
@@ -3961,6 +3988,22 @@ window.__ModuleLoader__.load({
         h("span", { className: "skd-sc-val" }, `${pct(r.p)}`, h("em", { className: "skd-sc-n" }, ` n=${tree.n}`)))));
 
       const detail = h("div", { className: "skd-sc-detail", "data-sc-detail": cur.sc },
+        // 这一档的结论：切换持有期不只是换概率，结论本身也会变（实测 8 只票 6 只不一致）。
+        // 不显示的话，上面那排按钮就只是「换张图」，用户看不出换档到底意味着什么。
+        (() => {
+          const rows = Array.isArray(dec.byHorizon) ? dec.byHorizon.filter((x) => x?.ok) : [];
+          const me = rows.find((x) => x.horizon === tree.horizon) ?? null;
+          if (!me) return null;
+          const def = rows.find((x) => x.isPrimary) ?? null;
+          const same = def ? def.stance?.side === me.stance?.side : true;
+          const w = stanceWord;
+          return h("div", { className: "skd-ana-kv", "data-hzcall": "1", "data-hzsame": same ? "1" : "0" },
+            h("span", { className: "skd-ana-k" }, fill(T("scHzCall"), `${tree.horizon}`)),
+            h("span", { className: "skd-ana-v" },
+              `${w(me.stance?.side)}　${T("scHzEv")} ${Number.isFinite(me.ev?.point) ? `${me.ev.point > 0 ? "+" : ""}${me.ev.point.toFixed(2)}` : "—"} R`
+              + `　${T("scHzN")} ${me.n}`
+              + (def && !same ? `　${fill(T("scHzDiffers"), `${def.horizon}`)}` : `　${T("scHzSameAsDefault")}`)));
+        })(),
         h("div", { className: "skd-ana-kv" },
           h("span", { className: "skd-ana-k" }, T("scProb")),
           h("span", { className: "skd-ana-v" },
@@ -4412,17 +4455,13 @@ window.__ModuleLoader__.load({
        */
       const decBlock = d?.decision ? (() => {
         const x = d.decision;
-        const WORD = {
-          build: T("decBuild"), "build-trial": T("decTrial"), add: T("decAdd"),
-          hold: T("decHold"), trim: T("decTrim"), exit: T("decExit"), wait: T("decWait"),
-        };
         const side = x.stance?.side ?? "wait";
         const tone = side === "build" || side === "add" ? "skd-ana-yes"
           : side === "trim" || side === "exit" ? "skd-ana-no" : "skd-ana-warn";
         const r = (v) => (Number.isFinite(v) ? `${v > 0 ? "+" : ""}${v.toFixed(2)}` : "—");
         return h("div", { className: "skd-ana-sec skd-dec", "data-dec": x.stance?.key ?? "" },
           h("div", { className: "skd-d-gt" }, T("decTitle")),
-          kv(T("decAction"), WORD[side] ?? side, tone, "d1"),
+          kv(T("decAction"), stanceWord(side), tone, "d1"),
           kv("", x.stance?.note ?? "", "skd-ana-rule", "d2"),
           kv(T("decRisk"), `${px(x.down.price)} → ${px(x.close)}（${Math.abs(x.down.pct).toFixed(2)}%）`, "", "d3"),
           kv(T("decRatio"), `${x.ratio} : 1　${T("decBeWin")} ${x.ev.beWin}%`, "", "d4"),
@@ -4444,7 +4483,7 @@ window.__ModuleLoader__.load({
             const same = rows.every((s) => s.stance?.side === rows[0].stance?.side);
             if (same) return null;
             return h("div", { className: "skd-meta skd-hzdiff", "data-hzdiff": "1" },
-              `${T("decHzDiff")}${rows.map((s) => `${s.horizon}${T("unitD")} ${WORD[s.stance?.side] ?? s.stance?.side}`).join("　")}`);
+              `${T("decHzDiff")}${rows.map((s) => `${s.horizon}${T("unitD")} ${stanceWord(s.stance?.side)}`).join("　")}`);
           })());
       })() : null;
 
@@ -6905,6 +6944,9 @@ window.__ModuleLoader__.load({
     };
   },
 });
+
+
+
 
 
 

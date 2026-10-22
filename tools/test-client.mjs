@@ -1888,6 +1888,18 @@ check('详情面板与卡片边框之间留了横向间距（.skd-card-b 横向 
   check('{n} 占位能被替换', fill?.('加入自选（{n}）', 3) === '加入自选（3）', fill?.('加入自选（{n}）', 3));
   check('占位缺失时不抛错', fill?.(undefined, 1) === '', JSON.stringify(fill?.(undefined, 1)));
 
+  // 占位符只有 {n} / {a} / {b} 三种，别的写法 fill 不会替换，会原样出现在界面上。
+  // 实测踩过一次：scNeed 写的是 {p}，那一行 hover 文案直接显示「这个赔率要 {p} 的胜率才不亏」。
+  // 另一条：narrMeta 曾经自己手写 replace("{s}")，导致「哪些键走 fill、哪些键自己换」成了要记的知识。
+  {
+    const entries = [...SRC.matchAll(/^\s+([A-Za-z][A-Za-z0-9]*):\s*"((?:[^"\\]|\\.)*)",\s*$/gm)];
+    const bad = entries
+      .filter((m) => /\{(?!n\}|a\}|b\})[a-zA-Z0-9]+\}/.test(m[2]))
+      .map((m) => `${m[1]}: ${m[2]}`);
+    check('文案里的占位符只用 {n} / {a} / {b}', bad.length === 0, bad.slice(0, 3).join(' | '));
+    check('这条检查确实扫到了文案（不是空跑）', entries.length > 200, `扫到 ${entries.length} 条`);
+  }
+
   // ---- 持有标记的合并：只加 held，不许碰用户已经填好的成本价与份额 ----
   {
     const { withHeld } = mod.__test ?? {};
@@ -3423,6 +3435,28 @@ console.log('\n【价格提醒】命中判定与交易时段门禁\n');
     collectEls(g).filter((x) => x.type === 'button' && x.props?.['data-hz']).map((x) => x.props['data-hz']).join(',')
     === '5,10,20');
   check('切到 20 日就用 20 日那棵树的样本量', JSON.stringify(draw({ hz: 20 })).includes('n=38'));
+
+  // 换档不只是换概率：每一档有自己的结论（实测 8 只票 6 只不一致）。
+  // 不显示的话，那排按钮看起来只是「换张图」。
+  {
+    const HZ = [
+      { horizon: 5, ok: true, n: 155, isPrimary: false, ev: { point: -0.06, beWin: 52 }, stance: { side: 'wait' } },
+      { horizon: 10, ok: true, n: 77, isPrimary: true, ev: { point: 0.01, beWin: 56 }, stance: { side: 'wait' } },
+      { horizon: 20, ok: true, n: 38, isPrimary: false, ev: { point: 0.04, beWin: 55 }, stance: { side: 'build-trial' } },
+    ];
+    const withHz = { decision: { ...DEC, byHorizon: HZ } };
+    const hzRow = (el) => collectEls(el).find((x) => x.props?.['data-hzcall'] === '1') ?? null;
+    const h10 = hzRow(draw({ d: withHz }));
+    check('默认那一档画了「这一档的结论」', Boolean(h10), String(Boolean(h10)));
+    check('默认档与默认一致时就这么写', JSON.stringify(h10 ?? {}).includes('与默认一致')
+      && JSON.stringify(h10 ?? {}).includes('这一档（10 日）的结论'), '');
+    const h20 = hzRow(draw({ hz: 20, d: withHz }));
+    const j20 = JSON.stringify(h20 ?? {});
+    check('切到 20 日：结论词换成那一档的', j20.includes('只用小仓位试'), j20.slice(0, 120));
+    check('切到 20 日：标出与默认不同', j20.includes('与默认的 10 日不同') && h20?.props?.['data-hzsame'] === '0', j20.slice(0, 120));
+    check('切到 20 日：给出那一档的期望与样本', j20.includes('+0.04') && j20.includes('38'), '');
+    check('老快照没有 byHorizon 时不画这一行', hzRow(draw()) === null, '');
+  }
   check('点「先到下方」时详情换成下沿的动作', (() => {
     const s = draw({ sel: 'down' });
     const el = collectEls(s).find((x) => x.props?.['data-sc-detail'] === 'down');
