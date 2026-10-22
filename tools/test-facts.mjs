@@ -1,0 +1,225 @@
+/**
+ * 事实表自检（lib/facts.js）
+ *
+ * 为什么单独一套：事实表是**模型唯一能读到的文本**。界面渲染错了用户能看见并抱怨，
+ * 事实表错了模型会照着说，用户看到的是「模型在胡说」。而它一直只有
+ * tools/probe-analysis-smoke.mjs 那个人眼看的手工脚本，没有机器判定。
+ *
+ * 两个对象各跑一遍：个股（有决策、有止损、有涨停价）与指数（都不该有）。
+ * 指数那几条是实盘抓到的错 —— 旧版给上证指数印出「涨停 4084.33 跌停 3341.73」
+ * 和「止损 3598.78」，三句话没有一句成立。
+ */
+import { renderFacts, decisionLines, watchLines } from '../lib/facts.js';
+
+let pass = 0;
+let fail = 0;
+function check(name, cond, detail = '') {
+  if (cond) { pass++; console.log(`  PASS ${name}`); } else {
+    fail++;
+    console.log(`  FAIL ${name}${detail ? `  → ${String(detail).slice(0, 300)}` : ''}`);
+  }
+}
+
+/** 基准表：一个够用的最小集合（1d / 5d / 10d） */
+const BASELINES = [
+  { id: 'BASE.1d', n: 700, upPct: 52, phaseRange: [51, 53] },
+  { id: 'BASE.5d', n: 140, upPct: 51, phaseRange: [48, 54] },
+  { id: 'BASE.10d', n: 70, upPct: 51, phaseRange: [48, 55] },
+];
+
+const ROWS = [
+  {
+    id: 'C2.5d', cond: 'C2', period: 'day', horizon: 5, era: null, n: 40,
+    upPct: 63, ci: [48, 76], base: 51, judge: 'pos',
+  },
+  {
+    id: 'C1.5d', cond: 'C1', period: 'day', horizon: 5, era: null, n: 30,
+    upPct: 44, ci: [28, 61], base: 51, judge: 'none',
+  },
+];
+
+const LEVELS = {
+  close: 8.05,
+  atr: 0.2,
+  items: [
+    { id: 'S.lo20', price: 7.69, side: 'support', distPct: -4.47, distAtr: -1.8, note: '近二十日最低' },
+    { id: 'R.ma20', price: 8.35, side: 'resistance', distPct: 3.73, distAtr: 1.5, note: '二十日均线' },
+  ],
+  support: [{ id: 'S.lo20', price: 7.69 }],
+  resistance: [{ id: 'R.ma20', price: 8.35 }],
+};
+
+/** 一份「有决策」的个股分析：字段与 collectAnalysis 的输出同形 */
+function stockA() {
+  return {
+    code: 'sz002739', name: '测试股', bars: 800, from: '2023-06-26', to: '2026-10-22',
+    close: 8.05, chgPct: -1.2, prevClose: 8.15, partialDay: false,
+    isIndex: false,
+    ind: {
+      close: 8.05, atr: 0.2, atrPct: 2.48, volRatio5: 1.1,
+      align: 'down',
+      ma: { ma5: 8.1, ma10: 8.2, ma20: 8.35, ma60: 8.5, ma120: 8.6, ma250: 8.9 },
+      distMa: { ma20: -3.6, ma60: -5.3, ma250: -9.6 },
+      pos: { d60: 12, d120: 8, d250: 6 },
+    },
+    limit: { up: 8.97, down: 7.34, pct: 0.1, prevClose: 8.15, closedAtUp: false, closedAtDown: false, hitUp: false, hitDown: false },
+    position: { held: false, cost: null, shares: null, todayBuy: null },
+    primary: 'C2', primaryPeriod: 'day',
+    hits: { day: ['C2'], week: [] },
+    hitDetail: [{ cond: 'C2', period: 'day', ma20: 8.35, close: 8.05 }],
+    entry: { ma20: 8.35, close: 8.05, distPct: -3.59, volRatio: 1.5 },
+    baselines: BASELINES,
+    rows: ROWS,
+    meta: { tests: 40 },
+    pos: { window: 60, edge: 10, rows: [] },
+    holding: null,
+    quant: null,
+    quantError: { code: 'DISABLED' },
+    iv: null,
+    ivError: null,
+    sellGate: null,
+    levels: LEVELS,
+    plan: {
+      ok: false,
+      addZone: null, addZoneId: null, stop: null, stopId: null, target: null, targetId: null,
+      ratio: 0.83,
+      four: { edge: true, pos: false, trigger: false, ratio: false },
+      detail: {
+        edge: { judge: 'pos', condId: 'C2', note: '五日内涨的比基准多' },
+        pos: { id: 'S.lo20', price: 7.69, distAtr: -1.8, distPct: -4.47, note: 'S.lo20 7.69，距现价 -4.47%（-1.8 倍 ATR）' },
+        trigger: { ok: false, note: '今天没有触发（只是到了一个价位）' },
+        ratio: { value: 0.83, need: 2, targetId: 'R.ma20', stopId: 'S.lo20', note: '没到 2:1' },
+      },
+      addWhy: ['pos', 'trigger', 'ratio'],
+    },
+    exit: {
+      stop: 7.69, stopId: 'S.lo20', stopNote: '近二十日最低', breached: false,
+      target1: 8.35, target1Id: 'R.ma20', target2: 8.9, target2Id: 'S.hi60',
+      trail: { ma10: 8.2, ma20: 8.35 },
+    },
+    keys: [
+      { id: 'K.stop', price: 7.69, unit: '元', label: '止损', base: 8.05 },
+    ],
+    hold: { state: 'hold', close: 8.05, stop: 7.69, stopId: 'S.lo20', ma10: 8.2, ma20: 8.35, cost: null, floatPct: null, inProfit: null },
+    mkt: {
+      name: '上证指数', code: 'sh000001', close: 3658.03, chgPct: -1.48, date: '2026-10-22',
+      pos60: 2.4, pos250: 1.3, alignLabel: '空头排列', ma20: 3813.14, ma60: 3874.67,
+      ret20: -6, stockRet20: -3, rs20: 3, volRatio5: 1,
+    },
+    decision: {
+      ok: true, close: 8.05, atr: 0.2, primaryHorizon: 10,
+      up: { id: 'R.ma20', price: 8.35, synthetic: false, capped: false, distPct: 3.73, distAtr: 1.5, pct: 3.73, atrMult: 1.5 },
+      down: { id: 'S.lo20', price: 7.69, synthetic: false, capped: false, breached: false, distPct: -4.47, distAtr: -1.8, pct: 4.47, atrMult: 1.8 },
+      ratio: 0.83,
+      ev: { point: -0.01, low: -0.2, high: 0.19, beWin: 54.5 },
+      regime: { usable: true, now: 'weak', label: '大盘弱档', pos: 30, veto: true, n: 16, pUp: 43.8, pDown: 37.5, pFlat: 18.7, ciUp: [20, 68], meanR: -0.44, winShare: 43.8 },
+      trees: [
+        {
+          horizon: 10, ok: true, n: 77, pUp: 46.8, pDown: 37.7, pFlat: 15.6, both: 0,
+          ciUp: [36, 58], ciDown: [28, 49], meanR: -0.01, ciR: [-0.2, 0.19], winShare: 46.8,
+          upHoldPct: 92, downHoldPct: 86, medianUpDays: 5, medianDownDays: 4, medianFlatRet: 0.3,
+          byRegime: { weak: { n: 16, pUp: 43.8, pDown: 37.5, pFlat: 18.7, ciUp: [20, 68], meanR: -0.44 }, calm: { n: 61, pUp: 47.5, pDown: 37.7, pFlat: 14.8, ciUp: [35, 60], meanR: 0.09 } },
+        },
+      ],
+      stance: { side: 'wait', key: 'wait-regime', note: '这套赔率在历史上是正的，但当前这个大盘档位下它变成负的' },
+      watch: [
+        { id: 'S.lo20', role: 'stop', price: 7.69, note: '跌破就走，这条是这套结论的失效点' },
+        { id: 'R.ma20', role: 'target', price: 8.35, note: '碰到先按止盈处理，不要在这里加' },
+      ],
+      sizing: { riskBudgetPct: 1, riskPct: 4.47, maxPositionPct: 22 },
+    },
+    unlock: [],
+    floatPct: null,
+    session: null,
+    settings: { trailMode: 'profit', stopBase: 'cost' },
+  };
+}
+
+/** 同一份数据换成指数：无决策、无涨跌停、无持仓 */
+function indexA() {
+  const A = stockA();
+  return {
+    ...A,
+    code: 'sh000001', name: '上证指数', isIndex: true,
+    close: 3658.03, chgPct: -1.48, prevClose: 3713.03,
+    limit: null,
+    decision: null,
+    position: null,
+    hold: { state: 'hold', close: 3658.03, stop: 3598.78, stopId: 'S.lo20', ma10: 3744.02, ma20: 3813.14, cost: null, floatPct: null, inProfit: null },
+    exit: { stop: 3598.78, stopId: 'S.lo20', stopNote: '近二十日最低', breached: false, target1: 3813.14, target1Id: 'R.ma20', target2: null, target2Id: null, trail: null },
+    mkt: { ...A.mkt, name: '上证指数', code: 'sh000001', stockRet20: -6, rs20: 0 },
+  };
+}
+
+console.log('== 个股：有决策时');
+{
+  const A = stockA();
+  const text = renderFacts(A).join('\n');
+  check('开头印了涨停 / 跌停价（个股有涨跌停）', /涨停 8\.97（10%）/.test(text) && /跌停 7\.34/.test(text), text.split('\n')[6]);
+  check('未持有时说明「下面只回答该不该建仓」', /未持有这只票/.test(text) && /该不该建仓/.test(text));
+  check('印出今日结论那一节', /【今日结论】/.test(text));
+  check('印出程序给的动作（DEC.action）', /DEC\.action/.test(text) && /暂时不动手/.test(text), text.match(/DEC\.action.*/)?.[0]);
+  check('印出三种走法的概率（SC.up / SC.down / SC.flat）',
+    /SC\.up/.test(text) && /SC\.down/.test(text) && /SC\.flat/.test(text));
+  check('三种走法的样本量与区间都印出来（n 在 DEC.h，区间在每一行）',
+    /非重叠取样 77 次/.test(text) && /SC\.up[\s\S]{0,80}36~58%/.test(text)
+    && /SC\.down[\s\S]{0,80}28~49%/.test(text), text.match(/DEC\.h.*/)?.[0]);
+  check('大盘分档只降不升那句话在', /只用来把结论降一档/.test(text));
+  check('印出今天盯这几个价（W.stop / W.target）', /【今天盯这几个价】/.test(text) && /W\.stop/.test(text) && /W\.target/.test(text));
+  check('止损与止盈各给出依据', /止损 7\.69（依据 S\.lo20/.test(text), text.match(/止损 7\.69.*/)?.[0]);
+  check('四条门槛逐条给成立 / 不成立', /1\) 形态边缘\s+成立/.test(text) && /2\) 位置\s+不成立/.test(text));
+  check('加仓位没凑齐时写清卡在哪几条', /卡在：/.test(text), text.match(/卡在：.*/)?.[0]);
+  check('关键价位那行按编号给出', /K\.stop/.test(text));
+  check('没有出现 index 专用说法', !/指数不能买卖/.test(text) && !/指数没有涨跌停/.test(text));
+}
+
+console.log('\n== 个股：算不出决策时');
+{
+  const A = stockA();
+  A.decision = null;
+  const text = renderFacts(A).join('\n');
+  check('决策缺失时说明只有事实没有建议', /没有算出结论/.test(text) && /只有事实，没有建议/.test(text));
+  check('决策缺失时不再印盯盘价', !/【今天盯这几个价】/.test(text));
+  check('决策缺失时不套用指数那套说法', !/指数不做买卖动作/.test(text) && !/指数不能买卖/.test(text));
+}
+
+console.log('\n== 指数：不该有任何买卖动作');
+{
+  const A = indexA();
+  const text = renderFacts(A).join('\n');
+  check('不印涨停 / 跌停价', !/涨停 4/.test(text) && !/跌停 3/.test(text), text.split('\n')[6]);
+  check('明说指数没有涨跌停', /指数没有涨跌停/.test(text));
+  check('持仓那节不再说「该不该建仓」', !/该不该建仓/.test(text) && /指数不能买卖/.test(text));
+  check('今日结论写成「指数不做买卖动作」', /指数不做买卖动作/.test(text));
+  check('不再出现「K 线不够」这种把指数当数据缺失的说法', !/K 线不够/.test(text));
+  check('没有加仓位那一节', !/【能不能加仓】四条/.test(text) && !/加仓位 8\./.test(text));
+  check('没有止损价（止损与止盈说明不适用）', !/止损 3[0-9]{3}\./.test(text) && /指数不设止损止盈/.test(text));
+  check('没有今天盯这几个价', !/【今天盯这几个价】/.test(text) && !/W\.stop/.test(text));
+  check('大盘环境那段写明「这一份就是大盘本身」', /这一份就是大盘本身/.test(text));
+  check('不印相对强弱（自己跟自己比没有意义）', !/相对强弱/.test(text));
+  check('技术面照常给（均线、位置、形态频率）', /MA20/.test(text) && /【历史形态频率】/.test(text) && /【位置表】/.test(text));
+}
+
+console.log('\n== 决策行与盯盘行的单元形状');
+{
+  const A = stockA();
+  const dl = decisionLines(A);
+  check('decisionLines 首行是【今日结论】', dl[0].startsWith('【今日结论】'), dl[0].slice(0, 40));
+  check('decisionLines 末行是空行（段落之间留白）', dl[dl.length - 1] === '');
+  check('decisionLines 含三种走法三行', dl.filter((l) => /SC\.(up|down|flat)\b/.test(l)).length >= 3,
+    dl.filter((l) => /SC\./.test(l)).length);
+  const wl = watchLines(A);
+  // 结构：标题 + 每个价一行 + 「别的都不改变结论」一句 + 空行
+  check('watchLines 每个价一行，头尾齐全', wl.length === 2 + 1 + 2, wl.length);
+  const none = { ...A, decision: null };
+  check('没有决策时 watchLines 返回空数组（不画空壳）', watchLines(none).length === 0);
+  const idx = { ...A, isIndex: true, decision: null };
+  check('指数时 decisionLines 只给一句「不做买卖动作」',
+    decisionLines(idx).length === 2 && /指数不做买卖动作/.test(decisionLines(idx)[0]));
+  check('指数时 watchLines 返回空数组', watchLines(idx).length === 0);
+}
+
+console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);
+process.exit(fail ? 1 : 0);
+
+

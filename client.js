@@ -199,6 +199,7 @@ window.__ModuleLoader__.load({
       anaShowNumbersEarly: "先看数字（模型回来再补文字）",
       anaFail: "算不出来",
       anaShort: "历史太短，算不出形态频率（至少要 30 根日线）",
+      anaIndexNote: "指数不能买卖：这一屏只给位置与形态，不给买卖动作，也没有止损位",
       anaYesAdd: "现在可以加",
       anaNoAdd: "现在不该加",
       anaGates: "四条门槛",
@@ -703,6 +704,7 @@ window.__ModuleLoader__.load({
       anaShowNumbersEarly: "Show the numbers now (model text follows)",
       anaFail: "Cannot compute",
       anaShort: "History too short for pattern frequencies (needs 30 daily bars)",
+      anaIndexNote: "An index cannot be traded: this pane only gives position and pattern, no buy/sell action and no stop",
       anaYesAdd: "You can add now",
       anaNoAdd: "Do not add now",
       anaGates: "Four gates",
@@ -4040,7 +4042,9 @@ window.__ModuleLoader__.load({
         h("span", { className: `skd-ana-v ${cls ?? ""}` }, value));
 
       // ---- 持仓：结论 / 成本 / 线在哪 -----------------------------------------------------
+      // 指数没有持仓这回事，这一段整块不出现（实测旧版会给上证指数印出「止损 3598.78」）
       const holdBlock = (() => {
+        if (d?.isIndex) return null;
         const hp = d?.hold;
         if (!hp) return null;
         const word = hp.state === "stop" ? T("holdStop") : hp.state === "trim" ? T("holdTrim") : T("holdHold");
@@ -4093,7 +4097,7 @@ window.__ModuleLoader__.load({
       })();
 
       // ---- 什么条件下才能加 ---------------------------------------------------------------
-      const unlock = d && open && (d.unlock ?? []).length > 0 ? h("div", { className: "skd-ana-sec" },
+      const unlock = d && open && !d.isIndex && (d.unlock ?? []).length > 0 ? h("div", { className: "skd-ana-sec" },
         h("div", { className: "skd-d-gt" }, T("unlockTitle")),
         ...d.unlock.map((u) => kv(whyLabel(u.gate), u.note, "", `u-${u.gate}`)),
         h("div", { className: "skd-meta" }, T("unlockCaveat"))) : null;
@@ -4139,7 +4143,7 @@ window.__ModuleLoader__.load({
         h("span", { className: "skd-ana-gname" }, whyLabel(key)),
         h("span", { className: "skd-ana-gwhy" }, gateDetail(key)));
 
-      const gates = d && open ? h("div", { className: "skd-ana-sec" },
+      const gates = d && open && !d.isIndex ? h("div", { className: "skd-ana-sec" },
         h("div", { className: "skd-d-gt" }, T("anaGates")),
         gate("edge", d.plan.four.edge),
         gate("pos", d.plan.four.pos),
@@ -4302,6 +4306,9 @@ window.__ModuleLoader__.load({
             : !d
               ? h("div", { className: "skd-meta" }, T("anaShort"))
               : h("div", null,
+                // 指数：没有买卖动作，先把这句说在最前面，否则下面的位置与形态
+                // 会被当成「能不能加仓」的依据（它们确实不是）
+                d.isIndex ? h("div", { className: "skd-meta skd-ana-idx", "data-idx": "1" }, T("anaIndexNote")) : null,
                 // 模型那一段排在最前面：它的五问就是这一屏的结论
                 narr.phase === "err" ? h("div", { className: "skd-meta" }, `${T("narrFailed")}：${narr.err}`) : null,
                 decBlock,

@@ -3496,6 +3496,26 @@ console.log('\n【价格提醒】命中判定与交易时段门禁\n');
         String(m.all((n) => n.props?.className === 'skd-sc-row').length));
     } finally { globalThis.fetch = oldFetch; }
   }
+
+  // 指数那一屏：不能出现加仓门槛、持仓提示、决策块，只留一句说明
+  if (globalThis.__mountLive) {
+    const oldFetch = globalThis.fetch;
+    try {
+      globalThis.fetch = async (url) => {
+        const payload = String(url).includes('/narrate')
+          ? { narration: { summary: '测试摘要' } }
+          : { ...MIN_ANA, isIndex: true, decision: null, hold: null, exit: null };
+        return { ok: true, status: 200, json: async () => ({ ok: true, data: payload }) };
+      };
+      const m = await globalThis.__mountLive(entry, 'CanAdd', { code: 'sh000001', autoOpen: true });
+      const idx = m.all((n) => n.props?.['data-idx'] === '1');
+      check('指数时最前面有一句「指数不能买卖」', idx.length === 1, String(idx.length));
+      check('指数时没有决策块', m.all((n) => n.props?.['data-dec'] !== undefined).length === 0, '');
+      check('指数时没有概率图', m.all((n) => n.props?.className === 'skd-sc-row').length === 0, '');
+      check('指数时不画加仓四条门槛（源码闸门）',
+        /const gates = d && open && !d\.isIndex/.test(SRC) && /d\?\.isIndex\) return null/.test(SRC), '');
+    } finally { globalThis.fetch = oldFetch; }
+  }
 }
 
 // ---- 结论 -----------------------------------------------------------------
