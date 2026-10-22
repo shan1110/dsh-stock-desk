@@ -3654,6 +3654,55 @@ console.log('\n【价格提醒】命中判定与交易时段门禁\n');
       check('文案里说清「不是你原本的止损位」', /不是你原本的止损位/.test(SRC), '');
     } finally { globalThis.fetch = oldFetch; }
   }
+
+  // ---- 照结论做，钱会变成多少：界面压成两行
+  if (globalThis.__mountLive) {
+    const oldFetch = globalThis.fetch;
+    try {
+      const HELD2 = {
+        ...MIN_ANA, decision: { ...DEC, stance: { side: 'exit', key: 'exit-stop' } },
+        hold: { state: 'stop', cost: 8.9, floatPct: -9.66, stop: 8.46, stopId: 'cost×0.95', ma10: 8.31, close: 8.04 },
+        position: { held: true, cost: 8.9, shares: 1000 },
+        acts: {
+          out: { shares: 1000, realized: -860, forgoUp: 310, savedDown: 390 },
+          addBlocked: true,
+          add: null,
+          trim: { trimShares: 500, left: 500, realized: -430, leftLoss: -625, totalIfStopped: -1055, forgoUp: 155, savedDown: 195 },
+        },
+      };
+      globalThis.fetch = async (url) => {
+        const payload = String(url).includes('/narrate')
+          ? { narration: { summary: '测试摘要' } }
+          : HELD2;
+        return { ok: true, status: 200, json: async () => ({ ok: true, data: payload }) };
+      };
+      const m = await globalThis.__mountLive(entry, 'CanAdd', { code: 'sz002739', autoOpen: true });
+      const out = m.all((n) => n.props?.['data-act'] === 'out');
+      const trim = m.all((n) => n.props?.['data-act'] === 'trim');
+      const addno = m.all((n) => n.props?.['data-act'] === 'addno');
+      check('清仓结论下画出「全卖」那一行', out.length === 1, String(out.length));
+      check('同时画出「只减一半」那一行', trim.length === 1, String(trim.length));
+      check('加仓被门槛挡住时画出说明行，而不是一个空位', addno.length === 1, String(addno.length));
+      const t = JSON.stringify(m.tree);
+      check('全卖那行给出兑现与少赚少亏三个数', t.includes('-860.00') && t.includes('390.00') && t.includes('310.00'), '');
+      check('减半那行给出总账', t.includes('-1055.00'), '');
+      // 界面上兑现/亏损是带符号的金额；事实表里「少亏/少赚」不带符号，两处口径不同但都自洽
+      check('金额按正负号渲染（源码里有 v < 0 ? "-" : "+"）', /v < 0 \? "-" : "\+"/.test(SRC), '');
+      check('钱数块有源码闸门（没 acts 就整块不画）', /const ac = d\?\.acts;/.test(SRC) && /if \(!ac\) return null;/.test(SRC), '');
+
+      // 空仓：整块不出现
+      globalThis.fetch = async (url) => {
+        const payload = String(url).includes('/narrate')
+          ? { narration: { summary: '测试摘要' } }
+          : { ...MIN_ANA, decision: DEC, acts: null, position: { held: false } };
+        return { ok: true, status: 200, json: async () => ({ ok: true, data: payload }) };
+      };
+      const m2 = await globalThis.__mountLive(entry, 'CanAdd', { code: 'sz002739', autoOpen: true });
+      check('没有 acts 时一行都不出现',
+        m2.all((n) => n.props?.['data-act'] !== undefined).length === 0,
+        String(m2.all((n) => n.props?.['data-act'] !== undefined).length));
+    } finally { globalThis.fetch = oldFetch; }
+  }
 }
 
 // ---- 五问判定词 ↔ 颜色：宿主侧词表与客户端颜色表必须对得上 ---------------------

@@ -389,6 +389,17 @@ window.__ModuleLoader__.load({
       recIn20: "20 个交易日内",
       recN: "（历史样本 {n} 次）",
       recTiny: "样本偏少 ",
+      actRealize: "立刻兑现",
+      actSaveDown: "少亏",
+      actForgoUp: "少赚",
+      actOutK: "全卖 {n} 股",
+      actTrimK: "只减一半（{n} 股）",
+      actTotalK: "按纪律走合计 {n} 元",
+      actAddK: "加 {n} 股",
+      actCostK: "成本变成 {n}",
+      actLossK: "止损时亏 {n} 元",
+      actAddNoK: "加仓",
+      actAddNoV: "四条门槛没凑齐，先看【能不能加仓】",
       scDays: "中位第 {n} 天到",
       scFlatRet: "这一档到期末涨跌中位",
       scClick: "点一行看处理方式与后果",
@@ -915,6 +926,17 @@ window.__ModuleLoader__.load({
       recIn20: "within 20 sessions",
       recN: "(over {n} historical samples)",
       recTiny: "small sample ",
+      actRealize: "realize",
+      actSaveDown: "save",
+      actForgoUp: "forgo",
+      actOutK: "sell all {n} sh",
+      actTrimK: "trim half ({n} sh)",
+      actTotalK: "total by the stop {n}",
+      actAddK: "add {n} sh",
+      actCostK: "cost becomes {n}",
+      actLossK: "loss at the stop {n}",
+      actAddNoK: "adding",
+      actAddNoV: "the four gates are not met - see the add section",
       scDays: "median day {n}",
       scFlatRet: "Median move by the end in this path",
       scClick: "Click a row for the action and what follows",
@@ -4164,6 +4186,38 @@ window.__ModuleLoader__.load({
               h("span", { className: "skd-ana-k" }, T("recTitle")),
               h("span", { className: "skd-ana-v" },
                 `${bits.join("　")}${Number.isFinite(ref?.n) ? `　${tiny ? T("recTiny") : ""}${fill(T("recN"), ref.n)}` : ""}`));
+          })(),
+          // 照结论做，钱会变成多少。事实表里这一节有 3~4 行编号，界面上压成两行：
+          // 用户要的是「走 / 留」两笔账，不是逐条编号
+          (() => {
+            const ac = d?.acts;
+            if (!ac) return null;
+            const money = (v) => (Number.isFinite(v) ? `${v < 0 ? "-" : "+"}${Math.abs(v).toFixed(2)}` : "—");
+            const side = d?.decision?.stance?.side ?? "";
+            const rows = [];
+            if (side === "exit" && ac.out) {
+              rows.push(h("div", { className: "skd-ana-kv", "data-act": "out", key: "ao" },
+                h("span", { className: "skd-ana-k" }, fill(T("actOutK"), ac.out.shares)),
+                h("span", { className: "skd-ana-v" },
+                  `${T("actRealize")} ${money(ac.out.realized)}　${T("actSaveDown")} ${money(ac.out.savedDown)}　${T("actForgoUp")} ${money(ac.out.forgoUp)}`)));
+            }
+            if (ac.trim) {
+              rows.push(h("div", { className: "skd-ana-kv", "data-act": "trim", key: "at" },
+                h("span", { className: "skd-ana-k" }, fill(T("actTrimK"), ac.trim.trimShares)),
+                h("span", { className: "skd-ana-v" },
+                  `${T("actRealize")} ${money(ac.trim.realized)}${Number.isFinite(ac.trim.totalIfStopped) ? `　${fill(T("actTotalK"), money(ac.trim.totalIfStopped))}` : ""}`)));
+            }
+            if (ac.add) {
+              rows.push(h("div", { className: "skd-ana-kv", "data-act": "add", key: "aa" },
+                h("span", { className: "skd-ana-k" }, fill(T("actAddK"), ac.add.addShares)),
+                h("span", { className: "skd-ana-v" },
+                  `${fill(T("actCostK"), `${ac.add.newCost.toFixed(2)}`)}　${fill(T("actLossK"), `${money(ac.add.lossAfter)}`)}`)));
+            } else if (ac.addBlocked) {
+              rows.push(h("div", { className: "skd-ana-kv", "data-act": "addno", key: "an" },
+                h("span", { className: "skd-ana-k" }, T("actAddNoK")),
+                h("span", { className: "skd-ana-v" }, T("actAddNoV"))));
+            }
+            return rows.length ? h("div", { className: "skd-act-rows" }, ...rows) : null;
           })());
       })();
 
@@ -6831,6 +6885,7 @@ window.__ModuleLoader__.load({
     };
   },
 });
+
 
 
 

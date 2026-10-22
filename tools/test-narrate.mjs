@@ -528,6 +528,37 @@ const ids = allowedIds(A);
   check('一次都没回本时标签说「一次都没回到成本之上」', /一次都没回到成本之上/.test(lbNever.get('REC.days') ?? ''), lbNever.get('REC.days'));
 }
 
+// ------------------------------------------------ 钱数（ACT）：只放行算出来的那几条
+{
+  const AC = {
+    add: { addPx: 8.35, addShares: 500, newShares: 1500, newCost: 8.72, costMove: 0.18, lossBefore: -1250, lossAfter: -1600, extraLoss: -350, pDown: 36.4, pUp: 48.1 },
+    addBlocked: true,
+    trim: { trimShares: 500, left: 500, realized: -430, leftLoss: -625, totalIfStopped: -1055, forgoUp: 155, savedDown: 195, evCost: 0 },
+    out: { shares: 1000, realized: -860, forgoUp: 310, savedDown: 390 },
+  };
+  const AA = { levels: { items: [] }, rows: [], baselines: [], acts: AC };
+  const idsA = allowedIds(AA);
+  check('钱数的编号都进白名单',
+    ['ACT.out', 'ACT.trim', 'ACT.trimEv', 'ACT.add', 'ACT.addProb', 'ACT.addNo'].every((k) => idsA.has(k)),
+    ['ACT.out', 'ACT.trim', 'ACT.trimEv', 'ACT.add', 'ACT.addProb', 'ACT.addNo'].filter((k) => !idsA.has(k)).join(','));
+  const lbA = idLabels(AA);
+  check('全卖标签把兑现、少亏、少赚三件事说全',
+    /立刻兑现 -860\.00 元/.test(lbA.get('ACT.out') ?? '') && /少亏 390\.00 元/.test(lbA.get('ACT.out') ?? '') && /少赚 310\.00 元/.test(lbA.get('ACT.out') ?? ''),
+    lbA.get('ACT.out'));
+  check('加仓标签给「成本变成」与「总亏损从…变成…」', /成本变成 8\.72 元/.test(lbA.get('ACT.add') ?? '') && /从 -1250\.00 元 变成 -1600\.00 元/.test(lbA.get('ACT.add') ?? ''),
+    lbA.get('ACT.add'));
+  check('加仓标签明说概率不变', /不改变「先到止损」的概率（36\.4%）/.test(lbA.get('ACT.addProb') ?? ''), lbA.get('ACT.addProb'));
+
+  // 空仓：一个编号都不该放行（否则模型能引用不存在的金额）
+  check('没有 acts 时钱数编号一个都不放行',
+    ['ACT.out', 'ACT.trim', 'ACT.add'].every((k) => !allowedIds({ levels: { items: [] }, rows: [], baselines: [] }).has(k)));
+  // 只有 addBlocked 时只放行 ACT.addNo；没有 out 就不放行 ACT.out
+  const onlyBlocked = allowedIds({ levels: { items: [] }, rows: [], baselines: [], acts: { add: null, addBlocked: true, trim: null, out: null } });
+  check('只有「被门槛挡住」时只放行 ACT.addNo',
+    onlyBlocked.has('ACT.addNo') && !onlyBlocked.has('ACT.out') && !onlyBlocked.has('ACT.trim') && !onlyBlocked.has('ACT.add'),
+    [...onlyBlocked].filter((k) => k.startsWith('ACT')).join(','));
+}
+
 // ------------------------------------------------ 术语兜底（用户：术语太多，对小白不友好）
 {
   const n1 = validateNarration(JSON.stringify({

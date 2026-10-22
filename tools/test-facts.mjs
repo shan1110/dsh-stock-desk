@@ -263,6 +263,57 @@ console.log('\n== 个股：止损已跌破时，那两个「止损」不许打�
   check('两个价位在同一屏都出现（8.46 是他真正的止损，7.65 是尺度）', /8\.46/.test(text) && /7\.65/.test(text));
 }
 
+console.log('\n== 个股：照结论做，钱会变成什么样');
+{
+  // 清仓结论：只有「全卖」是照结论做的动作，减半是弱一档的备选，加仓一律不给钱数
+  const A = stockA();
+  A.position = { held: true, cost: 8.9, shares: 1000, todayBuy: null, prevClose: 8.32, floatAmt: -860, todayPnl: -280 };
+  A.floatPct = -9.66;
+  A.hold = { state: 'stop', close: 8.04, stop: 8.46, stopId: 'cost×0.95', cost: 8.9, floatPct: -9.66, inProfit: false };
+  A.decision = {
+    ...A.decision,
+    close: 8.04,
+    stance: { side: 'exit', key: 'exit-stop', note: '收盘已经跌破止损位' },
+    down: { id: 'D.atr', price: 7.65, synthetic: true, capped: false, breached: true, distPct: -4.85, distAtr: -1.51, pct: 4.85, atrMult: 1.51 },
+  };
+  A.acts = {
+    out: { shares: 1000, realized: -860, forgoUp: 310, savedDown: 390, evCost: 0, pUp: 48.1, pDown: 36.4 },
+    addBlocked: true,
+    add: null,
+    trim: { trimShares: 500, left: 500, realized: -430, leftLoss: -625, totalIfStopped: -1055, forgoUp: 155, savedDown: 195, evCost: 0, pUp: 48.1, pDown: 36.4 },
+  };
+  const text = renderFacts(A).join('\n');
+  check('印出【照结论做，钱会变成什么样】', /【照结论做，钱会变成什么样】/.test(text));
+  check('节头写明结论与「按你填的多少股」', /结论是「清仓（先离场）」/.test(text) && /按你填的 1000 股、成本 8\.90/.test(text),
+    text.match(/【照结论做.*/)?.[0]);
+  check('全卖那一条给金额，并把「少亏」与「少赚」都说出来',
+    /ACT\.out\s+全卖 1000 股：立刻兑现 -860\.00 元；若之后先到下方 7\.65（36\.4%），这 1000 股少亏 390\.00 元；若先到上方 8\.35（48\.1%），少赚 310\.00 元/.test(text),
+    text.match(/ACT\.out.*/)?.[0]);
+  check('差额不带正号（「少亏 +390」会被读成收益）', !/少亏 \+/.test(text) && !/少赚 \+/.test(text));
+  check('减半那一条标明「比结论弱一档」并给出总账', /只减一半（500 股，比结论弱一档）/.test(text) && /合计 -1055\.00 元/.test(text),
+    text.match(/ACT\.trim\s+只减一半.*/)?.[0]);
+  check('两条路的差额单独一行', /ACT\.trimCut\s+两条路的差别就在这 195\.00 元/.test(text), text.match(/ACT\.trimCut.*/)?.[0]);
+  check('清仓结论下不给加仓金额，并说清原因', /ACT\.addNo\s+现在不给加仓的钱数/.test(text) && !/ACT\.add\s+/.test(text),
+    text.match(/ACT\.addNo.*/)?.[0]);
+  check('空仓时整节不出现', !/【照结论做，钱会变成什么样】/.test(renderFacts(stockA()).join('\n')));
+
+  // 非清仓结论：减半 + （门槛过了的话）加仓，两条都给钱数
+  const B = stockA();
+  B.position = A.position;
+  B.floatPct = -9.66;
+  B.hold = A.hold;
+  B.decision = { ...A.decision, stance: { side: 'wait', key: 'wait-pos', note: '位置不够低' } };
+  B.acts = { ...A.acts, addBlocked: false, add: { addPx: 8.35, addShares: 500, newShares: 1500, newCost: 8.72, costMove: 0.18, lossBefore: -1250, lossAfter: -1600, extraLoss: -350, pDown: 36.4, pUp: 48.1 } };
+  const tb = renderFacts(B).join('\n');
+  check('结论不是清仓时不给「全卖」那一条', !/ACT\.out\s/.test(tb));
+  check('门槛过了就给加仓的钱数（成本从 8.90 → 8.72）', /ACT\.add\s+在 8\.35 加 500 股：成本 8\.90 → 8\.72/.test(tb),
+    tb.match(/ACT\.add\s.*/)?.[0]);
+  check('加仓那一条给「总亏损从多少变成多少」', /总亏损从 -1250\.00 元 变成 -1600\.00 元（多亏 350\.00 元）/.test(tb),
+    tb.match(/ACT\.add\s.*/)?.[0]);
+  check('并明说加仓不改变先到止损的概率', /ACT\.addProb\s+加仓不改变「先到止损」的概率（36\.4%）/.test(tb),
+    tb.match(/ACT\.addProb.*/)?.[0]);
+}
+
 console.log('\n== 个股：算不出决策时');
 {
   const A = stockA();
