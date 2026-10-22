@@ -142,6 +142,37 @@ const ids = allowedIds(A);
   const r3 = await narrate({ llm: errLlm, provider: 'gy', model: 'm', factsText: '表', ids });
   check('流里报错判 LLM_ERROR', !r3.ok && r3.code === 'LLM_ERROR' && r3.error.includes('额度'));
 
+  // 被长度截断：给的是「截断了」而不是「没给出可用内容」。
+  // 用户看到后者只会猜「上下文太大了」，真正的原因是思考把输出额度吃光。
+  const truncLlm = mkLlm('{"summary":"x"', { finish: { kind: 'max-tokens' }, usage: { inputTokens: 10, outputTokens: 12000 } });
+  const rt = await narrate({ llm: truncLlm, provider: 'gy', model: 'm', factsText: '表', ids });
+  check('截断判 TRUNCATED', !rt.ok && rt.code === 'TRUNCATED', String(rt.code));
+  check('截断说明里带用量与上限', /12000/.test(String(rt.error)) && /思考/.test(String(rt.error)), String(rt.error));
+
+  // 推理档位要能传下去；不传就不带（宿主默认），不能替模型猜档位名
+  const lowLlm = mkLlm(JSON.stringify({ summary: '缩量回踩没有优势', why: [], observations: [], glossary: {}, caveat: '' }));
+  await narrate({ llm: lowLlm, provider: 'gy', model: 'm', factsText: '表', ids, reasoningEffort: 'low' });
+  check('reasoningEffort 传到 llm.stream', lowLlm.seen.reasoningEffort === 'low', JSON.stringify(lowLlm.seen.reasoningEffort));
+  check('不传档位时不带该字段', llm.seen.reasoningEffort === undefined);
+  const highLlm = mkLlm(JSON.stringify({ summary: '缩量回踩没有优势', why: [], observations: [], glossary: {}, caveat: '' }));
+  await narrate({ llm: highLlm, provider: 'gy', model: 'm', factsText: '表', ids, maxTokens: 900 });
+  check('maxTokens 可覆盖', highLlm.seen.maxTokens === 900, String(highLlm.seen.maxTokens));
+
+  // 宿主不认这个档位（建流时抛错）：退回默认档重试，不能让解读整块挂掉
+  {
+    const okBody = JSON.stringify({ summary: '缩量回踩没有优势', why: [], observations: [], glossary: {}, caveat: '' });
+    let calls = 0;
+    const pickyLlm = {
+      stream(opts) {
+        calls++;
+        if (opts.reasoningEffort) throw new Error('unknown reasoning effort');
+        return mkLlm(okBody).stream(opts);
+      },
+    };
+    const rp = await narrate({ llm: pickyLlm, provider: 'gy', model: 'm', factsText: '表', ids, reasoningEffort: 'low' });
+    check('档位不被支持时退回默认档重试', rp.ok === true && calls === 2, `ok=${rp.ok} calls=${calls}`);
+  }
+
   // 超时：流一直不结束，timeoutMs 到点后必须返回而不是挂着。
   // 替身必须自己听 signal —— 真实适配器 abort 时会抛错；一个只会 sleep 的假流
   // 测出的不是「我们超时退出了」，而是「我们陪它睡满了五秒」
