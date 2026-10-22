@@ -112,5 +112,27 @@ console.log('\n── 汇总句');
   check('没有现价也没有', playbook({ decision: { stance: { side: 'hold' } } }) === null, '');
 }
 
+console.log("\n── 三条情况各自配一个概率（先碰哪一边，不是到期涨跌）");
+{
+  const base2 = {
+    decision: {
+      close: 8.05, primaryHorizon: 10,
+      up: { price: 8.35, id: "R.ma20" }, down: { price: 7.72, id: "K.stop" },
+      stance: { side: "hold" },
+      trees: [{ horizon: 5, n: 155, pUp: 34.2, pDown: 29.7, pFlat: 36.1 }, { horizon: 10, n: 77, pUp: 49.4, pDown: 36.4, pFlat: 14.3 }],
+    },
+    position: { held: true, shares: 2000 },
+  };
+  const p = playbook(base2);
+  const up = p.rows.find((r) => r.id === "PB.up");
+  const down = p.rows.find((r) => r.id === "PB.down");
+  const flat = p.rows.find((r) => r.id === "PB.flat");
+  check("概率取主档（10 日），不取第一档", up.odds.p === 49.4 && down.odds.p === 36.4 && flat.odds.p === 14.3, `${up.odds.p}/${down.odds.p}/${flat.odds.p}`);
+  check("三条情况的概率加起来是 100", Math.round(up.odds.p + down.odds.p + flat.odds.p) === 100, "");
+  check("样本数取主档的 n", up.odds.n === 77, String(up.odds.n));
+  check("没有树时不编概率", playbook({ decision: { ...base2.decision, trees: [] } }).rows.every((r) => !r.odds), "");
+  check("外层也带上主档的样本数与持有期（便于汇总句说明）", p.treeN === 77 && p.horizon === 10, `${p.treeN}/${p.horizon}`);
+}
+
 console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);
 if (fail > 0) process.exit(1);

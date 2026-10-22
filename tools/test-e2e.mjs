@@ -143,6 +143,15 @@ async function runOne(label, fx, paid) {
       check('回撤：事实表里没有 undefined', !/undefined/.test(text), '');
     }
   }
+  // 情况表与三条走法同源：同一屏两个概率不一致，读者只会挑那个好看的
+  if (A.playbook?.rows?.length) {
+    const tr = (A.decision?.trees ?? []).find((x) => x.horizon === A.decision?.primaryHorizon) ?? (A.decision?.trees ?? [])[0];
+    const pbUp = A.playbook.rows.find((r) => r.id === 'PB.up')?.odds?.p;
+    const pbDown = A.playbook.rows.find((r) => r.id === 'PB.down')?.odds?.p;
+    check('情况表：上方概率 = 三条走法的上方概率', pbUp === tr?.pUp, `${pbUp} vs ${tr?.pUp}`);
+    check('情况表：下方概率 = 三条走法的下方概率', pbDown === tr?.pDown, `${pbDown} vs ${tr?.pDown}`);
+    check('情况表：事实表把概率印出来了', /历史上 \d+(\.\d+)?%/.test(text), '');
+  }
   // 相似历史日：只能来自今天之前，且必须早于今天至少一个持有期
   if (A.analog?.cases?.length) {
     const today = day[day.length - 1]?.date;

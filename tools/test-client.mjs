@@ -4238,5 +4238,16 @@ process.exitCode = fail === 0 ? 0 : 1;
   check("边缘：挂在渲染树里", /\n\s+edgeNote,\n/.test(SRC), "", "");
 }
 
+// 情况表带概率、可点击、与走法图共用一个选中态
+{
+  const dict = localeRegs[0]?.dicts?.zh ?? {};
+  check("情况表：点击提示在语言包里", /上面那张条图/.test(dict.pbClick ?? ""), dict.pbClick);
+  check("情况表：每行把概率画出来", /"data-pb-odds": r\.odds/.test(SRC), "", "");
+  check("情况表：概率来自 A.playbook，不在界面里重算", /r\.odds && Number\.isFinite\(r\.odds\.p\)/.test(SRC), "", "");
+  check("情况表：整行可点（role=button）", /"data-pb-row": r\.id/.test(SRC) && /skd-pb-click/.test(SRC), "", "");
+  check("情况表：点它切的是组件自己那份选中态（与走法图共用）", /setScSel\(pathKey\)/.test(SRC), "", "");
+  check("情况表：选中的那一行有高亮（同一屏只有一个选中）", /pathKey === scSel/.test(SRC) && /skd-pb-on/.test(SRC), "", "");
+}
+
 console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);
 process.exitCode = fail === 0 ? 0 : 1;

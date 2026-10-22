@@ -965,8 +965,8 @@ pctConsistency();
   A.playbook = {
     held: true, stanceSide: "hold", word: "持有",
     rows: [
-      { id: "PB.up", when: "先到 8.35（R.ma20）", act: "先减 1000 股，剩下的继续拿", price: 8.35, shares: 1000, money: 300, then: "剩下的用同一个止损" },
-      { id: "PB.down", when: "先到 7.72（K.stop）", act: "按纪律走：2000 股全出", price: 7.72, shares: 2000, money: -660, then: "重新满足条件才算新的一笔" },
+      { id: "PB.up", when: "先到 8.35（R.ma20）", act: "先减 1000 股，剩下的继续拿", price: 8.35, shares: 1000, money: 300, odds: { p: 49.4, n: 77 }, then: "剩下的用同一个止损" },
+      { id: "PB.down", when: "先到 7.72（K.stop）", act: "按纪律走：2000 股全出", price: 7.72, shares: 2000, money: -660, odds: { p: 36.4, n: 77 }, then: "重新满足条件才算新的一笔" },
       { id: "PB.flat", when: "两边都没碰", act: "拿着不动", price: null, shares: 0, money: -120, then: "钱照样在变" },
     ],
   };
@@ -975,6 +975,8 @@ pctConsistency();
   check("情况表：事实表里有这一节", /【什么情况做什么】/.test(text), "");
   check("情况表：三条各一行", ["PB.up", "PB.down", "PB.flat"].every((id) => text.includes(id)), "");
   check("情况表：带股数与金额", /1000 股/.test(text) && /约 \+300 元/.test(text), "");
+  check("情况表：每行带概率与样本数", /历史上 49\.4%（77 次样本）/.test(text) && /历史上 36\.4%/.test(text), "");
+  check("情况表：标题写明概率口径", /先碰到哪一边/.test(text), "");
   check("情况表：没有股数的那行不印金额（否则读成「这么做要亏 120 元」）",
     !/拿着不动、约 -120 元/.test(text), "");
   check("情况表：汇总句也印了", /PB\.line/.test(text), "");

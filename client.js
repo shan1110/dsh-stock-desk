@@ -419,6 +419,7 @@ window.__ModuleLoader__.load({
       ledgerDown: "降档",
       pvTitle: "付费数据值不值",
       pbTitle: "什么情况做什么",
+      pbClick: "点这一行，上面那张条图跟着切到这一种情况",
       anTitle: "类似的过去",
       edgeNote: "结论站在边缘：",
       anNote: "这是案例，不是概率 —— 几个样本撑不起比例；要谈概率看上面那三条走法",
@@ -1038,6 +1039,7 @@ window.__ModuleLoader__.load({
       ledgerDown: "Downgrade",
       pvTitle: "Is the paid data worth it",
       pbTitle: "What to do in each case",
+      pbClick: "Click to see this case on the bars above",
       anTitle: "类似的过去",
       edgeNote: "结论站在边缘：",
       anNote: "这是案例，不是概率 —— 几个样本撑不起比例；要谈概率看上面那三条走法",
@@ -4809,12 +4811,28 @@ window.__ModuleLoader__.load({
         if (!pb?.rows?.length) return null;
         return h("div", { className: "skd-ana-sec skd-pb", "data-pb": pb.rows.length },
           h("div", { className: "skd-d-gt" }, T("pbTitle")),
-          pb.rows.map((r) => h("div", { className: "skd-meta skd-pb-row", key: r.id, "data-pb-row": r.id },
-            h("div", { className: "skd-pb-when" }, r.when),
-            h("div", { className: "skd-pb-act" }, r.act,
-              r.shares > 0 ? `　${r.shares} 股` : "",
-              r.shares > 0 && Number.isFinite(r.money) ? `（${r.money > 0 ? "+" : ""}${r.money} 元）` : ""),
-            r.then ? h("div", { className: "skd-meta skd-dim" }, r.then) : null)));
+          pb.rows.map((r) => {
+            // 点击这一行 = 点击上面那条路径：两处共用一个选中态，屏幕上的高亮与卡片永远一致
+            const pathKey = r.id === "PB.up" ? "up" : r.id === "PB.down" ? "down" : r.id === "PB.flat" ? "flat" : null;
+            const on = pathKey && pathKey === scSel;
+            return h("div", {
+              className: "skd-meta skd-pb-row skd-pb-click" + (on ? " skd-pb-on" : ""),
+              key: r.id,
+              "data-pb-row": r.id,
+              "data-pb-odds": r.odds && Number.isFinite(r.odds.p) ? String(r.odds.p) : "",
+              role: "button",
+              tabIndex: 0,
+              title: T("pbClick"),
+              onClick: () => { if (pathKey) setScSel(pathKey); },
+              onKeyDown: (e) => { if ((e.key === "Enter" || e.key === " ") && pathKey) setScSel(pathKey); },
+            },
+              h("div", { className: "skd-pb-when" }, r.when,
+                r.odds && Number.isFinite(r.odds.p) ? h("span", { className: "skd-pb-odds skd-dim" }, `　${r.odds.p}%`) : null),
+              h("div", { className: "skd-pb-act" }, r.act,
+                r.shares > 0 ? `　${r.shares} 股` : "",
+                r.shares > 0 && Number.isFinite(r.money) ? `（${r.money > 0 ? "+" : ""}${r.money} 元）` : ""),
+              r.then ? h("div", { className: "skd-meta skd-dim" }, r.then) : null);
+          }));
       })();
 
       /**
