@@ -2772,10 +2772,25 @@ console.log('\n【价格提醒】命中判定与交易时段门禁\n');
 // 两者必须两个按钮，否则用户没法在「数据看着不对」时自救。
 {
   check('有「重新取数」按钮', /T\("narrRefetch"\)/.test(SRC) && /narrRefetchHint/.test(SRC));
-  check('重新取数请求带 nocache=1', /\/narrate\?nocache=1/.test(SRC));
+  check('重新取数请求带 nocache=1', /if \(noCache\) qs\.push\("nocache=1"\)/.test(SRC));
   // onClick 直接传 make 会把事件对象当 noCache（真值），等于每次点击都绕过缓存
   check('两个按钮都不会把点击事件当参数传进 make', /onClick: \(\) => make\(\)/.test(SRC)
     && /onClick: \(\) => make\(true\)/.test(SRC));
+  // 付费档才给「重新取数」：免费档本来就不取数，留着这个按钮会让人以为点了在花钱
+  check('免费档不渲染「重新取数」', /paid \? refetchBtn : null/.test(SRC));
+}
+
+// ---- 免费分析 / 付费分析：两个入口 -----------------------------------------
+// 以前只有一个「分析」按钮，它默认就走付费数据 —— 用户点下去才知道花了钱。
+{
+  check('行尾有「免费分析」与「付费分析」两个按钮', /T\("analyzeFree"\)/.test(SRC) && /T\("analyzePaid"\)/.test(SRC)
+    && /"data-paid": "0"/.test(SRC) && /"data-paid": "1"/.test(SRC));
+  check('免费分析传 false、付费分析传 true', /onAnalyze\?\.\(q\.code, false\)/.test(SRC)
+    && /onAnalyze\?\.\(q\.code, true\)/.test(SRC));
+  check('分析请求按档位带 paid=0/1', /paid=\$\{paid \? 1 : 0\}/.test(SRC));
+  check('免费档的解读请求带 paid=0', /if \(!paid\) qs\.push\("paid=0"\)/.test(SRC));
+  check('换档位时作废旧解读', /setSt\(\{ phase: "idle", data: null, err: null \}\); \}, \[code, paid\]/.test(SRC));
+  check('分析面板标出当前档位', /anaModePaid/.test(SRC) && /anaModeFree/.test(SRC));
 }
 
 // ---- 结论 -----------------------------------------------------------------

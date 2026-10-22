@@ -169,7 +169,12 @@ window.__ModuleLoader__.load({
       saveEdit: "保存",
       cancelEdit: "取消",
       holdingsEditing: "这一行正在编辑：改完点「保存」才生效，点「取消」全部丢弃。",
-      analyze: "分析",
+      analyzeFree: "免费分析",
+      analyzePaid: "付费分析",
+      analyzeFreeHint: "只用本站数据（行情、K 线、形态统计、位置、大盘、量化引擎），不取今日投资，0 额度。估值、机构预期、资金、公告、财务体检这一档没有。",
+      analyzePaidHint: "加上今日投资的估值分位、机构预期、资金筹码、公告、财务体检与买卖点下限，一次约 49 次额度（≈¥0.14）；当天已经取过则命中缓存，0 额度。",
+      anaModeFree: "免费档",
+      anaModePaid: "付费档",
       anaTitle: "能不能加仓",
       anaLoading: "正在算…",
       anaFail: "算不出来",
@@ -191,6 +196,7 @@ window.__ModuleLoader__.load({
       narrRetry: "重新生成",
       narrRefetch: "重新取数",
       narrRefetchHint: "忽略今日已经缓存的取数结果，重新向数据商取一次（约 49 次额度，≈¥0.14），并重新生成解读。数据看着不对时再用。",
+      narrFreeNote: "这一档是免费分析：只用了本站行情与历史统计，没有买估值、机构预期、资金、公告、财务体检。所以「贵不贵」「机构怎么看」「有没有雷」这类问题会答「数据不够」—— 想要答案，点「付费分析」。",
       narrLoading: "正在生成…（十几秒）",
       narrNoModel: "当前 profile 没有配置默认模型，无法生成",
       narrFailed: "生成失败",
@@ -566,7 +572,12 @@ window.__ModuleLoader__.load({
       saveEdit: "Save",
       cancelEdit: "Cancel",
       holdingsEditing: "Editing this row: nothing is saved until you press Save.",
-      analyze: "Analyze",
+      analyzeFree: "Free analysis",
+      analyzePaid: "Paid analysis",
+      analyzeFreeHint: "Local data only (quotes, bars, pattern stats, levels, market, quant engine). No Investoday call, 0 credits. Valuation, consensus, flows, filings and financial checks are not included.",
+      analyzePaidHint: "Adds Investoday valuation percentiles, consensus, flows, filings, financial checks and the buy/sell floors. ~49 credits (≈¥0.14) once; 0 when today's cache is already warm.",
+      anaModeFree: "Free",
+      anaModePaid: "Paid",
       anaTitle: "Can I add here",
       anaLoading: "Calculating…",
       anaFail: "Cannot compute",
@@ -588,6 +599,7 @@ window.__ModuleLoader__.load({
       narrRetry: "Regenerate",
       narrRefetch: "Refetch data",
       narrRefetchHint: "Ignore today's cached data, fetch once more from the vendor (about 49 quota, ≈¥0.14), and regenerate the note. Use it only when the numbers look wrong.",
+      narrFreeNote: "Free mode: only local quotes and historical statistics. Valuation, consensus, flows, filings and financial checks were not purchased, so questions like \"is it expensive\", \"what do institutions think\" or \"any accounting red flags\" will answer \"not enough data\". Use Paid analysis for those.",
       narrLoading: "Generating… (about ten seconds)",
       narrNoModel: "No default model is configured in this profile",
       narrFailed: "Failed",
@@ -883,6 +895,9 @@ window.__ModuleLoader__.load({
 .skd-code{font-size:11px;color:var(--skd-dim)}
 .skd-tag{font-size:10px;padding:0 5px;border-radius:4px;background:var(--dsw-alias-bg-layer-2);
   color:var(--skd-dim);line-height:16px}
+/* 付费档标成品牌色：免费/付费两个按钮长得一样，只有这枚标签能在面板里区分它们 */
+.skd-tag[data-paid="1"]{color:var(--dsw-alias-brand-primary);background:transparent;
+  box-shadow:inset 0 0 0 1px var(--dsw-alias-brand-primary)}
 /* 所属板块：比 .skd-code 再淡一点，不让它跟股票名抢注意力；不换行，
    否则「半导体设备」这种四字行业名会被挤成两行把行高顶开 */
 .skd-sector{font-size:10px;color:var(--skd-dim);opacity:.85;white-space:nowrap;
@@ -2666,12 +2681,18 @@ window.__ModuleLoader__.load({
                       onClick: () => onCancel?.(q.code),
                     }, T("cancelEdit")))
                   : h("span", { className: "skd-actbtns" },
-                    // 「分析」排在编辑左边：它是只读操作，放在最容易误点的位置不合适
+                    // 两个分析按钮并排：免费档只用本站数据（0 额度），付费档才向今日投资取数。
+                    // 以前只有一个「分析」，它默认就走付费 —— 用户点下去才知道花钱了
                     h("button", {
                       className: "skd-btn", "data-xs": "1", type: "button",
-                      "data-ana": q.code,
-                      onClick: () => onAnalyze?.(q.code),
-                    }, T("analyze")),
+                      "data-ana": q.code, "data-paid": "0", title: T("analyzeFreeHint"),
+                      onClick: () => onAnalyze?.(q.code, false),
+                    }, T("analyzeFree")),
+                    h("button", {
+                      className: "skd-btn", "data-xs": "1", type: "button",
+                      "data-ana": q.code, "data-paid": "1", title: T("analyzePaidHint"),
+                      onClick: () => onAnalyze?.(q.code, true),
+                    }, T("analyzePaid")),
                     h("button", {
                       className: "skd-btn", "data-xs": "1", type: "button",
                       onClick: () => onEdit?.(q.code),
@@ -2949,7 +2970,7 @@ window.__ModuleLoader__.load({
      *   · 这次失败 → 留在原地给「重新生成」，不清空已经看到的代码结论
      *   · 内容为空 → 说「没给出可用的内容」，而不是显示一个空壳
      */
-    function NarrBlock({ code }) {
+    function NarrBlock({ code, paid = true }) {
       const [cap, setCap] = React.useState(null);
       const [st, setSt] = React.useState({ phase: "idle", data: null, err: null });
 
@@ -2963,13 +2984,17 @@ window.__ModuleLoader__.load({
       }, []);
 
       // 换股票要作废旧内容：留着上一只的解读比什么都不显示更危险
-      React.useEffect(() => { setSt({ phase: "idle", data: null, err: null }); }, [code]);
+      React.useEffect(() => { setSt({ phase: "idle", data: null, err: null }); }, [code, paid]);
 
       const make = (noCache = false) => {
         setSt({ phase: "loading", data: null, err: null });
         // 90 秒：实测一次生成 6~14 秒，但模型排队时可能更久；行情那 15 秒的默认值会把正常的慢请求判成失败
         // noCache：绕过今日投资的当日缓存重取一次（会重新扣约 49 次额度）
-        api(noCache ? "/narrate?nocache=1" : "/narrate", { code }, 90_000)
+        // paid=0：免费档，后端不取付费数据，这一屏的「数据不够」是真的没买这份数据
+        const qs = [];
+        if (noCache) qs.push("nocache=1");
+        if (!paid) qs.push("paid=0");
+        api(`/narrate${qs.length ? `?${qs.join("&")}` : ""}`, { code }, 90_000)
           .then((d) => setSt({ phase: "ok", data: d, err: null }))
           .catch((e) => setSt({ phase: "err", data: null, err: e?.message ?? String(e) }));
       };
@@ -3057,13 +3082,16 @@ window.__ModuleLoader__.load({
           h("span", { className: "skd-d-gt" }, T("narrTitle")),
           n ? h("span", { className: "skd-narr-badge" }, T("narrBadge")) : null,
           h(Hint, { text: T("narrHint") }),
-          h("span", { className: "skd-narr-sp" }),
-          refetchBtn,
+          // 免费档里「重新取数」没有意义（本来就不取数），藏起来免得点了以为花了钱
+          paid ? h("span", { className: "skd-narr-sp" }) : null,
+          paid ? refetchBtn : null,
           btn),
+        // 免费档在按钮旁边直说一句：这一屏为什么这么多「数据不够」
+        !paid ? h("div", { className: "skd-meta skd-narr-free" }, T("narrFreeNote")) : null,
         body);
     }
 
-    function CanAdd({ code, autoOpen }) {
+    function CanAdd({ code, autoOpen, paid = true }) {
       const [st, setSt] = React.useState({ loading: true, err: null, data: null });
       const [open, setOpen] = React.useState(Boolean(autoOpen));
       const [raw, setRaw] = React.useState(false);
@@ -3071,11 +3099,12 @@ window.__ModuleLoader__.load({
         if (!code) return undefined;
         let alive = true;
         setSt({ loading: true, err: null, data: null });
-        api(`/analysis?code=${encodeURIComponent(code)}`)
+        // paid=0 走免费档：后端一行都不碰今日投资，0 额度
+        api(`/analysis?code=${encodeURIComponent(code)}&paid=${paid ? 1 : 0}`)
           .then((d) => { if (alive) setSt({ loading: false, err: null, data: d }); })
           .catch((e) => { if (alive) setSt({ loading: false, err: e?.message ?? String(e), data: null }); });
         return () => { alive = false; };
-      }, [code]);
+      }, [code, paid]);
       // 换一只股票（或从行尾点「分析」进来）时，重置两层展开状态
       React.useEffect(() => { setOpen(Boolean(autoOpen)); setRaw(false); }, [autoOpen, code]);
 
@@ -3286,7 +3315,8 @@ window.__ModuleLoader__.load({
             : h("div", null, intraday, holdBlock, patternBlock, unlock, path,
               // 解读排在「代码算出来的」全部结论之后：先看结论，再看人话解释，
               // 顺序反了会让模型那句话看起来像是结论本身
-              h(NarrBlock, { code }), gates, hist, lv,
+              // 免费档也传下去：解读块据此不带 paid=0 的反面，而是显式带 paid=0
+              h(NarrBlock, { code, paid }), gates, hist, lv,
               raw ? h("div", { className: "skd-meta skd-ana-why" }, T("anaWhy")) : null);
 
       const btns = [];
@@ -3306,11 +3336,13 @@ window.__ModuleLoader__.load({
       return h("div", { className: "skd-ana" },
         h("div", { className: "skd-ana-hd" },
           h("span", { className: "skd-ana-t" }, T("anaTitle"), h(Hint, { text: T("hintAna") })),
+          // 档位标签：同一个面板两种数据来源，不标出来用户分不清刚才点的是哪个
+          h("span", { className: "skd-tag", "data-paid": paid ? "1" : "0" }, paid ? T("anaModePaid") : T("anaModeFree")),
           verdict,
           ...btns),
         body);
     }
-    function QuoteDetail({ q, onClose, analysisAutoOpen }) {
+    function QuoteDetail({ q, onClose, analysisAutoOpen, analysisPaid }) {
       if (!q) return null;
       const f = F(q);
 
@@ -3375,7 +3407,12 @@ window.__ModuleLoader__.load({
         // 图放在最后：先给数字（一眼看完），再给走势（要看细节时往下看）
         // K 线与分析各自包一层局部边界：它们出错不该把「现价、五档、位置」一起拖垮
         h(BlockBoundary, { label: T("kline") }, h(Kline, { code: q.code })),
-        h(BlockBoundary, { label: T("anaTitle") }, h(CanAdd, { code: q.code, autoOpen: analysisAutoOpen })));
+        h(BlockBoundary, { label: T("anaTitle") }, h(CanAdd, {
+          code: q.code,
+          autoOpen: analysisAutoOpen,
+          // 免费档也要显式传：面板要标「免费档」，NarrBlock 还要用它决定 /narrate 带不带 paid=0
+          paid: analysisPaid !== false,
+        })));
     }
 
     /**
@@ -4248,6 +4285,13 @@ window.__ModuleLoader__.load({
        * 所以「随手点一只看行情」不会被一整块分析表顶下去。
        */
       const [focusAna, setFocusAna] = React.useState(viewMemo.focusAna);
+      /**
+       * 这次「分析」点的是免费档还是付费档。
+       *
+       * 两个按钮共用同一个详情面板，所以档位必须跟着代码一起记下来：
+       * 只记「点了哪只」的话，先点免费、再点付费，面板会拿免费的结果当付费的显示
+       */
+      const [anaPaid, setAnaPaid] = React.useState(viewMemo.anaPaid !== false);
       // 指数条里展开了哪一只。指数不写进自选，所以它跟 sel/picked 是两条独立的展开路径
       const [idxPeek, setIdxPeek] = React.useState(viewMemo.idxPeek);
       const pickAny = async (code) => {
@@ -4393,8 +4437,9 @@ window.__ModuleLoader__.load({
         viewMemo.tab = tab;
         viewMemo.sel = sel;
         viewMemo.focusAna = focusAna;
+        viewMemo.anaPaid = anaPaid;
         viewMemo.idxPeek = idxPeek;
-      }, [tab, sel, focusAna, idxPeek]);
+      }, [tab, sel, focusAna, anaPaid, idxPeek]);
 
       React.useEffect(() => {
         const el = rootRef.current;
@@ -4616,6 +4661,7 @@ window.__ModuleLoader__.load({
               splitView(selQ ? h(QuoteDetail, {
                 q: selQ,
                 analysisAutoOpen: focusAna === selQ?.code,
+                analysisPaid: anaPaid,
                 onClose: () => { setSel(null); setPicked(null); setFocusAna(null); },
               }) : null, [
                 // 编辑态 / 没填过持仓时各给一句提示，放在表格上方
@@ -4625,7 +4671,7 @@ window.__ModuleLoader__.load({
                     ? h("div", { className: "skd-meta skd-hold-hint" }, T("holdingsHint")) : null),
                 h(QuoteTable, {
                   list: watchRows, watch: true, onRemove: removeCode, onPick: setSel,
-                  onAnalyze: (code) => { setSel(code); setFocusAna(code); },
+                  onAnalyze: (code, paid) => { setSel(code); setFocusAna(code); setAnaPaid(paid !== false); },
                   config: cur, editingCode: editCode, draft: editDraft,
                   onChange: (kind, code, field, raw) =>
                     setEditDraft((d) => applyDraftEdit(d, kind, code, field, raw)),
