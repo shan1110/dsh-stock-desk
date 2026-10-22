@@ -418,6 +418,7 @@ window.__ModuleLoader__.load({
       ledgerVeto: "否决",
       ledgerDown: "降档",
       pvTitle: "付费数据值不值",
+      pbTitle: "什么情况做什么",
       pvGate: "会否决动作",
       pvDown: "会降一档",
       pvObserve: "只做展示",
@@ -1030,6 +1031,7 @@ window.__ModuleLoader__.load({
       ledgerVeto: "Veto",
       ledgerDown: "Downgrade",
       pvTitle: "Is the paid data worth it",
+      pbTitle: "What to do in each case",
       pvGate: "Can veto",
       pvDown: "Can downgrade",
       pvObserve: "Display only",
@@ -4785,6 +4787,25 @@ window.__ModuleLoader__.load({
       })();
 
       /**
+       * 什么情况做什么：三个「如果……就……」。
+       *
+       * 与【三种走法】不重复：那张图回答「多大概率」，这一块回答「真到了怎么办、多少股、多少钱」。
+       * 与解读里那三段也不重复：那是模型写的，可能没写；这一份是程序给的，写不写都在。
+       */
+      const pbBlock = (() => {
+        const pb = d?.playbook;
+        if (!pb?.rows?.length) return null;
+        return h("div", { className: "skd-ana-sec skd-pb", "data-pb": pb.rows.length },
+          h("div", { className: "skd-d-gt" }, T("pbTitle")),
+          pb.rows.map((r) => h("div", { className: "skd-meta skd-pb-row", key: r.id, "data-pb-row": r.id },
+            h("div", { className: "skd-pb-when" }, r.when),
+            h("div", { className: "skd-pb-act" }, r.act,
+              r.shares > 0 ? `　${r.shares} 股` : "",
+              r.shares > 0 && Number.isFinite(r.money) ? `（${r.money > 0 ? "+" : ""}${r.money} 元）` : ""),
+            r.then ? h("div", { className: "skd-meta skd-dim" }, r.then) : null)));
+      })();
+
+      /**
        * 今日结论：整屏第一块。
        *
        * 为什么放在模型那一段前面：这一段是**程序算的动作**，模型那段是对它的解释。
@@ -4968,6 +4989,7 @@ window.__ModuleLoader__.load({
                 // 放到下面任何位置都会读成「又一块数据」
                 ledgerBlock,
         pvBlock,
+        pbBlock,
                 scenarioChart({ d, held: Boolean(d.position?.held), hz: scHz, onHz: setScHz, sel: scSel, onSel: setScSel }),
                 // 十次结果紧贴概率图：它就是把图上那三个百分比换成次数。
                 // 隔开的话，读图的人不会把它当成同一件事的另一种说法

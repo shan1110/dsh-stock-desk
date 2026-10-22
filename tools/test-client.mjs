@@ -4103,7 +4103,6 @@ console.log('\n【价格提醒】命中判定与交易时段门禁\n');
 }
 
 // ---- 结论 -----------------------------------------------------------------
-console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);
 // 付费数据值不值：这一块的价值全在「把没测过写出来」，所以逐项验文案来源与降级
 {
   const dict = localeRegs[0]?.dicts?.zh ?? {};
@@ -4205,6 +4204,17 @@ console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);
 }
 
 process.exitCode = fail === 0 ? 0 : 1;
+
+// 什么情况做什么：三条「如果……就……」直接来自 A.playbook
+{
+  const dict = localeRegs[0]?.dicts?.zh ?? {};
+  check("情况表：标题词条在语言包里", dict.pbTitle === "什么情况做什么", dict.pbTitle);
+  check("情况表：读的是 A.playbook，不在界面里重算", /const pb = d\?\.playbook;/.test(SRC), "", "");
+  check("情况表：每行带 data 属性（三条可分别断言）", /"data-pb-row": r\.id/.test(SRC), "", "");
+  check("情况表：有股数才印金额（没股数不许读成要亏钱）", /r\.shares > 0 && Number\.isFinite\(r\.money\)/.test(SRC), "", "");
+  check("情况表：没有这张表时整块不画", /if \(!pb\?\.rows\?\.length\) return null;/.test(SRC), "", "");
+  check("情况表：挂在渲染树里", /\n\s+pbBlock,\n/.test(SRC), "", "");
+}
 
 console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);
 process.exitCode = fail === 0 ? 0 : 1;

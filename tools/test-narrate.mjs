@@ -1067,6 +1067,40 @@ check('提示词要求线与触发条件必须带数', SYSTEM_PROMPT.includes('K
   check("语气：没有结论时提示词里不出现语气段", !/这一屏的结论是/.test(buildPrompt("【事实表】", {})), "");
 }
 
+// 什么情况做什么：三个编号都要能引用，标签要带价与股数
+{
+  // 自备一份完整决策：idLabels 会读 up.pct / ev.beWin 等字段，少一个就抛错
+  const A9 = {
+    levels: { items: [{ id: "S.lo20" }, { id: "R.ma20" }] },
+    rows: [{ id: "C2.1d", cond: "C2", horizon: 1, period: "day" }],
+    baselines: [{ id: "BASE.1d", horizon: 1, period: "day" }],
+    decision: {
+      close: 8.05, primaryHorizon: 10,
+      up: { id: "R.ma20", price: 8.35, pct: 3.7 },
+      down: { id: "K.stop", price: 7.72, pct: -4.1 },
+      ratio: 0.9,
+      ev: { point: 0.05, low: -0.1, high: 0.2, beWin: 52 },
+      sizing: { riskBudgetPct: 1, riskPct: 4.1, maxPositionPct: 20 },
+      stance: { side: "hold", key: "hold" },
+      trees: [{ horizon: 10, n: 100, pUp: 45, pDown: 47, pFlat: 8, ciUp: [38, 52], ciDown: [40, 54], both: 0, upHoldPct: 70, downHoldPct: 80 }],
+      watch: [{ id: "K.stop", role: "stop", price: 7.72 }, { id: "R.ma20", role: "target", price: 8.35 }],
+    },
+    playbook: { rows: [
+      { id: "PB.up", when: "先到 8.35（R.ma20）", act: "先减 1000 股，剩下的继续拿。", shares: 1000, money: 300 },
+      { id: "PB.down", when: "先到 7.72（K.stop）", act: "按纪律走：2000 股全出。", shares: 2000, money: -660 },
+      { id: "PB.flat", when: "两边都没碰", act: "拿着不动", shares: 0, money: null },
+    ] },
+    playbookText: "持有这一天，三条情况分别怎么办：…",
+  };
+  const ids9 = allowedIds(A9);
+  check("情况表：三个编号都放行", ["PB.up", "PB.down", "PB.flat"].every((x) => ids9.has(x)), [...ids9].filter((x) => x.startsWith("PB.")).join(","));
+  check("情况表：汇总句也放行", ids9.has("PB.line"), "");
+  const lab = idLabels(A9);
+  check("情况表：标签带价格与股数", /1000 股/.test(lab.get("PB.up") ?? ""), lab.get("PB.up"));
+  check("情况表：没有股数的那条不带金额", !/元/.test(lab.get("PB.flat") ?? ""), lab.get("PB.flat"));
+  check("情况表：没有这张表时一个编号都不放行", !allowedIds(A).has("PB.up"), "");
+}
+
 console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);
 process.exit(fail ? 1 : 0);
 

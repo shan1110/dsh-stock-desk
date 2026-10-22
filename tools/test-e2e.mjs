@@ -143,6 +143,19 @@ async function runOne(label, fx, paid) {
       check('回撤：事实表里没有 undefined', !/undefined/.test(text), '');
     }
   }
+  // 什么情况做什么：三行都在，价格就是决策层那两个价（一屏两个价是老毛病）
+  if (A.playbook?.rows?.length) {
+    const up = A.playbook.rows.find((r) => r.id === 'PB.up');
+    const down = A.playbook.rows.find((r) => r.id === 'PB.down');
+    check('情况表：三行', A.playbook.rows.length === 3, String(A.playbook.rows.length));
+    check('情况表：上方价 = 决策层的上方边界', !A.decision?.up || up.price === A.decision.up.price,
+      `${up.price} vs ${A.decision?.up?.price}`);
+    check('情况表：下方价 = 决策层的下方边界', !A.decision?.down || down.price === A.decision.down.price,
+      `${down.price} vs ${A.decision?.down?.price}`);
+    check('情况表：事实表里印了 PB.line', /PB\.line/.test(text), '');
+    check('情况表：持仓时下方那一行股数 = 持仓股数', !A.position?.held || down.shares === A.position.shares,
+      `${down.shares} vs ${A.position?.shares}`);
+  }
   // 到期收益分布那一行：只有四种做法在场时才印，印了就必须能被引用
   check('四种做法：事实表里印了 DIST.line', !A.options || /DIST\.line/.test(text), String(Boolean(A.options)));
 }
