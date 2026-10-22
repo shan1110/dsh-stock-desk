@@ -4123,4 +4123,14 @@ console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);
   check("付费值不值：挂在渲染树里", /\n\s*pvBlock,\n/.test(SRC), "", "");
 }
 
+// 语气检查注记：只提示、不改判
+{
+  const dict = localeRegs[0]?.dicts?.zh ?? {};
+  check("语气：词条在语言包里", /语气检查/.test(dict.narrVoice ?? ""), dict.narrVoice);
+  check("语气：按 n.voice.issues 渲染，且带 data 属性",
+    SRC.includes('"data-voice-issues"') && /n\.voice\?\.issues\?\.length/.test(SRC), "", "");
+  check("语气：注记是淡色（不改判，不抢注意力）", /skd-narr-voice skd-dim/.test(SRC), "", "");
+  check("语气：最多列三处，不刷屏", /slice\(0, 3\)/.test(SRC), "", "");
+}
+
 process.exitCode = fail === 0 ? 0 : 1;

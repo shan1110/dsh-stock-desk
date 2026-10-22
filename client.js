@@ -225,6 +225,7 @@ window.__ModuleLoader__.load({
       narrFailed: "生成失败",
       narrEmpty: "模型这次没给出可用的内容，可以重试",
       narrSkipped: "有 {n} 句含数字或引用了表里没有的编号，已略过",
+      narrVoice: "语气检查：{a} 处没照这一档的写法来（{b}）",
       narrDecT: "这条结论的代价与什么时候失效",
       narrPathsT: "三种走法各怎么办",
       narrWhyT: "为什么",
@@ -828,6 +829,7 @@ window.__ModuleLoader__.load({
       narrFailed: "Failed",
       narrEmpty: "The model returned nothing usable this time; try again",
       narrSkipped: "{n} line(s) skipped: they contained digits or ids absent from the table",
+      narrVoice: "Tone check: {a} spot(s) did not follow this verdict's wording ({b})",
       narrDecT: "What this call costs and when it stops holding",
       narrPathsT: "What to do on each path",
       narrWhyT: "Why",
@@ -3988,6 +3990,14 @@ window.__ModuleLoader__.load({
                     ...Object.entries(n.glossary).map(([k, v], i) => h("div", { className: "skd-narr-li", key: `g${i}` },
                       h("span", { className: "skd-narr-term" }, k), `　${v}`))) : null,
                   n.caveat ? h("div", { className: "skd-meta skd-narr-cav" }, n.caveat) : null,
+                  // 语气检查：只提示、不改判。丢掉整段解读对用户更糟 ——
+                  // 他会以为模型没答，而实际是「答了但没照这一档的写法」
+                  n.voice?.issues?.length ? h("div", {
+                    className: "skd-meta skd-narr-voice skd-dim",
+                    "data-voice-issues": String(n.voice.issues.length),
+                  }, fill(T("narrVoice"),
+                    String(n.voice.issues.length),
+                    [...new Set(n.voice.issues.map((x) => x.detail))].slice(0, 3).join("、"))) : null,
                   st.data.dropped > 0 ? h("div", { className: "skd-meta" }, fill(T("narrSkipped"), st.data.dropped)) : null,
                   h("div", { className: "skd-meta" },
                     // 占位符统一走 fill：手写 replace("{s}") 只有这一处用过，

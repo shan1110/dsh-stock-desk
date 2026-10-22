@@ -1056,6 +1056,17 @@ check('提示词要求线与触发条件必须带数', SYSTEM_PROMPT.includes('K
   check("标签：阶梯那一行带赔率与区间下沿", /8\.04/.test(labels.get("LD.now") ?? "") && /0\.89:1/.test(labels.get("LD.now") ?? ""), labels.get("LD.now"));
 }
 
+// 语气：提示词要按结论换说法，且不同结论给的要求不一样
+{
+  const build = buildPrompt("【事实表】", { side: "build" });
+  const wait = buildPrompt("【事实表】", { side: "wait" });
+  check("语气：建仓那一屏带上「结论是建仓」", /这一屏的结论是「建仓」/.test(build), "");
+  check("语气：「等」那一屏带上「结论是等」", /这一屏的结论是「等」/.test(wait), "");
+  check("语气：两种结论的提示词不是同一份", build.includes("这一屏的结论是「建仓」") && !wait.includes("结论是「建仓」"), "");
+  check("语气：建仓那一屏要求说清在哪个价动手", /该说清：/.test(build) && /价位/.test(build), "");
+  check("语气：没有结论时提示词里不出现语气段", !/这一屏的结论是/.test(buildPrompt("【事实表】", {})), "");
+}
+
 console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);
 process.exit(fail ? 1 : 0);
 
