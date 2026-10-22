@@ -363,6 +363,15 @@ window.__ModuleLoader__.load({
       decConsensus: "机构一致目标价 {a} 元，比现价低 {b}% —— 共识看不到上行空间，所以标准仓降成试仓。",
       decRevision: "最新研报把目标价{a}，{b} —— 卖方在下修预期，标准仓降成试仓。",
       decFinanceBlock: "报表有 {a} 处硬伤（{b}），所以这一步先不动 —— 它说的是生意，不是价格。",
+      invTitle: "改口条件（只有一条）",
+      invPrice: "{a} → 改成「{b}」",
+      invIndex: "上证站上 {a} 点 → 改成「{b}」",
+      invWhen: "{a} → 改成「{b}」",
+      invNone: "没有触发价 —— 这次就是没优势，不用盯",
+      invFinance: "下一次财报改掉硬伤",
+      invEvent: "公告那件事有结论",
+      invUp: "站上",
+      invDown: "跌破",
       ledgerTitle: "付费数据今天做了什么",
       ledgerChanged: "{a} 处改了动作（{b}），其余只做参照",
       ledgerNoChange: "没有改变动作 —— {a} 项只做参照，结论与免费档相同",
@@ -918,6 +927,15 @@ window.__ModuleLoader__.load({
       decConsensus: "Consensus target {a} is {b}% below the price: no upside seen, so a standard position becomes a trial position.",
       decRevision: "The latest note moved its target {a}, {b}: the sell side is cutting, so a standard position becomes a trial position.",
       decFinanceBlock: "The statements carry {a} hard defects ({b}), so this step waits. It is about the business, not the price.",
+      invTitle: "One thing that changes the call",
+      invPrice: "{a} → the call becomes {b}",
+      invIndex: "SSE above {a} → the call becomes {b}",
+      invWhen: "{a} → the call becomes {b}",
+      invNone: "No trigger price — there is no edge here, nothing to watch",
+      invFinance: "the next report fixes the defects",
+      invEvent: "the announcement is resolved",
+      invUp: "above",
+      invDown: "below",
       ledgerTitle: "What the paid data did today",
       ledgerChanged: "{a} item(s) changed the call ({b}); the rest are reference only",
       ledgerNoChange: "Nothing changed the call here — {a} item(s) are reference only, so the verdict matches the free tier",
@@ -4476,6 +4494,31 @@ window.__ModuleLoader__.load({
         h("div", { className: "skd-ana-intraday-n" }, T("intradayNote"))) : null;
 
       /**
+       * 改口条件：一个价、一个方向、一句「改成什么」。
+       *
+       * 为什么不并进「今天盯这几个价」：那一块是三个价位并列（止损、目标、修回线），
+       * 而这里是**唯一**能让今天这个结论作废的那一个。并列之后用户会挑一个自己喜欢的信。
+       *
+       * 价格与动作都来自程序（`lib/invalidate.js`），界面不重算 —— 与「数字只由代码给」同一条规矩。
+       */
+      const invBlock = (() => {
+        const inv = d?.invalidation;
+        if (!inv) return null;
+        const dirWord = inv.dir === "上" ? T("invUp") : T("invDown");
+        const head = inv.kind === "none"
+          ? T("invNone")
+          : inv.kind === "index"
+            ? fill(T("invIndex"), `${inv.price}`, `${inv.becomes}`)
+            : inv.kind === "price"
+              ? fill(T("invPrice"), `${dirWord} ${inv.price} 元`, `${inv.becomes}`)
+              : fill(T("invWhen"), inv.kind === "finance" ? T("invFinance") : T("invEvent"), `${inv.becomes}`);
+        return h("div", { className: "skd-ana-sec skd-inv", "data-inv": inv.kind },
+          h("div", { className: "skd-d-gt" }, T("invTitle")),
+          h("div", { className: "skd-meta skd-inv-line" }, head),
+          inv.why ? h("div", { className: "skd-meta skd-dim" }, inv.why) : null);
+      })();
+
+      /**
        * 付费台账：一句话 + 展开看明细。
        *
        * 为什么要有：用户的原话是「付费分析和免费差不多」。这一块只回答「今天哪一条付费数据
@@ -4675,6 +4718,9 @@ window.__ModuleLoader__.load({
                 // 模型那一段排在最前面：它的五问就是这一屏的结论
                 narr.phase === "err" ? h("div", { className: "skd-meta" }, `${T("narrFailed")}：${narr.err}`) : null,
                 decBlock,
+                // 改口条件紧跟结论：这一屏只有这一个数是需要盯着的。
+                // 放到概率图之后会被读成「又一张图」，而它的用法是挂单/设提醒
+                invBlock,
                 // 付费台账紧跟结论：它回答的是「上面这个结论里，付费数据到底起没起作用」。
                 // 放到下面任何位置都会读成「又一块数据」
                 ledgerBlock,
@@ -7032,6 +7078,7 @@ window.__ModuleLoader__.load({
     };
   },
 });
+
 
 
 

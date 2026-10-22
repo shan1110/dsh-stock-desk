@@ -3583,6 +3583,26 @@ console.log('\n【价格提醒】命中判定与交易时段门禁\n');
               check('改了动作时点名哪一项、怎么改的',
                 body3.includes('财务体检') && body3.includes('不买、不加仓'), '');
               check('只做参照的项折成一行', body3.includes('只做参照'), '');
+          // 改口条件：一个价 + 一个方向 + 改成什么，界面不许自己重算
+          {
+            const old4 = globalThis.fetch;
+            try {
+              globalThis.fetch = async (url) => {
+                const payload = String(url).includes('/narrate')
+                  ? { narration: { summary: '测试摘要' } }
+                  : { ...MIN_ANA, decision: DEC, invalidation: {
+                    kind: 'price', price: 7.69, id: 'K.stop', dir: '下', becomes: '不建仓', why: '收盘跌破 7.69 元，这套赔率的前提就不成立',
+                  } };
+                return { ok: true, status: 200, json: async () => ({ ok: true, data: payload }) };
+              };
+              const m4 = await globalThis.__mountLive(entry, 'CanAdd', { code: 'sz002739', autoOpen: true });
+              const body4 = JSON.stringify(m4.tree);
+              check('改口条件块渲染出来并带类型', m4.all((n) => n.props?.['data-inv'] !== undefined).length === 1,
+                String(m4.all((n) => n.props?.['data-inv'] !== undefined).length));
+              check('那一行写清方向、价位与改成什么', body4.includes('跌破 7.69 元') && body4.includes('不建仓'), '');
+              check('同时把「为什么它能改动作」写在下面', body4.includes('前提就不成立'), '');
+            } finally { globalThis.fetch = old4; }
+          }
             } finally { globalThis.fetch = old3; }
           }
         } finally { globalThis.fetch = old2; }

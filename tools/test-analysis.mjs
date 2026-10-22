@@ -16,6 +16,7 @@ import { collectAnalysis } from '../lib/analysis.js';
 import { renderFacts } from '../lib/facts.js';
 import { targetRevision, CUT_PCT } from '../lib/consensus.js';
 import { paidLedger, ledgerLine } from '../lib/paidledger.js';
+import { invalidationFor, invalidationLine, actionWord } from '../lib/invalidate.js';
 import { allowedIds, idLabels, humanize } from '../lib/narrate.js';
 
 let pass = 0, fail = 0;
@@ -292,6 +293,46 @@ check('目标价高于现价时不记改动作，并说明不改结论', L7.chan
 const L8 = lg({ valuation: null, flow: null, diagnosis: null, reports: null, __dec: { stance: { key: 'build' } } });
 check('没取到的项单独列，不混进「只做参照」', L8.absent.includes('估值分位') && !L8.observe.includes('估值分位'), L8.absent.join('、'));
 check('台账每一行都有中文名', [...L8.observe, ...L8.absent].every((x) => /[\u4e00-\u9fa5]/.test(x)));
+
+
+
+
+console.log('\n== 改口条件：一屏只有一条，且它必须真的能改动作');
+// 这个模块的每一条分支都要能回答「哪个数变了、改成什么」，否则用户盯的不是一个可执行的条件
+const KV = [{ id: 'K.entry', price: 8.35 }, { id: 'K.stop', price: 7.69 }, { id: 'K.mkt20', price: 3813.14 }];
+const ib = (o) => invalidationFor({ close: 8.04, up: 8.67, down: 7.69, pUp: 36.4, exit: { stop: 7.69, stopId: 'S.lo20' }, keys: KV, ...o });
+const kb = ['kind', 'price', 'id', 'dir', 'becomes', 'why'];
+
+// 空仓：已经说可以建仓 → 失效点是止损；还在等 → 失效点要看是哪一道门
+const b1 = ib({ side: 'build' });
+check('建仓的改口条件是止损价（下破即不建仓）', b1.kind === 'price' && b1.price === 7.69 && b1.dir === '下' && b1.becomes === '不建仓', JSON.stringify(b1).slice(0, 80));
+check('试仓与建仓同一条（都按止损作废）', ib({ side: 'build-trial' }).price === b1.price);
+check('没有止损价时不给条件（宁可没有，也不给假的）', ib({ side: 'build', exit: {} }) === null);
+const w1 = ib({ side: 'wait', key: 'wait-ev', evPoint: -0.1 });
+check('期望值门给出「回到哪个价以下才划算」', w1.kind === 'price' && w1.price < 8.04 && w1.dir === '下', JSON.stringify(w1).slice(0, 70));
+check('期望只是打平时不给触发价，直接说「没优势」', ib({ side: 'wait', key: 'wait-ev', evPoint: -0.01 }).kind === 'none');
+const w2 = ib({ side: 'wait', key: 'wait-regime' });
+check('大盘门挂在指数上，不拿本票的价冒充', w2.kind === 'index' && w2.price === 3813.14 && w2.id === 'K.mkt20');
+check('财务门只能等财报，没有价格能表达它', ib({ side: 'wait', key: 'wait-finance' }).kind === 'finance');
+check('事件门只能等事情有结论', ib({ side: 'wait', key: 'wait-risk-event' }).kind === 'event');
+
+// 持有：加仓与持有都以止损为失效点；减/走要给「什么价买回来」
+check('持有的失效点是止损（下破即离场）', ib({ side: 'hold' }).becomes === '离场');
+check('加仓的失效点也是止损', ib({ side: 'add', key: 'add-ok' }).becomes === '离场');
+const t1 = ib({ side: 'trim' });
+check('减仓要说清什么价买回来', t1.kind === 'price' && t1.price === 8.35 && t1.dir === '上', JSON.stringify(t1).slice(0, 70));
+check('离场同样给买回价', ib({ side: 'exit' }).price === 8.35);
+check('拿不到加仓触发价时不编一个', ib({ side: 'exit', keys: [] }) === null);
+
+// 每个分支的字段都齐全（界面与事实表按这几个字段渲染）
+const all = [b1, w1, w2, ib({ side: 'wait', key: 'wait-finance' }), ib({ side: 'wait', key: 'wait-risk-event' }), t1];
+check('每条条件都带 kind/becomes/why 三件套', all.every((x) => x && kb.every((k) => k in x)));
+check('每条条件都不返回 undefined 的价格字段', all.every((x) => x.price === null || Number.isFinite(x.price)));
+check('指数/事件/财报类不带价格', [w2, ib({ side: 'wait', key: 'wait-finance' })].every((x) => x.kind === 'index' || x.price === null));
+check('指数门那一句写「点」不写「元」', invalidationLine(w2, '继续等').includes('点'));
+check('价格门那一句写「元」', invalidationLine(b1, '建仓').includes('元'));
+check('没有条件时那一句也诚实（不给数）', invalidationLine(ib({ side: 'wait', key: 'wait-ev', evPoint: -0.01 }), '继续等').includes('没有触发价'));
+check('动作词能翻译六种动作', ['build', 'build-trial', 'add', 'hold', 'trim', 'exit'].every((s) => typeof actionWord(s, s) === 'string' && actionWord(s, s)));
 
 
 

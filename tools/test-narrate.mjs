@@ -154,6 +154,19 @@ const ids = allowedIds(A);
     check('提示词要求不许说成「这票不会涨」', SYSTEM_PROMPT.includes('DEC.financeBlock') && SYSTEM_PROMPT.includes('硬伤说的是生意'));
   }
 
+  // 改口条件：一屏一条，编号放行，标签带价与动作
+  {
+    const INV = { kind: 'price', price: 7.69, id: 'K.stop', dir: '下', becomes: '不建仓', why: '收盘跌破 7.69 元，这套赔率的前提就不成立' };
+    const A10 = { ...A4, invalidation: INV, decision: { ...D, stance: { side: 'build', key: 'build' } } };
+    check('有改口条件时放行 INV.line', allowedIds(A10).has('INV.line'));
+    const lb = idLabels(A10).get('INV.line') ?? '';
+    check('标签带方向、价位与改成什么动作', /跌破 7\.69 元/.test(lb) && /不建仓/.test(lb), lb.slice(0, 60));
+    check('标签带上「为什么它能改动作」', /前提就不成立/.test(lb), lb.slice(60, 120));
+    check('humanize 能把它换掉', !/INV\.line/.test(humanize('看 INV.line', idLabels(A10))));
+    check('没有改口条件时不放行', !allowedIds(A4).has('INV.line'));
+    check('提示词要求只说一条、不许当观察项', SYSTEM_PROMPT.includes('INV.line') && SYSTEM_PROMPT.includes('不许再加第二个条件'));
+  }
+
   // 付费台账：编号放行、标签分清改了/参照、提示词三条纪律
   {
     const L1 = { changed: [{ key: 'finance', label: '财务体检', effect: 'veto', text: '2 条报表硬伤 → 不买、不加仓' }], observe: ['资金流', '估值分位'], absent: [] };
@@ -875,7 +888,7 @@ const ids = allowedIds(A);
   };
   check('六种动作各有自己的回答要点', Object.values(marks).every((m) => Object.keys(marks).some((s) => P(s).includes(m))));
   for (const [side, m] of Object.entries(marks)) {
-    check(`「${side}」时要点里必须出现它那一句`, P(side).includes(m), P(side).slice(P(side).indexOf('【今天这个局面】'), 80));
+    check(`「${side}」时要点里必须出现它那一句`, P(side).includes(m), m);
     // 要点之间不能互相串：串了等于还是同一份骨架
     const others = Object.entries(marks).filter(([s]) => s !== side).map(([, x]) => x);
     check(`「${side}」的要点不掺别种动作的话`, !others.some((x) => P(side).includes(x)));
@@ -889,8 +902,4 @@ const ids = allowedIds(A);
 
 console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);
 process.exit(fail ? 1 : 0);
-
-
-
-
 
