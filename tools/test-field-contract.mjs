@@ -139,5 +139,30 @@ console.log('\n── 事实表里读的字段也一样');
   check('事实表确实在读这些字段', /A\.decision/.test(factsSrc), '');
 }
 
+console.log('\n── 分析区与事实表：顶层字段也必须真存在');
+{
+  const stripLocals = (t) => t
+    .replace(/\(\s*(d|x)\s*\)\s*=>\s*(d|x)\./g, '(item) => item.')
+    .replace(/for \(const (d|x) of/g, 'for (const item of');
+
+  /** 抽 \`<obj>.<字段>\` 的顶层用法（只取一段里的） */
+  const topFields = (text, obj) => new Set([...stripLocals(text).matchAll(new RegExp('\\b' + obj + '\\.([a-zA-Z_][a-zA-Z0-9_]*)', 'g'))]
+    .map((m) => m[1]));
+
+  const paidKeys2 = new Set(Object.keys(paidHeld?.decision ? paidHeld : {}));
+  const freeKeys2 = new Set(Object.keys(freeHeld?.decision ? freeHeld : {}));
+  const clientSrc = readFileSync(new URL('../client.js', import.meta.url), 'utf8');
+  const paneSrc = clientSrc.slice(clientSrc.indexOf('function CanAdd('), clientSrc.indexOf('function QuoteDetail('));
+  const paneFields = [...topFields(paneSrc, 'd')].filter((k) => k !== 'decision' || true);
+  const paneMissing = paneFields.filter((k) => !(k in (paidHeld ?? {})) && !(k in (freeHeld ?? {})));
+  check('分析区读的顶层字段都在 payload 里', paneMissing.length === 0, paneMissing.join(','));
+
+  const factsSrc = readFileSync(new URL('../lib/facts.js', import.meta.url), 'utf8');
+  const factsFields = [...topFields(factsSrc, 'A')];
+  const factsMissing = factsFields.filter((k) => !(k in (paidHeld ?? {})) && !(k in (freeHeld ?? {})));
+  check('事实表读的顶层字段都在 payload 里', factsMissing.length === 0, factsMissing.join(','));
+  console.log('  分析区 ' + paneFields.length + ' 个字段、事实表 ' + factsFields.length + ' 个字段');
+}
+
 console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);
 if (fail > 0) process.exit(1);
