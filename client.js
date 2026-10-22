@@ -2553,6 +2553,28 @@ window.__ModuleLoader__.load({
     }
 
     /**
+     * 键盘在表格里上下走一步。
+     *
+     * 只回答「按这个键该把焦点放到哪一只」，不碰 DOM —— 这样它能被单独验，
+     * 而不用在自检里伪造 activeElement。
+     *
+     * @param {string[]} codes 当前页的代码，按屏幕顺序
+     * @param {string|null} current 现在焦点在哪一只
+     * @param {string} key 键名
+     * @returns {string|null} 该聚焦的代码
+     */
+    function nextRowCode(codes, current, key) {
+      const list = Array.isArray(codes) ? codes : [];
+      if (list.length === 0) return null;
+      if (key === "Home") return list[0];
+      if (key === "End") return list[list.length - 1];
+      const i = list.indexOf(current);
+      if (key === "ArrowDown") return list[i < 0 ? 0 : Math.min(list.length - 1, i + 1)];
+      if (key === "ArrowUp") return list[i < 0 ? 0 : Math.max(0, i - 1)];
+      return current ?? list[0];
+    }
+
+    /**
      * 排序。没数据的行（null）永远垫底，不随正逆序翻面 ——
      * 翻面的话，按涨跌排序时「没数据」会挤在涨得最多的那几只前面，
      * 而那几行恰恰是你最想先看到的。
@@ -2593,6 +2615,13 @@ window.__ModuleLoader__.load({
       const [page, setPage] = React.useState(viewMemo.watchPage);
       // 「已清仓」的二次确认状态：记着哪一行正在问，4 秒没确认就自己收回
       const [clearAsk, setClearAsk] = React.useState(null);
+      /**
+       * 键盘导航用的行元素登记表。
+       *
+       * 用 ref 表而不是给行加 tabIndex=0：一页 10 行都进 Tab 序列的话，
+       * 想从表格走到下面的按钮要按 10 次 Tab。
+       */
+      const rowEls = React.useRef({});
       React.useEffect(() => {
         if (!clearAsk) return undefined;
         const timer = setTimeout(() => setClearAsk(null), 4000);
@@ -2711,6 +2740,32 @@ window.__ModuleLoader__.load({
       const editIdx = editingCode ? sorted.findIndex((it) => it.q.code === editingCode) : -1;
       const viewPage = editIdx >= 0 ? Math.floor(editIdx / PAGE_SIZE) : safePage;
       const view = sorted.slice(viewPage * PAGE_SIZE, viewPage * PAGE_SIZE + PAGE_SIZE);
+      /**
+       * 方向键在行间移动焦点，Home / End 跳到本页首尾；到页尾再按 ↓ 翻页。
+       *
+       * 正在编辑时不抢键：成本和份额的输入框里，箭头要留给光标移动。
+       */
+      const onTableKeyDown = (e) => {
+        if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key)) return;
+        const tag = e.target?.tagName;
+        if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") return;
+        const codes = view.map((it) => it.q.code);
+        if (codes.length === 0) return;
+        e.preventDefault?.();
+        const cur = codes.find((c) => rowEls.current[c] === e.target
+          || rowEls.current[c]?.contains?.(e.target)) ?? null;
+        if (e.key === "ArrowDown" && cur === codes[codes.length - 1] && viewPage + 1 < pageCount) {
+          setPage(viewPage + 1);
+          return;
+        }
+        if (e.key === "ArrowUp" && cur === codes[0] && viewPage > 0) {
+          setPage(viewPage - 1);
+          return;
+        }
+        const next = nextRowCode(codes, cur, e.key);
+        const el = next ? rowEls.current[next] : null;
+        if (el && typeof el.focus === "function") el.focus();
+      };
 
       /** 点表头：同一列再点一次换方向；换列时按常识给初始方向 */
       const toggleSort = (key) => {
@@ -2733,7 +2788,7 @@ window.__ModuleLoader__.load({
           : label);
 
       return h("div", { className: "skd-tblwrap" },
-        h("table", { className: "skd-tbl skd-htbl" },
+        h("table", { className: "skd-tbl skd-htbl", onKeyDown: onTableKeyDown, "data-kbd": "1" },
           h("thead", null, h("tr", null,
             // 表头是「名称」不是「自选」：这一列列的是股票名字，而卡片本身已经叫自选了，
             // 再写一遍自选只是把标题重复进表头，占地方还答非所问。
@@ -2766,6 +2821,10 @@ window.__ModuleLoader__.load({
           // 但键盘用户永远聚焦不到它
           h("td", null, h("button", {
             className: "skd-name skd-name-btn", type: "button",
+            "data-code": q.code,
+            // roving tabindex：整张表只留一个 Tab 停靠点，其余行走方向键
+            tabIndex: q.code === view[0]?.q.code ? 0 : -1,
+            ref: (el) => { rowEls.current[q.code] = el; },
             onClick: () => onPick?.(q.code),
           },
             h("span", null, q.name ?? q.code),
@@ -5900,6 +5959,8 @@ window.__ModuleLoader__.load({
         PillView, isPillClick, nextIndexCode, heldRows, pillAnchor, swipeStep,
         // 分组切换的两条纯逻辑：选中哪组、新建组叫什么
         groupOf, nextGroupName,
+        // 键盘在行间走一步（纯函数，不碰 DOM）
+        nextRowCode,
         // 配置页现在有两个入口，独立那个要能单独渲染出来才算数 ——
         // 它自己取 /state，跟整页那条路径不共享状态，整页绿了不代表它也绿。
         SettingsTab,

@@ -279,7 +279,7 @@ const { quoteDate, todayKey, nextRefreshSec, RefreshMeter, applyDraftEdit, Quote
   BreadthBar, LimitGrid, BoardGrid, BoardDrill, Kline, klineChart, minuteChart, chartPick, chartYTicks, CH,
   DEFAULT_BARS, MIN_BARS, ZOOM_STEP, zoomWindow, panWindow,
   desk, DeskPage, DeskButton, Pill, SettingsTab, Settings, pillFlag, clampPillPos, sectorHint,
-  PillView, isPillClick, nextIndexCode, heldRows, pillAnchor, swipeStep, narrStore, groupOf, nextGroupName } = mod.__test ?? {};
+  PillView, isPillClick, nextIndexCode, heldRows, pillAnchor, swipeStep, narrStore, groupOf, nextGroupName, nextRowCode } = mod.__test ?? {};
 check('导出了自检入口 __test',
   Boolean(QuoteDetail && QuoteTable && IndexStrip && fieldText && positionRows
     && BreadthBar && LimitGrid && BoardGrid && BoardDrill && desk && DeskPage && DeskButton && Pill));
@@ -3121,8 +3121,28 @@ console.log('\n【价格提醒】命中判定与交易时段门禁\n');
   check('自选分组不给删', /watchGroup\.id !== "watch"/.test(SRC) && /delGroupWatch/.test(SRC));
 }
 
+// ---- 键盘导航：方向键在行间移动 ------------------------------------------
+{
+  const codes = ['sh600001', 'sh600002', 'sh600003'];
+  check('↓ 从第一只走到第二只', nextRowCode(codes, 'sh600001', 'ArrowDown') === 'sh600002', '');
+  check('↓ 到最后一只就停在最后', nextRowCode(codes, 'sh600003', 'ArrowDown') === 'sh600003', '');
+  check('↑ 从第二只回到第一只', nextRowCode(codes, 'sh600002', 'ArrowUp') === 'sh600001', '');
+  check('↑ 在第一只就停住，不绕回末尾', nextRowCode(codes, 'sh600001', 'ArrowUp') === 'sh600001', '');
+  check('焦点不在表里时按 ↓ 落到第一只', nextRowCode(codes, null, 'ArrowDown') === 'sh600001', '');
+  check('Home / End 跳到本页首尾',
+    nextRowCode(codes, 'sh600002', 'Home') === 'sh600001'
+    && nextRowCode(codes, 'sh600002', 'End') === 'sh600003', '');
+  check('空表返回 null，不会抛错', nextRowCode([], 'x', 'ArrowDown') === null, '');
+
+  check('表格接了方向键处理', /onKeyDown: onTableKeyDown/.test(SRC) && /"data-kbd": "1"/.test(SRC));
+  check('行是 roving tabindex：整表只有一个 Tab 停靠点',
+    /tabIndex: q\.code === view\[0\]\?\.q\.code \? 0 : -1/.test(SRC), '');
+  check('只在页尾按 ↓ 才翻页，不是每次都翻', /viewPage \+ 1 < pageCount/.test(SRC));
+}
+
 // ---- 结论 -----------------------------------------------------------------
 console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);
 process.exitCode = fail === 0 ? 0 : 1;
+
 
 
