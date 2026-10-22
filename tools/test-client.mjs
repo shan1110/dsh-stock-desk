@@ -2817,6 +2817,39 @@ console.log('\n【价格提醒】命中判定与交易时段门禁\n');
   check('命中缓存时标签写「命中缓存」', /anaModePaidCached/.test(SRC));
 }
 
+// ---- 点一次「分析」：模型回来后整块才展示 ------------------------------------
+{
+  // 行为约定（用户原话）：点一下 → 进入模型分析 → 模型完成后再以表格形式展示。
+  // 两个可机器判定的点：①带回解读时不用再点第二次；②等待模型期间只显示进度，不先甩表格
+  check('点过分析才算一次（用 key 而不是 focusAna 布尔值）',
+    /narrKey/.test(SRC) && /narrReq/.test(SRC) && /onNarrConsumed/.test(SRC));
+  check('模型没回来时只显示进度，不先出结论',
+    /waitingModel/.test(SRC) && /anaNarrating/.test(SRC));
+  check('解读块排在这一屏最前面', /h\(NarrBlock, \{ code, paid, seed: narr\.data \}\)[\s\S]{0,200}intraday, holdBlock/
+    .test(SRC));
+
+  const oldFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => ({
+    ok: true,
+    json: async () => ({ ok: true, data: String(url).includes('/narrate') ? { available: true } : {} }),
+  });
+  const m = await globalThis.__mountLive(globalThis.__entry, 'NarrBlock', {
+    code: 'sh600519', paid: false,
+    seed: {
+      narration: {
+        summary: '先看结论：现在不是加仓的时候',
+        advice: [{ q: 'buy', verdict: '等一下', text: '要等收盘站上十日线再谈' }],
+        why: [], observations: [], glossary: {}, caveat: '',
+      },
+    },
+  });
+  globalThis.fetch = oldFetch;
+  const txt = strings(m.tree).join('|');
+  check('带回的解读直接显示，不用再点第二次', txt.includes('先看结论：现在不是加仓的时候')
+    && txt.includes('要等收盘站上十日线再谈'), txt.slice(0, 120));
+  check('已经带回解读时不再显示「生成解读」按钮', !txt.includes('生成解读'), '');
+}
+
 // ---- 结论 -----------------------------------------------------------------
 console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);
 process.exitCode = fail === 0 ? 0 : 1;

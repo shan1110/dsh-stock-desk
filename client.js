@@ -181,6 +181,7 @@ window.__ModuleLoader__.load({
       anaConfirmFree: "改用免费分析",
       anaTitle: "能不能加仓",
       anaLoading: "正在算…",
+      anaNarrating: "数字已经算好了，正在让模型逐条解读这一屏…（通常半分钟到两分钟）",
       anaFail: "算不出来",
       anaShort: "历史太短，算不出形态频率（至少要 30 根日线）",
       anaYesAdd: "现在可以加",
@@ -195,7 +196,7 @@ window.__ModuleLoader__.load({
       // ---- 模型解读（P3）。措辞刻意与「计算」区分：这一块是模型写的，不是算出来的
       narrTitle: "模型解读",
       narrBadge: "模型生成 · 非计算",
-      narrHint: "由模型把上面那些数字翻译成人话。结论、位置、概率都来自代码，这一段只解释它们，不参与判断。",
+      narrHint: "由模型把这一屏的数字翻译成人话。结论、位置、概率都来自代码，这一段只解释它们，不参与判断。",
       narrMake: "生成解读",
       narrRetry: "重新生成",
       narrRefetch: "重新取数",
@@ -590,6 +591,7 @@ window.__ModuleLoader__.load({
       anaConfirmFree: "Switch to free analysis",
       anaTitle: "Can I add here",
       anaLoading: "Calculating…",
+      anaNarrating: "Numbers are ready; the model is reading this screen line by line… (usually 30 seconds to 2 minutes)",
       anaFail: "Cannot compute",
       anaShort: "History too short for pattern frequencies (needs 30 daily bars)",
       anaYesAdd: "You can add now",
@@ -604,7 +606,7 @@ window.__ModuleLoader__.load({
       // ---- model narration (P3). Wording keeps it apart from anything computed
       narrTitle: "Model read",
       narrBadge: "Model-written · not computed",
-      narrHint: "A model translating the numbers above into plain words. Verdicts, levels and odds all come from code; this section only explains them.",
+      narrHint: "A model translating this screen's numbers into plain words. Verdicts, levels and odds all come from code; this section only explains them.",
       narrMake: "Generate",
       narrRetry: "Regenerate",
       narrRefetch: "Refetch data",
@@ -2987,7 +2989,7 @@ window.__ModuleLoader__.load({
      *   · 这次失败 → 留在原地给「重新生成」，不清空已经看到的代码结论
      *   · 内容为空 → 说「没给出可用的内容」，而不是显示一个空壳
      */
-    function NarrBlock({ code, paid = true }) {
+    function NarrBlock({ code, paid = true, seed = null }) {
       const [cap, setCap] = React.useState(null);
       const [st, setSt] = React.useState({ phase: "idle", data: null, err: null });
 
@@ -3002,6 +3004,12 @@ window.__ModuleLoader__.load({
 
       // 换股票要作废旧内容：留着上一只的解读比什么都不显示更危险
       React.useEffect(() => { setSt({ phase: "idle", data: null, err: null }); }, [code, paid]);
+
+      // 点一次「分析」时，解读是和表格一起取回来的：直接把结果灌进来，不用再点第二次。
+      // 放在重置之后，两者同时跑时最终状态是「已生成」
+      React.useEffect(() => {
+        if (seed?.narration) setSt({ phase: "ok", data: seed, err: null });
+      }, [seed]);
 
       const make = (noCache = false) => {
         setSt({ phase: "loading", data: null, err: null });
@@ -3109,7 +3117,7 @@ window.__ModuleLoader__.load({
         body);
     }
 
-    function CanAdd({ code, autoOpen, paid = true, onSwitchFree }) {
+    function CanAdd({ code, autoOpen, paid = true, onSwitchFree, narrKey = 0, onNarrConsumed }) {
       const [st, setSt] = React.useState({ loading: true, err: null, data: null });
       const [open, setOpen] = React.useState(Boolean(autoOpen));
       const [raw, setRaw] = React.useState(false);
@@ -3147,8 +3155,38 @@ window.__ModuleLoader__.load({
           .catch((e) => { if (alive) setSt({ loading: false, err: e?.message ?? String(e), data: null }); });
         return () => { alive = false; };
       }, [code, paid, cost, needConfirm]);
+      /**
+       * 点一次「分析」的完整流程：先把这一屏的数字取回来，再让模型写五问，两件齐了才展示。
+       *
+       * 为什么不让表格先出：用户的原话是「一点就进入模型分析，模型分析完成后才以表格的形式
+       * 展示」—— 表格先出会让人以为表格是白送的、跟模型无关。实际正好相反：数字是程序算的，
+       * 模型只负责把它讲成人话，两者是同一件事的两面，一起出现才不会被误读。
+       *
+       * narrKey 是「点了一次」的凭据：换一只票、或再点一次都会得到新 key；
+       * 不能用 focusAna 的布尔值代替，它挂在 viewMemo 上，刷新页面会白花一次模型调用。
+       */
+      const [narr, setNarr] = React.useState({ phase: "idle", data: null, err: null });
+      const narrKeyRef = React.useRef(0);
+      React.useEffect(() => {
+        if (!narrKey || narrKeyRef.current === narrKey || !st.data) return undefined;
+        narrKeyRef.current = narrKey;
+        // 这一 key 只为这一只票用一次：告诉上层已经消费，切走再回来不会再触发
+        onNarrConsumed?.();
+        let alive = true;
+        setNarr({ phase: "loading", data: null, err: null });
+        // paid=0 走免费档：模型那一层同样不碰付费数据，额度 0
+        api(`/narrate${paid ? "" : "?paid=0"}`, { code }, 180_000)
+          .then((x) => { if (alive) setNarr({ phase: "ok", data: x, err: null }); })
+          // 模型失败也把表格放出来：数字那半已经算完了，不能因为一段人话丢掉整屏
+          .catch((e) => { if (alive) setNarr({ phase: "err", data: null, err: e?.message ?? String(e) }); });
+        return () => { alive = false; };
+      }, [narrKey, st.data, code, paid]);
       // 换一只股票（或从行尾点「分析」进来）时，重置两层展开状态
-      React.useEffect(() => { setOpen(Boolean(autoOpen)); setRaw(false); }, [autoOpen, code]);
+      React.useEffect(() => {
+        setOpen(Boolean(autoOpen)); setRaw(false);
+        setNarr({ phase: "idle", data: null, err: null });
+        narrKeyRef.current = 0;
+      }, [autoOpen, code]);
 
       const d = st.data;
       const ok = d?.plan?.ok;
@@ -3362,20 +3400,22 @@ window.__ModuleLoader__.load({
             onClick: () => onSwitchFree?.(),
           }, T("anaConfirmFree")))) : null;
 
+      // 模型还没回来就先只显示进度：这一屏的结论要等模型写完，别让表格先出来抢结论的位置
+      const waitingModel = narr.phase === "loading";
       const body = st.needConfirm
         ? confirmBar
-        : st.loading
-          ? h("div", { className: "skd-meta" }, T("anaLoading"))
+        : st.loading || waitingModel
+          ? h("div", { className: "skd-meta" }, st.loading ? T("anaLoading") : T("anaNarrating"))
           : st.err
             ? h("div", { className: "skd-meta" }, `${T("anaFail")}：${st.err}`)
             : !d
               ? h("div", { className: "skd-meta" }, T("anaShort"))
-              : h("div", null, intraday, holdBlock, patternBlock, unlock, path,
-              // 解读排在「代码算出来的」全部结论之后：先看结论，再看人话解释，
-              // 顺序反了会让模型那句话看起来像是结论本身
-              // 免费档也传下去：解读块据此不带 paid=0 的反面，而是显式带 paid=0
-              h(NarrBlock, { code, paid }), gates, hist, lv,
-              raw ? h("div", { className: "skd-meta skd-ana-why" }, T("anaWhy")) : null);
+              : h("div", null,
+                // 模型那一段排在最前面：它的五问就是这一屏的结论
+                narr.phase === "err" ? h("div", { className: "skd-meta" }, `${T("narrFailed")}：${narr.err}`) : null,
+                h(NarrBlock, { code, paid, seed: narr.data }),
+                intraday, holdBlock, patternBlock, unlock, path, gates, hist, lv,
+                raw ? h("div", { className: "skd-meta skd-ana-why" }, T("anaWhy")) : null);
 
       const btns = [];
       if (d) {
@@ -3403,7 +3443,7 @@ window.__ModuleLoader__.load({
           ...btns),
         body);
     }
-    function QuoteDetail({ q, onClose, analysisAutoOpen, analysisPaid, onSwitchFree }) {
+    function QuoteDetail({ q, onClose, analysisAutoOpen, analysisPaid, analysisNarrKey, onNarrConsumed, onSwitchFree }) {
       if (!q) return null;
       const f = F(q);
 
@@ -3473,6 +3513,10 @@ window.__ModuleLoader__.load({
           autoOpen: analysisAutoOpen,
           // 免费档也要显式传：面板要标「免费档」，NarrBlock 还要用它决定 /narrate 带不带 paid=0
           paid: analysisPaid !== false,
+          // 用户点过行尾「分析」才算一次：点一下 → 等模型 → 才整块展示。
+          // 传 key 而不是布尔值，是因为 focusAna 会留在 viewMemo 里，刷新后不该再自动花一次模型调用
+          narrKey: analysisNarrKey ?? 0,
+          onNarrConsumed,
           onSwitchFree,
         })));
     }
@@ -4364,6 +4408,16 @@ window.__ModuleLoader__.load({
        * 只记「点了哪只」的话，先点免费、再点付费，面板会拿免费的结果当付费的显示
        */
       const [anaPaid, setAnaPaid] = React.useState(viewMemo.anaPaid !== false);
+      /**
+       * 用户点「分析」的那一次请求：{ code, seq }。
+       *
+       * 用它而不是 focusAna 布尔值触发模型解读：focusAna 会被 viewMemo 带过刷新，
+       * 用它当凭据等于每次打开页面都自动花一次模型调用。seq 只在真实点击时递增，
+       * 并且带 code —— 只认「点的是这只」，用户随手看别的票不会顺带花模型钱。
+       * 消费一次后置空，来回切换股票不会重复触发。
+       */
+      const narrSeqRef = React.useRef(0);
+      const [narrReq, setNarrReq] = React.useState(null);
       // 指数条里展开了哪一只。指数不写进自选，所以它跟 sel/picked 是两条独立的展开路径
       const [idxPeek, setIdxPeek] = React.useState(viewMemo.idxPeek);
       const pickAny = async (code) => {
@@ -4734,6 +4788,10 @@ window.__ModuleLoader__.load({
                 q: selQ,
                 analysisAutoOpen: focusAna === selQ?.code,
                 analysisPaid: anaPaid,
+                // 点一次「分析」就递增一次：它才是「用户刚点了」的凭据。
+                // 只在点的正是当前这只票时才给 key，避免切换股票带出模型调用
+                analysisNarrKey: narrReq && narrReq.code === selQ?.code ? narrReq.seq : 0,
+                onNarrConsumed: () => setNarrReq(null),
                 // 确认条上的「改用免费分析」：只切档位，不关面板
                 onSwitchFree: () => setAnaPaid(false),
                 onClose: () => { setSel(null); setPicked(null); setFocusAna(null); },
@@ -4745,7 +4803,11 @@ window.__ModuleLoader__.load({
                     ? h("div", { className: "skd-meta skd-hold-hint" }, T("holdingsHint")) : null),
                 h(QuoteTable, {
                   list: watchRows, watch: true, onRemove: removeCode, onPick: setSel,
-                  onAnalyze: (code, paid) => { setSel(code); setFocusAna(code); setAnaPaid(paid !== false); },
+                  onAnalyze: (code, paid) => {
+                    setSel(code); setFocusAna(code); setAnaPaid(paid !== false);
+                    narrSeqRef.current += 1;
+                    setNarrReq({ code, seq: narrSeqRef.current });
+                  },
                   config: cur, editingCode: editCode, draft: editDraft,
                   onChange: (kind, code, field, raw) =>
                     setEditDraft((d) => applyDraftEdit(d, kind, code, field, raw)),
@@ -5315,6 +5377,8 @@ window.__ModuleLoader__.load({
       apply,
       __test: {
         QuoteTable, QuoteDetail, IndexStrip, fieldText, stampText,
+        // 解读块：点一次「分析」时它是被 seed 灌进来的，得能单独验「带回来就直接显示」
+        NarrBlock,
         // 所属板块的悬停说明：拼装逻辑是纯函数，直接喂一份假数据就能断言格式
         sectorHint, avgText,
         // 自选表的排序与盈亏：三者都是纯函数，能直接喂数据断言，
