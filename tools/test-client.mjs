@@ -286,7 +286,7 @@ const { quoteDate, todayKey, nextRefreshSec, RefreshMeter, applyDraftEdit, Quote
   BreadthBar, LimitGrid, BoardGrid, BoardDrill, Kline, klineChart, minuteChart, chartPick, chartYTicks, CH,
   DEFAULT_BARS, MIN_BARS, ZOOM_STEP, zoomWindow, panWindow,
   desk, DeskPage, DeskButton, Pill, SettingsTab, Settings, pillFlag, clampPillPos, sectorHint,
-  PillView, isPillClick, nextIndexCode, heldRows, pillAnchor, swipeStep, narrStore, groupOf, nextGroupName, renamedGroups, nextRowCode, narrHistory, narrEntry, narrStamp, splitView, AnalysisPane, scenarioChart, optTable } = mod.__test ?? {};
+  PillView, isPillClick, nextIndexCode, heldRows, pillAnchor, swipeStep, narrStore, groupOf, nextGroupName, renamedGroups, nextRowCode, narrHistory, narrEntry, narrStamp, splitView, AnalysisPane, scenarioChart, optTable, screenList } = mod.__test ?? {};
 check('导出了自检入口 __test',
   Boolean(QuoteDetail && QuoteTable && IndexStrip && fieldText && positionRows
     && BreadthBar && LimitGrid && BoardGrid && BoardDrill && desk && DeskPage && DeskButton && Pill));
@@ -4269,7 +4269,7 @@ process.exitCode = fail === 0 ? 0 : 1;
   check("扫一眼：按钮带 data-screen 便于自检定位", /"data-screen": "1"/.test(SRC), "", "");
   check("扫一眼：走 /screen 接口且默认免费档", /await api\(`\/screen\?limit=12`\)/.test(SRC), "", "");
   check("扫一眼：结果块带 data-scr-row", /"data-scr-row": r\.code/.test(SRC), "", "");
-  check("扫一眼：算不出来的行不可点", /onClick: \(\) => \{ if \(r\.ok\) openAnalysis\(r\.code\); \}/.test(SRC), "", "");
+  check("扫一眼：点击逻辑只在 screenList 里，卡片只传 onPick", /onPick: \(code\) => openAnalysis\(code\)/.test(SRC), "", "");
   check("扫一眼：边缘的票有标记", /r\.edge \? h\("span", \{ className: "skd-scr-edge" \}/.test(SRC), "", "");
   check("扫一眼：动作词用已有的 stanceWord（不是临时造词条）", /stanceWord\(r\.side\)/.test(SRC), "", "");
   check("扫一眼：失败时说清没扫成", /scrFailed/.test(SRC) && dict.scrFailed === "这次没扫成：", dict.scrFailed);
@@ -4277,6 +4277,54 @@ process.exitCode = fail === 0 ? 0 : 1;
   const scrAt = SRC.indexOf('className: "skd-ana-sec skd-scr"');
   const tblAt = SRC.indexOf('className: "skd-drill-body", style: { paddingTop: 0 }');
   check("扫一眼：结果块排在自选表之前", scrAt > 0 && tblAt > 0 && scrAt < tblAt, `${scrAt} < ${tblAt}`);
+}
+
+// 自选一屏的列表：喂 rows 直接渲染，按结构断言（不靠匹配源码）
+{
+  check("扫一眼：screenList 挂上了自检出口", typeof screenList === "function", typeof screenList);
+  const rows = [
+    { code: "sh600206", name: "有研新材", ok: true, side: "build-trial", pUp: 26.9, ev: 0.02, edge: true },
+    { code: "sz002739", name: "儒意电影", ok: true, side: "wait", pUp: 47.1, ev: -0.03, edge: true },
+    { code: "bad", name: null, ok: false, error: "取不到", side: null },
+  ];
+  const picked = [];
+  const tree = screenList({ rows, text: "3 只算出结论", onPick: (c) => picked.push(c) });
+  const all = collectEls(tree);
+  // 文字节点在 children 数组里，collectEls 只收元素，所以另写一个取文字的
+  const textsOf = (n, out = []) => {
+    if (typeof n === "string") { out.push(n); return out; }
+    if (Array.isArray(n)) { n.forEach((x) => textsOf(x, out)); return out; }
+    if (n && typeof n === "object") textsOf(n.children ?? [], out);
+    return out;
+  };
+  const byAttr = (k, v) => all.find((n) => n.props?.[k] === v);
+  check("扫一眼：整体块带 data-scr = 行数", tree?.props?.["data-scr"] === 3, String(tree?.props?.["data-scr"]));
+  check("扫一眼：汇总句在最上面", tree?.children?.[0]?.props?.["data-scr-text"] === "1", "");
+  check("扫一眼：三行都渲染出来", byAttr("data-scr-row", "sh600206") && byAttr("data-scr-row", "sz002739") && byAttr("data-scr-row", "bad"), "");
+  const built = byAttr("data-scr-row", "sh600206");
+  check("扫一眼：能算的行可点（role=button）", built?.props?.role === "button", String(built?.props?.role));
+  check("扫一眼：行上带结论与边缘标记", built?.props?.["data-scr-side"] === "build-trial" && built?.props?.["data-scr-edge"] === "1", "");
+  check("扫一眼：点一下把代码交给上层", (built?.props?.onClick?.(), picked[0] === "sh600206"), picked.join(","));
+  const failed = byAttr("data-scr-row", "bad");
+  check("扫一眼：算不出来的行不可点", failed?.props?.role === undefined, String(failed?.props?.role));
+  check("扫一眼：算不出来的行点了也不回调", (failed?.props?.onClick?.(), picked.length === 1), String(picked.length));
+  // 边缘才出现「边缘」两个字：该出的要出，不该出的不许出
+  const texts = textsOf(tree);
+  check("扫一眼：边缘标记只出现在边缘的行上", texts.filter((t) => t === "边缘").length === 2, String(texts.filter((t) => t === "边缘").length));
+  const evCls = (code) => {
+    const row = byAttr("data-scr-row", code);
+    const num = collectEls(row).find((n) => typeof n.children?.[0] === "string" && /R$/.test(n.children[0]));
+    return num?.props?.className ?? "";
+  };
+  check("扫一眼：期望为正用涨色、为负用跌色", /skd-up/.test(evCls("sh600206")) && /skd-down/.test(evCls("sz002739")), `${evCls("sh600206")} / ${evCls("sz002739")}`);
+  check("扫一眼：期望数值带 R", texts.filter((t) => t === "0.02R").length === 1, JSON.stringify(texts.filter((t) => /R$/.test(t))));
+  check("扫一眼：加载中只说正在扫，不画空表", screenList({ loading: true })?.props?.["data-scr-loading"] === "1", "");
+  check("扫一眼：失败时说清没扫成", /这次没扫成：取不到/.test(JSON.stringify(screenList({ rows: [], error: "取不到" }))), "");
+  check("扫一眼：没有结果也没有错误时不画整块", screenList({}) === null, String(screenList({})));
+  // 顺序：建仓在前、等在后 —— 这是 screenSort 排好的，界面不许再排一遍
+  const flat = (tree?.children ?? []).flat(3);
+  const seq = flat.filter((n) => n?.props?.["data-scr-row"]).map((n) => n.props["data-scr-row"]);
+  check("扫一眼：界面上就是后端给的顺序，不重排", seq.join(",") === "sh600206,sz002739,bad", `实际 ${seq.join(",")}`);
 }
 
 console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);

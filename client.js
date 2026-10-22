@@ -5261,6 +5261,45 @@ window.__ModuleLoader__.load({
      * 数字全部来自 lib/options.js，界面不乘任何东西。选中项由 CanAdd 用 useState 管，
      * 这里写成普通函数，测试可以直接调用它拿渲染结果（与 scenarioChart 同一个理由）。
      */
+    /**
+     * 自选一屏的列表：拿到 rows 就画，取数不归它管。
+     *
+     * 为什么从自选卡里提出来：留在卡里就要连着整张自选表一起渲染才能验，
+     * 而那一屏要行情、要轮询、要设置上下文，自检里根本跑不起来 ——
+     * 于是「点一行打开分析」「算不出来的置灰」这两条只能靠正则匹配源码。
+     * 提成纯函数之后，自检可以直接喂一批 rows 断言真正渲染出来的结构。
+     *
+     * @param {object} props `{ rows, text, error, loading, onPick }`
+     * @returns {object|null}
+     */
+    function screenList({ rows, text, error, loading, onPick = () => {} }) {
+      // 先判 loading：还没结果、也没错误时正是「正在扫」，不能在这里返回 null
+      if (loading) return h("div", { className: "skd-ana-sec skd-scr skd-dim", "data-scr-loading": "1" }, T("scrLoading"));
+      if (!rows && !error) return null;
+      const list = rows ?? [];
+      return h("div", { className: "skd-ana-sec skd-scr", "data-scr": list.length },
+        // 汇总句永远在最上面：先给「今天有没有值得动手的」这个结论，再给逐只明细
+        h("div", { className: "skd-meta skd-scr-text", "data-scr-text": "1" },
+          error ? `${T("scrFailed")}${error}` : text),
+        list.map((r) => h("div", {
+          key: r.code,
+          className: "skd-meta skd-scr-row" + (r.ok ? "" : " skd-dim"),
+          "data-scr-row": r.code,
+          "data-scr-side": r.side ?? "",
+          "data-scr-edge": r.edge ? "1" : "0",
+          role: r.ok ? "button" : undefined,
+          tabIndex: r.ok ? 0 : undefined,
+          onClick: () => { if (r.ok) onPick(r.code); },
+          onKeyDown: (e) => { if (r.ok && (e.key === "Enter" || e.key === " ")) onPick(r.code); },
+        },
+        h("span", { className: "skd-code" }, r.code),
+        h("span", { className: "skd-scr-name" }, r.name ?? ""),
+        h("span", { className: "skd-scr-act" }, r.ok ? stanceWord(r.side) : T("scrNoResult")),
+        r.ok ? h("span", { className: "skd-num" }, `${r.pUp ?? "—"}%`) : null,
+        r.ok ? h("span", { className: "skd-num " + ((r.ev ?? 0) > 0 ? "skd-up" : "skd-down") }, `${r.ev ?? "—"}R`) : null,
+        r.edge ? h("span", { className: "skd-scr-edge" }, T("scrEdge")) : null)));
+    }
+
     function optTable({ d, sel, onSel, selPath = "up", onSelPath = () => {}, paths }) {
       const t = d?.options;
       if (!t?.rows?.length) return null;
@@ -6915,27 +6954,12 @@ window.__ModuleLoader__.load({
                   },
                 }, delAsk === watchGroup.id ? T("delGroupConfirm") : T("delGroup"))
                 : null),
-            // 自选一屏的结果：按「今天该看谁」排过序，点一行就直接打开那只票的分析
-            scr && !scr.loading ? h("div", { className: "skd-ana-sec skd-scr", "data-scr": (scr.rows ?? []).length },
-              h("div", { className: "skd-meta skd-scr-text", "data-scr-text": "1" }, scr.error ? `${T("scrFailed")}${scr.error}` : scr.text),
-              (scr.rows ?? []).map((r) => h("div", {
-                key: r.code,
-                className: "skd-meta skd-scr-row" + (r.ok ? "" : " skd-dim"),
-                "data-scr-row": r.code,
-                "data-scr-side": r.side ?? "",
-                "data-scr-edge": r.edge ? "1" : "0",
-                role: "button",
-                tabIndex: 0,
-                onClick: () => { if (r.ok) openAnalysis(r.code); },
-                onKeyDown: (e) => { if ((e.key === "Enter" || e.key === " ") && r.ok) openAnalysis(r.code); },
-              },
-              h("span", { className: "skd-code" }, r.code),
-              h("span", { className: "skd-scr-name" }, r.name ?? ""),
-              h("span", { className: "skd-scr-act" }, r.ok ? stanceWord(r.side) : T("scrNoResult")),
-              r.ok ? h("span", { className: "skd-num" }, `${r.pUp ?? "—"}%`) : null,
-              r.ok ? h("span", { className: "skd-num " + ((r.ev ?? 0) > 0 ? "skd-up" : "skd-down") }, `${r.ev ?? "—"}R`) : null,
-              r.edge ? h("span", { className: "skd-scr-edge" }, T("scrEdge")) : null))): null,
-
+            // 自选一屏的结果：按「今天该看谁」排过序，点一行就直接打开那只票的分析。
+            // 列表本身是模块级的纯函数（screenList），取数与状态留在这里
+            scr ? screenList({
+              rows: scr.rows, text: scr.text, error: scr.error, loading: scr.loading,
+              onPick: (code) => openAnalysis(code),
+            }) : null,
             // 自选表与详情也改成左右分栏：以前点一行，详情在表格下方长出来，
             // 看完 K 线还要滚回来点下一只。这里和板块/涨停下钻用的是同一个 SplitView。
             h("div", { className: "skd-drill-body", style: { paddingTop: 0 } },
@@ -7634,6 +7658,8 @@ window.__ModuleLoader__.load({
         scenarioChart,
         // 四种做法那张表：普通函数，测试直接调用就能拿到卡片文本
         optTable,
+        // 自选一屏的列表：纯函数，喂 rows 就能断言渲染结果
+        screenList,
         // 配置页现在有两个入口，独立那个要能单独渲染出来才算数 ——
         // 它自己取 /state，跟整页那条路径不共享状态，整页绿了不代表它也绿。
         SettingsTab,
