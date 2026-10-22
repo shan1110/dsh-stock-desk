@@ -179,6 +179,36 @@ console.log('\n【9】结论规则：空仓的五条路径');
   check('期望值为负 → 不买', stanceOf({ ...base, ev: { point: -0.1, low: -0.3, beWin: 33 } }).key === 'wait-ev');
   check('点估计正、下沿负 → 只能试仓', stanceOf({ ...base, ev: { point: 0.2, low: -0.05, beWin: 33 } }).key === 'build-thin');
   check('点估计与下沿都正 → 可以建仓', stanceOf({ ...base, ev: evOk }).key === 'build');
+
+  // ------------------------------------------------ 财务层否决：只压「买」与「加」
+{
+  // 财务判「不行」= 报表两处以上硬伤。它与「价格算不过账」是两件事：
+  // 前者说这门生意不该用「买」这个动作，后者说这个位置不值得动手
+  check('空仓 + 财务不行 → 等（不是「可以买」）',
+    stanceOf({ ...base, ev: evOk, financeBlock: true }).key === 'wait-finance');
+  check('财务不行的理由与赔率无关',
+    /报表有两处以上硬伤/.test(stanceOf({ ...base, ev: evOk, financeBlock: true }).note));
+  check('财务放行时照旧可以建仓',
+    stanceOf({ ...base, ev: evOk, financeBlock: false }).key === 'build');
+  // 顺序：更急的那条先说 —— 事件在财务之前，止损与赔率又在它们之前
+  check('事件否决排在财务之前',
+    stanceOf({ ...base, ev: evOk, riskVeto: true, financeBlock: true }).key === 'wait-risk-event');
+  check('赔率算不过账排在财务之前',
+    stanceOf({ ...base, ev: { point: -0.1, low: -0.3, beWin: 33 }, financeBlock: true }).key === 'wait-ev');
+  // 持有：财务不行只压「加」，不压「减」
+  const heldBase = { held: true, close: 10, exit: { stop: 9 }, hold: { state: 'hold' }, plan: { ok: true }, tree };
+  check('持有 + 财务不行 → 不加仓',
+    stanceOf({ ...heldBase, ev: evOk, financeBlock: true }).key === 'hold-finance');
+  check('持有 + 财务不行，但已破止损 → 仍然先减仓（财务不改卖）',
+    stanceOf({ ...heldBase, close: 8.9, ev: evOk, financeBlock: true }).key === 'exit-stop');
+  check('持有 + 财务不行，浮盈跌破十天成本 → 仍然先止盈',
+    stanceOf({ ...heldBase, hold: { state: 'trim' }, ev: evOk, financeBlock: true }).key === 'trim-trail');
+  check('持有 + 财务不行，但要减仓的赔率条件命中 → 仍然先减',
+    stanceOf({ ...heldBase, ev: { point: -0.1, low: -0.3, beWin: 33 }, financeBlock: true }).key === 'trim-ev');
+}
+
+
+
   check('大盘那一档是负的 → 不建仓', stanceOf({ ...base, ev: evOk, regimeVeto: true }).key === 'wait-regime');
   check('样本不足 → 等，且说明是样本问题', stanceOf({ ...base, ev: evOk, tree: { ok: false } }).key === 'wait-sample');
   check('算不出赔率 → 等，且说明是距离问题', stanceOf({ ...base, ev: { point: null, beWin: null }, tree }).key === 'wait-barrier');
@@ -313,8 +343,12 @@ console.log('\n【12】大盘折扣的算式本身（纯函数，四个闸门逐
     regimeSizeScale({ held: false, usable: true, evPoint: 1.0, evRegimePoint: 0.05 }) === 0.5);
 }
 
+
+
+
+
+
+
+
 console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);
-process.exit(fail ? 1 : 0);
-
-
-
+process.exitCode = fail === 0 ? 0 : 1;

@@ -362,6 +362,7 @@ window.__ModuleLoader__.load({
       decRiskVeto: "公告挡了一道：{a}出现过{b}，这段时间不建仓、不加仓 —— 它说的是事情，不是价格。",
       decConsensus: "机构一致目标价 {a} 元，比现价低 {b}% —— 共识看不到上行空间，所以标准仓降成试仓。",
       decRevision: "最新研报把目标价{a}，{b} —— 卖方在下修预期，标准仓降成试仓。",
+      decFinanceBlock: "报表有 {a} 处硬伤（{b}），所以这一步先不动 —— 它说的是生意，不是价格。",
       decHzDiff: "换持有期结论会变：",
       scTitle: "三种走法与概率",
       hintSc: "把「上方多少、下方多少」这两个距离套到历史上每一个收盘价上，看那一天之后先碰到哪一边。非重叠取样，所以样本量比 K 线根数少。",
@@ -909,6 +910,7 @@ window.__ModuleLoader__.load({
       decRiskVeto: "Blocked by an announcement: {b} in {a}. No entries or adds while that holds. It is about the event, not the price.",
       decConsensus: "Consensus target {a} is {b}% below the price: no upside seen, so a standard position becomes a trial position.",
       decRevision: "The latest note moved its target {a}, {b}: the sell side is cutting, so a standard position becomes a trial position.",
+      decFinanceBlock: "The statements carry {a} hard defects ({b}), so this step waits. It is about the business, not the price.",
       decHzDiff: "The call changes with the holding period:",
       scTitle: "Three paths and their odds",
       hintSc: "The current up and down distances are applied to every historical close, counting which side was touched first. Windows do not overlap, so n is smaller than the bar count.",
@@ -4495,6 +4497,12 @@ window.__ModuleLoader__.load({
                 `最近 ${x.risk.days} 天内`,
                 `${x.risk.items?.[0]?.date ?? "—"} 的「${x.risk.items?.[0]?.risk ?? "风险事件"}」`))
             : null,
+          // 财务否决：不与事件否决混成一行 —— 一个说「眼前有件事」，一个说「这门生意有硬伤」。
+          // 条数从数据来，不在文案里写死
+          x.finance
+            ? h("div", { className: "skd-meta skd-finance" },
+              fill(T("decFinanceBlock"), `${x.finance.hard}`, `${x.finance.hits?.[0]?.text ?? "报表硬伤"}`))
+            : null,
           // 一致预期：只在付费档才有。正向空间不写（规则里它不改结论），
           // 负向或不可用要写 —— 「有数据但没用」和「没这份数据」是两件事
           x.consensus && Number.isFinite(x.consensus.gapPct) && (x.consensus.gapPct <= 0 || !x.consensus.usable)
@@ -6978,6 +6986,7 @@ window.__ModuleLoader__.load({
     };
   },
 });
+
 
 
 

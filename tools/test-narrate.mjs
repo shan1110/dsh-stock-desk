@@ -116,6 +116,19 @@ const ids = allowedIds(A);
     check('提示词要求修订与差距分开说', SYSTEM_PROMPT.includes('DEC.revision') && SYSTEM_PROMPT.includes('别把修订和差距混成一句'));
   }
 
+  // 财务否决：编号放行、标签带硬伤条数与原文、提示词三条纪律
+  {
+    const F = { verdict: '不行', hard: 2, hits: [{ code: 'z', id: 'BUY.z', text: '破产风险分数 0.74，低于一点八一属高风险区' }] };
+    const A8 = { ...A4, decision: { ...D, finance: F } };
+    check('有财务否决时放行 DEC.financeBlock', allowedIds(A8).has('DEC.financeBlock'));
+    const lb = idLabels(A8).get('DEC.financeBlock') ?? '';
+    check('标签写明几条硬伤与具体那条', /2 条报表硬伤/.test(lb) && /破产风险分数/.test(lb), lb.slice(0, 50));
+    check('标签写明只压买与加、不压卖', /不是价格/.test(lb) && /仍看止损与赔率/.test(lb), lb.slice(50, 110));
+    check('humanize 能把它换掉', !/DEC\.financeBlock/.test(humanize('见 DEC.financeBlock', idLabels(A8))));
+    check('没有财务否决时不放行', !allowedIds(A4).has('DEC.financeBlock'));
+    check('提示词要求不许说成「这票不会涨」', SYSTEM_PROMPT.includes('DEC.financeBlock') && SYSTEM_PROMPT.includes('硬伤说的是生意'));
+  }
+
   // 三档持有期：不一致时必须点出来，一致时一句话带过
   {
     const HZ = [
@@ -807,6 +820,7 @@ const ids = allowedIds(A);
 
 
 
+
+
 console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);
 process.exit(fail ? 1 : 0);
-

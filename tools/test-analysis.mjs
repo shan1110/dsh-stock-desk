@@ -43,7 +43,7 @@ const stubMarket = {
 const stubStore = { load: async () => ({ investoday: { enabled: true, apiKey: 'x'.repeat(32) } }) };
 
 /** 桩付费数据：形状与 investodaySnapshot 一致（{ok, data, quota, cached}） */
-const ivStub = (risks, reports = null) => async () => ({
+const ivStub = (risks, reports = null, gate = null) => async () => ({
   ok: true,
   quota: 0,
   cached: true,
@@ -52,6 +52,7 @@ const ivStub = (risks, reports = null) => async () => ({
     date: LAST,
     announcements: { n: 20, total: 295, risks, riskCount: risks.length, recent: [] },
     reports,
+    buyGate: gate,
     errors: {},
   },
 });
@@ -215,6 +216,37 @@ check('没有研报段时返回 null', targetRevision({ reports: null }) === nul
 check('门槛是 10%', CUT_PCT === 10, String(CUT_PCT));
 
 
+
+
+
+console.log('\n== 财务层否决：报表两处以上硬伤时，程序的动作也要跟着停');
+const gateRun = (verdict) => collectAnalysis(
+  { market: stubMarket, store: stubStore, ivSnapshot: ivStub([], null, verdict ? {
+    verdict, hard: verdict === '不行' ? 2 : 0,
+    hits: verdict === '不行' ? [{ code: 'z', id: 'BUY.z', text: '破产风险分数 0.74，低于一点八一属高风险区' }] : [],
+  } : null) },
+  'sz002739',
+  { paid: true },
+);
+const gBlocked = await gateRun('不行');
+check('财务判「不行」→ 不建仓（不再说「可以分批建仓」）',
+  gBlocked.data?.decision?.stance?.key === 'wait-finance', `${gBlocked.data?.decision?.stance?.side}/${gBlocked.data?.decision?.stance?.key}`);
+check('结论里带着财务那一层', gBlocked.data?.decision?.finance?.verdict === '不行'
+  && gBlocked.data?.decision?.finance?.hard === 2, JSON.stringify(gBlocked.data?.decision?.finance ?? null).slice(0, 60));
+const lineFin = renderFacts(gBlocked.data).find((x) => /DEC\.financeBlock/.test(x)) ?? '';
+check('事实表把它和财务那一栏接上', /财务层挡住/.test(lineFin) && /2 条报表硬伤/.test(lineFin), lineFin.slice(0, 60));
+check('事实表引用具体那一条硬伤', /破产风险分数/.test(lineFin), '');
+check('放行 DEC.financeBlock 编号并能替换', allowedIds(gBlocked.data).has('DEC.financeBlock')
+  && !humanize('见 DEC.financeBlock', idLabels(gBlocked.data)).includes('DEC.financeBlock'),
+  (idLabels(gBlocked.data).get('DEC.financeBlock') ?? '').slice(0, 40));
+const gOk = await gateRun('可以');
+check('财务判「可以」时不出现这一层', !gOk.data?.decision?.finance
+  && !renderFacts(gOk.data).some((x) => /DEC\.financeBlock/.test(x)), gOk.data?.decision?.stance?.key);
+const gWait = await gateRun('等一下');
+check('财务判「等一下」不改动作（它混着估值偏贵，只压解读语气）',
+  !gWait.data?.decision?.finance && gWait.data?.decision?.stance?.key !== 'wait-finance',
+  `${gWait.data?.decision?.stance?.key}`);
+
+
 console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);
 process.exitCode = fail === 0 ? 0 : 1;
-
