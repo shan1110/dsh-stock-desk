@@ -11,6 +11,7 @@ import { analyze } from '../lib/indicators.js';
 import {
   volumeBand, buildLevels, addPlan, exitPlan, triggerToday, holdPlan, MIN_RATIO, MIN_DISTANCE_ATR,
 } from '../lib/levels.js';
+import { boardLimitPct } from '../lib/analysis.js';
 
 let pass = 0, fail = 0;
 const check = (name, cond, extra = '') => {
@@ -228,6 +229,33 @@ try {
   check('阈值常量没被改', MIN_DISTANCE_ATR === 1 && MIN_RATIO === 2);
 } catch (err) {
   console.log(`  SKIP  取不到真实数据（${err.message}）`);
+}
+
+// ---- 已跌破止损：不能再往下让一个 ATR --------------------------------------
+// 实盘：成本 9.851、现价 8.73，止损被算成 8.71（比当天跌停价 8.73 还低），
+// 于是「收盘跌破 8.71 就走」这条规则永远触发不了，也根本成交不了。
+{
+  const cs = series(60, () => 8.73);
+  const lv = buildLevels({ candles: cs, close: 8.73, cost: 9.851 });
+  const ex = exitPlan({ levels: lv, cost: 9.851, ma10: 10.03, ma20: 10.02 });
+  check('成本 9.851、现价 8.73：止损取成本线的 9.36，不再减 ATR', Math.abs(ex.stop - 9.36) < 0.05, String(ex.stop));
+  check('标记为「已跌破」', ex.breached === true);
+  check('止损说明写「已跌破」而不是「距现价」', /已跌破/.test(String(ex.stopNote)), String(ex.stopNote));
+  const hp = holdPlan({ levels: lv, exit: ex, cost: 9.851, close: 8.73, floatPct: -11.38 });
+  check('持仓提示变成「已跌破止损位」', hp.state === 'stop', hp.state);
+
+  // 没有持仓时不套这个规则：那时 base 是位置表里的线，减一个 ATR 才是「若买入」的参考止损
+  const ex2 = exitPlan({ levels: lv, cost: null, ma10: 10.03, ma20: 10.02 });
+  check('没有持仓时不当成「已跌破」', ex2.breached === false, String(ex2.breached));
+}
+
+// ---- 涨跌停幅度：板块口径不能一刀切 ---------------------------------------
+{
+  check('主板 10%', boardLimitPct('sz002739') === 0.1);
+  check('创业板 20%', boardLimitPct('sz300750') === 0.2);
+  check('科创板 20%', boardLimitPct('sh688981') === 0.2);
+  check('北交所 30%', boardLimitPct('bj830799') === 0.3);
+  check('主板 ST 5%', boardLimitPct('sh600001', 'ST 某某') === 0.05);
 }
 
 console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);
