@@ -13,6 +13,7 @@ import { renderFacts, decisionLines, watchLines } from '../lib/facts.js';
 import { compareOptions } from '../lib/options.js';
 import { briefing } from '../lib/briefing.js';
 import { bullBear, balanceLine } from '../lib/balance.js';
+import { marketMood, moodLine } from '../lib/mood.js';
 import { painExperience } from '../lib/pain.js';
 import { waitCost } from '../lib/waiting.js';
 import { auditAnalysis, auditLine, idsInText } from '../lib/audit.js';
@@ -813,6 +814,38 @@ function pctConsistency() {
 }
 
 pctConsistency();
+
+// 市场情绪：全市场涨跌停家数。指数位置看不出「一刀切的日子」，这一条专门补那个缺口。
+{
+  const shock = marketMood({ overview: { date: "20261022", limitUp: { today: { num: 33, openNum: 22, rate: 0.6 }, yesterday: { num: 50 } }, limitDown: { today: { num: 49 } } } });
+  check("情绪：涨停跌停都读得出来", shock.ok && shock.limitUp === 33 && shock.limitDown === 49, JSON.stringify([shock.limitUp, shock.limitDown]));
+  check("情绪：封板率换算成百分数", shock.sealRate === 60, String(shock.sealRate));
+  check("情绪：跌停不到涨停两倍时不判极端", shock.weak === false, String(shock.ratio));
+  check("情绪：写出「跌停比涨停多几家」", /跌停比涨停多 16 家/.test(shock.items.map((x) => x.text).join(" ")), "");
+
+  const crash = marketMood({ overview: { limitUp: { today: { num: 12 } }, limitDown: { today: { num: 40 } } } });
+  check("情绪：跌停达到涨停两倍且过二十家时判极端", crash.weak === true, String(crash.ratio));
+  check("情绪：极端时多一条说明，且只用来降档", crash.items.some((x) => x.id === "MK.weak"), crash.items.map((x) => x.id).join(","));
+
+  const edge19 = marketMood({ overview: { limitUp: { today: { num: 9 } }, limitDown: { today: { num: 19 } } } });
+  check("情绪：跌停只有十九家时不判极端（绝对下限挡住小样本）", edge19.weak === false, String(edge19.limitDown));
+  const edge20 = marketMood({ overview: { limitUp: { today: { num: 10 } }, limitDown: { today: { num: 20 } } } });
+  check("情绪：正好二十家、正好两倍时判极端", edge20.weak === true, String(edge20.ratio));
+
+  const calm = marketMood({ overview: { limitUp: { today: { num: 80 } }, limitDown: { today: { num: 5 } } } });
+  check("情绪：涨停远多于跌停时说「弱的是指数不是全市场」", /涨停比跌停多/.test(calm.items.map((x) => x.text).join(" ")), "");
+  check("情绪：涨停远多于跌停时不判极端", calm.weak === false, "");
+
+  const none = marketMood({ overview: null });
+  check("情绪：取不到时明说取不到，不补零", none.ok === false && /不参与/.test(none.items[0].text), none.items[0].text);
+  check("情绪：取不到时一句话也说「没取到」", /没取到/.test(moodLine(none)), moodLine(none));
+
+  // 渲染：这一段要出现在【大盘环境】里，且带编号
+  const withMood = { ...stockA(), mood: crash };
+  const text = renderFacts(withMood).join("\n");
+  check("事实表里印出涨跌停家数", text.includes("MK.mood") && text.includes("涨停 12 家"), "");
+  check("事实表把极端偏空那一条也印出来", text.includes("MK.weak"), "");
+}
 
 console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);
 process.exit(fail ? 1 : 0);

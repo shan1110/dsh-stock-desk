@@ -181,6 +181,30 @@ console.log('\n【9】结论规则：空仓的五条路径');
   check('点估计正、下沿负 → 只能试仓', stanceOf({ ...base, ev: { point: 0.2, low: -0.05, beWin: 33 } }).key === 'build-thin');
   check('点估计与下沿都正 → 可以建仓', stanceOf({ ...base, ev: evOk }).key === 'build');
 
+  // ------------------------------------------------ 全市场情绪：只降一档，不否决
+  //
+  // 跌停家数远超涨停（见 lib/mood.js）时，价格上的赔率照样成立，但这一天不适合建标准仓。
+  // 它和「财务不行」不是一回事：情绪是一天的状态，财务是一年的判断 —— 所以只降一档。
+  check("空仓 + 情绪极端偏空 → 只降成试仓（不是「不买」）",
+    stanceOf({ ...base, ev: evOk, moodWeak: true }).key === "build-mood");
+  check("情绪偏空时的动作是「小仓试」，不是「等」",
+    stanceOf({ ...base, ev: evOk, moodWeak: true }).side === "build-trial");
+  check("情绪正常时不影响结论", stanceOf({ ...base, ev: evOk, moodWeak: false }).key === "build");
+  check("情绪那一条的理由要说清是「全市场」，不是这只票自己",
+    /全市场跌停家数/.test(stanceOf({ ...base, ev: evOk, moodWeak: true }).note));
+  // 顺序：先把这只票自己的问题说完（赔率、事件、财务），再谈今天的市场温度
+  check("赔率算不过账排在情绪之前",
+    stanceOf({ ...base, ev: { point: -0.1, low: -0.3, beWin: 33 }, moodWeak: true }).key === "wait-ev");
+  check("事件否决排在情绪之前",
+    stanceOf({ ...base, ev: evOk, riskVeto: true, moodWeak: true }).key === "wait-risk-event");
+  check("财务否决排在情绪之前",
+    stanceOf({ ...base, ev: evOk, financeBlock: true, moodWeak: true }).key === "wait-finance");
+  // 持有侧：情绪只压「加」，不压「减」
+  check("持有 + 情绪偏空 → 不加仓",
+    stanceOf({ held: true, close: 10, exit: { stop: 9 }, hold: { state: "hold" }, plan: { ok: true }, tree, ev: evOk, moodWeak: true }).key === "hold-mood");
+  check("持有 + 情绪偏空 + 已破止损 → 仍然先减仓（情绪不改卖）",
+    stanceOf({ held: true, close: 8, exit: { stop: 9 }, hold: { state: "hold" }, plan: { ok: true }, tree, ev: evOk, moodWeak: true }).key === "exit-stop");
+
   // ------------------------------------------------ 财务层否决：只压「买」与「加」
 {
   // 财务判「不行」= 报表两处以上硬伤。它与「价格算不过账」是两件事：
