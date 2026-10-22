@@ -661,6 +661,17 @@ const ids = allowedIds(A);
     && ids4.has('REG.low.weak.5d') && ids4.has('REG.low.calm.20d'),
     [...ids4].join(','));
 
+  // 每个放行的编号都必须能被换成中文：替换不掉的编号会原样留在正文里，
+  // 读者看到的是「DEC.down」这种内部命名。这是 id 体系存在的唯一理由，所以要整体扫一遍。
+  {
+    const l5 = idLabels(A4);
+    const leaked = [...ids4].filter((k) => l5.get(k) && humanize(`见 ${k} 这个地方`, l5).includes(k));
+    check('每个放行的编号都能被替换掉（不会原样漏到正文）', leaked.length === 0, leaked.join(' '));
+    // 反向：不在白名单的编号不会被替换（否则模型可以引用事实表里没有的数）
+    check('不放行的编号替换后仍是原样（说明替换只认白名单）',
+      humanize('见 ZZ.unknown 这个', l5) === '见 ZZ.unknown 这个', humanize('见 ZZ.unknown 这个', l5));
+  }
+
   // 量化引擎：另一套口径。标签必须带「另一个引擎」的身份，否则读者会以为那是本站的判定
   const A5 = {
     levels: { items: [] },

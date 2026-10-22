@@ -351,6 +351,15 @@ console.log('\n== 编号闭环：事实表印出来的每一个编号，模型�
   const labels = idLabels(A);
   const noLabel = [...allowed].filter((k) => !labels.get(k)).sort();
   check('白名单里每个编号都有标签（没有只剩一个字母的编号）', noLabel.length === 0, noLabel.join(' '));
+
+  // 空仓：position 对象仍在、字段为 null。白名单不能因此多出 6 个没标签的 P.*
+  // （实测 600519 就是这么漏的：编号能引、标签是空的，模型一写就原样漏到正文）
+  const A2 = { ...A, position: { held: false, cost: null, shares: null }, acts: null, recovery: null };
+  const ids2 = allowedIds(A2);
+  const lb2 = idLabels(A2);
+  const nolab2 = [...ids2].filter((k) => !lb2.get(k));
+  check('空仓时白名单里没有无标签的编号', nolab2.length === 0, nolab2.join(' '));
+  check('空仓时不放行持仓编号', !ids2.has('P.cost') && !ids2.has('P.shares'), [...ids2].filter((k) => k.startsWith('P.')).join(' '));
 }
 
 console.log('\n== 个股：算不出决策时');
