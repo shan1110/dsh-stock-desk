@@ -52,6 +52,7 @@ const SUITES = [
   ['test-consistency', '一屏对帐'],
   ['test-http', 'HTTP 接口'],
   ['test-paid-live', '付费真实快照'],
+  ['test-ledger', '付费台账语义'],
   ['test-missing', '缺数据降级'],
   ['test-screen', '自选一屏'],
   ['test-screen-route', '一屏接口'],
