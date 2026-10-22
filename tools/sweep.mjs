@@ -30,6 +30,7 @@ const SUITES = [
   ['test-client', '界面'],
   ['test-css', '样式覆盖'],
   ['test-corpus', '41 只票通跑'],
+  ['test-invariants', '全样本不变量'],
   ['test-actions', '交易动作'],
   ['test-investoday', '付费接口'],
   ['check-finance', '财务判定'],
