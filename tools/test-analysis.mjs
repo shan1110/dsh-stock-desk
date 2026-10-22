@@ -99,3 +99,36 @@ check('指数不出决策', idx.ok === true && !idx.data?.decision, String(idx.d
 
 console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);
 process.exitCode = fail === 0 ? 0 : 1;
+
+console.log('\n== 持有期：用户选了 20 日档，整份结论就该按 20 日算');
+const hz20 = await collectAnalysis(
+  { market: stubMarket, store: stubStore, ivSnapshot: ivStub([]) },
+  'sz002739',
+  { paid: false, horizon: 20 },
+);
+const D20 = hz20.data?.decision;
+check('采用的那一档是 20 日', D20?.primaryHorizon === 20, String(D20?.primaryHorizon));
+check('标出这是用户选的（不是默认）', D20?.horizonPicked === true, String(D20?.horizonPicked));
+const byHz20 = (D20?.byHorizon ?? []).find((x) => x.isPrimary);
+check('三档里只有 20 日那一档被标为采用', byHz20?.horizon === 20 && (D20?.byHorizon ?? []).filter((x) => x.isPrimary).length === 1,
+  String(byHz20?.horizon));
+const line20 = renderFacts(hz20.data).find((x) => /DEC\.byHz/.test(x)) ?? '';
+check('事实表说「本次采用这一档」而不是「默认」', /本次采用这一档/.test(line20) && !/默认按这一档说/.test(line20), line20.slice(0, 60));
+// 不选档位时必须还是默认的 10 日，文案也要说「默认」
+const dflt = await run({ paid: false });
+check('不选档位时采用 10 日', dflt.data?.decision?.primaryHorizon === 10 && dflt.data?.decision?.horizonPicked === false,
+  `${dflt.data?.decision?.primaryHorizon}/${dflt.data?.decision?.horizonPicked}`);
+const lineD = renderFacts(dflt.data).find((x) => /DEC\.byHz/.test(x)) ?? '';
+check('默认档的文案写「默认按这一档说」', /默认按这一档说/.test(lineD), lineD.slice(0, 60));
+// 选一个算不出样本的档：要退回默认，不能拿「样本不足」当结论
+const hzBad = await collectAnalysis(
+  { market: stubMarket, store: stubStore, ivSnapshot: ivStub([]) },
+  'sz002739',
+  { paid: false, horizon: 7 },
+);
+check('选了一个不存在的档位时退回默认', hzBad.data?.decision?.primaryHorizon === 10,
+  String(hzBad.data?.decision?.primaryHorizon));
+
+console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);
+process.exitCode = fail === 0 ? 0 : 1;
+

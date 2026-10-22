@@ -2925,8 +2925,8 @@ console.log('\n【价格提醒】命中判定与交易时段门禁\n');
   // 换档位/换票时必须按 code+paid 重新取缓存：取不到就清空，绝不能把上一档的解读留着。
   // 缓存键带 paid，免费档与付费档内容不同，不能互相顶替
   check('换档位时作废旧解读',
-    /\[code, paid\]/.test(SRC)
-    && /const hit = narrStore\.get\(code, paid\)/.test(SRC)
+    /[code, paid, hz]/.test(SRC)
+    && /const hit = narrStore\.get\(code, paid, hz\)/.test(SRC)
     && /setSt\(hit \? \{ phase: "ok", data: hit, err: null \} : \{ phase: "idle"/.test(SRC),
     '');
   check('分析面板标出当前档位', /anaModePaid/.test(SRC) && /anaModeFree/.test(SRC));
@@ -2949,7 +2949,7 @@ console.log('\n【价格提醒】命中判定与交易时段门禁\n');
     /narrKey/.test(SRC) && /narrReq/.test(SRC) && /onNarrConsumed/.test(SRC));
   check('模型没回来时只显示进度，不先出结论',
     /waitingModel/.test(SRC) && /anaNarrating/.test(SRC));
-  check('解读块排在这一屏最前面', /h\(NarrBlock, \{ code, paid, seed: narr\.data \}\)[\s\S]{0,200}intraday, holdBlock/
+  check('解读块排在这一屏最前面', /h\(NarrBlock, \{ code, paid, hz: scHz, seed: narr\.data \}\)[\s\S]{0,200}intraday, holdBlock/
     .test(SRC));
   // 回归：曾经用闭包 alive 判定回包，key 被消费后 effect 重跑会先执行 cleanup，
   // 在途请求的回包被丢掉，界面永远停在「正在让模型解读」
@@ -3805,6 +3805,7 @@ console.log('\n【价格提醒】命中判定与交易时段门禁\n');
 // ---- 结论 -----------------------------------------------------------------
 console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);
 process.exitCode = fail === 0 ? 0 : 1;
+
 
 
 

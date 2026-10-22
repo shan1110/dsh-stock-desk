@@ -3624,7 +3624,7 @@ window.__ModuleLoader__.load({
      * 键里带当天日期，昨天的解读不会贴到今天的事实上。免费档与付费档内容不同，分开存。
      */
     const narrStore = (() => {
-      const keyOf = (code, paid) => `stock-desk.narr.${todayKey()}.${code}.${paid ? 1 : 0}`;
+      const keyOf = (code, paid, hz) => `stock-desk.narr.${todayKey()}.${code}.${paid ? 1 : 0}.${hz ?? 0}`;
       /**
        * 复用窗口。
        *
@@ -3634,9 +3634,9 @@ window.__ModuleLoader__.load({
        */
       const TTL_MS = 30 * 60 * 1000;
       return {
-        get(code, paid) {
+        get(code, paid, hz) {
           try {
-            const raw = window.sessionStorage?.getItem(keyOf(code, paid));
+            const raw = window.sessionStorage?.getItem(keyOf(code, paid, hz));
             if (!raw) return null;
             const box = JSON.parse(raw);
             if (!box || typeof box !== "object" || !box.data) return null;
@@ -3644,9 +3644,9 @@ window.__ModuleLoader__.load({
             return box.data;
           } catch { return null; }
         },
-        set(code, paid, data) {
+        set(code, paid, data, hz) {
           try {
-            window.sessionStorage?.setItem(keyOf(code, paid), JSON.stringify({ at: Date.now(), data }));
+            window.sessionStorage?.setItem(keyOf(code, paid, hz), JSON.stringify({ at: Date.now(), data }));
           } catch { /* 存不下就算了 */ }
         },
       };
@@ -3731,11 +3731,11 @@ window.__ModuleLoader__.load({
      *   · 这次失败 → 留在原地给「重新生成」，不清空已经看到的代码结论
      *   · 内容为空 → 说「没给出可用的内容」，而不是显示一个空壳
      */
-    function NarrBlock({ code, paid = true, seed = null }) {
+    function NarrBlock({ code, paid = true, hz = null, seed = null }) {
       const [cap, setCap] = React.useState(null);
       // 挂载时先看缓存：切页回来不该让用户再等两分钟
       const [st, setSt] = React.useState(() => {
-        const hit = narrStore.get(code, paid);
+        const hit = narrStore.get(code, paid, hz);
         return hit ? { phase: "ok", data: hit, err: null } : { phase: "idle", data: null, err: null };
       });
 
@@ -3750,15 +3750,15 @@ window.__ModuleLoader__.load({
 
       // 换股票要作废旧内容：留着上一只的解读比什么都不显示更危险
       React.useEffect(() => {
-        const hit = narrStore.get(code, paid);
+        const hit = narrStore.get(code, paid, hz);
         setSt(hit ? { phase: "ok", data: hit, err: null } : { phase: "idle", data: null, err: null });
-      }, [code, paid]);
+      }, [code, paid, hz]);
 
       // 点一次「分析」时，解读是和表格一起取回来的：直接把结果灌进来，不用再点第二次。
       // 放在重置之后，两者同时跑时最终状态是「已生成」
       React.useEffect(() => {
         if (seed?.narration) {
-          narrStore.set(code, paid, seed);
+          narrStore.set(code, paid, seed, hz);
           const he = narrEntry(code, paid, seed);
           if (he) narrHistory.push(he);
           setSt({ phase: "ok", data: seed, err: null });
@@ -3774,9 +3774,12 @@ window.__ModuleLoader__.load({
         if (noCache) qs.push("nocache=1");
         if (!paid) qs.push("paid=0");
         // 180 秒：最大思考档 + 加大的输出额度下，一次解读可能要一两分钟
-        api(`/narrate${qs.length ? `?${qs.join("&")}` : ""}`, { code }, 180_000)
+        // hz：这一屏看的是哪一档持有期，模型的事实表与结论都跟着它
+        if (Number.isFinite(hz)) qs.push(`hz=${hz}`);
+        // 180 秒：最大思考档 + 加大的输出额度下，一次解读可能要一两分钟
+        api(`/narrate${qs.length ? `?${qs.join("&")}` : ""}`, { code, hz: Number.isFinite(hz) ? hz : null }, 180_000)
           .then((d) => {
-            narrStore.set(code, paid, d);
+            narrStore.set(code, paid, d, hz);
             const he = narrEntry(code, paid, d);
             if (he) narrHistory.push(he);
             setSt({ phase: "ok", data: d, err: null });
@@ -4091,11 +4094,13 @@ window.__ModuleLoader__.load({
         let alive = true;
         setSt({ loading: true, err: null, data: null });
         // paid=0 走免费档：后端一行都不碰今日投资，0 额度
-        api(`/analysis?code=${encodeURIComponent(code)}&paid=${paid ? 1 : 0}`)
+        // hz：用户选的那一档持有期。整份结论/仓位/金额都按它算，界面读的就是这一个数
+        // （只在选了非默认档时才带；不带就是后端默认的 10 日）
+        api(`/analysis?code=${encodeURIComponent(code)}&paid=${paid ? 1 : 0}${Number.isFinite(scHz) ? `&hz=${scHz}` : ""}`)
           .then((d) => { if (alive) setSt({ loading: false, err: null, data: d }); })
           .catch((e) => { if (alive) setSt({ loading: false, err: e?.message ?? String(e), data: null }); });
         return () => { alive = false; };
-      }, [code, paid, cost, needConfirm]);
+      }, [code, paid, cost, needConfirm, scHz]);
       /**
        * 点一次「分析」的完整流程：先把这一屏的数字取回来，再让模型写五问，两件齐了才展示。
        *
@@ -4108,7 +4113,8 @@ window.__ModuleLoader__.load({
        */
       const [narr, setNarr] = React.useState(() => {
         // 切页回来时直接拿缓存：这一屏的解读刚生成过，不该让人再等两分钟
-        const hit = narrStore.get(code, paid);
+        // 缓存按持有期分开：切到 20 日档时，10 日那段解读不该被当成这一档的
+        const hit = narrStore.get(code, paid, scHz);
         return hit ? { phase: "ok", data: hit, err: null } : { phase: "idle", data: null, err: null };
       });
       const narrKeyRef = React.useRef(0);
@@ -4130,9 +4136,10 @@ window.__ModuleLoader__.load({
         // 这一 key 只为这一只票用一次：告诉上层已经消费，切走再回来不会再触发
         onNarrConsumed?.();
         // paid=0 走免费档：模型那一层同样不碰付费数据，额度 0
-        api(`/narrate${paid ? "" : "?paid=0"}`, { code }, 180_000)
+        // hz 一起带上：模型看到的事实表与结论都是那一档的，解读才不会说另一档的事
+        api(`/narrate?${paid ? "" : "paid=0&"}hz=${scHz ?? ""}`, { code, hz: scHz ?? null }, 180_000)
           .then((x) => {
-            narrStore.set(code, paid, x);
+            narrStore.set(code, paid, x, scHz);
             const he = narrEntry(code, paid, x);
             if (he) narrHistory.push(he);
             if (narrReqRef.current === id) setNarr({ phase: "ok", data: x, err: null });
@@ -4140,16 +4147,16 @@ window.__ModuleLoader__.load({
           // 模型失败也把表格放出来：数字那半已经算完了，不能因为一段人话丢掉整屏
           .catch((e) => { if (narrReqRef.current === id) setNarr({ phase: "err", data: null, err: e?.message ?? String(e) }); });
         return undefined;
-      }, [narrKey, st.data, code, paid]);
+      }, [narrKey, st.data, code, paid, scHz]);
       // 换一只股票（或从行尾点「分析」进来）时，重置两层展开状态
       React.useEffect(() => {
         setOpen(Boolean(autoOpen)); setRaw(false);
-        const hit = narrStore.get(code, paid);
+        const hit = narrStore.get(code, paid, scHz);
         setNarr(hit ? { phase: "ok", data: hit, err: null } : { phase: "idle", data: null, err: null });
         narrKeyRef.current = 0;
         // 换票即作废在途请求：否则上一只的解读会落进这一只的卡片
         narrReqRef.current += 1;
-      }, [autoOpen, code, paid]);
+      }, [autoOpen, code, paid, scHz]);
       // 等待计时：最大思考档下 1~2 分钟是正常的，不给计数器用户只会以为卡死
       const [waited, setWaited] = React.useState(0);
       React.useEffect(() => {
@@ -4604,7 +4611,7 @@ window.__ModuleLoader__.load({
                 // 个股诊断排在概率图后面：先给「三种走法与概率」，再给「它在同行里的位置」，
                 // 顺序反了会让人以为四维得分是动作的依据（它不是）
                 dgBlock,
-                h(NarrBlock, { code, paid, seed: narr.data }),
+                h(NarrBlock, { code, paid, hz: scHz, seed: narr.data }),
                 intraday, holdBlock, patternBlock, unlock, path, gates, hist, lv,
                 raw ? h("div", { className: "skd-meta skd-ana-why" }, T("anaWhy")) : null);
 
@@ -6954,6 +6961,11 @@ window.__ModuleLoader__.load({
     };
   },
 });
+
+
+
+
+
 
 
 
