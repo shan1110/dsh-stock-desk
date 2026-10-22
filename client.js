@@ -4361,7 +4361,9 @@ window.__ModuleLoader__.load({
             Number.isFinite(x.sizing?.maxPositionPct)
               ? `${x.sizing.maxPositionPct}%${Number.isFinite(x.sizing?.regimeScale) && x.sizing.regimeScale < 1 ? `（${T("decSizeDisc")} ${x.sizing.regimeScale}×）` : ""}`
               : "—", "", "d6"),
-          h("div", { className: "skd-meta" }, x.position?.held ? T("decHeld") : T("decEmpty")),
+          // position 在分析结果的顶层（A.position），不在 decision 里。
+          // 之前读 x.position 恒为 undefined，于是**持有的人也被告诉「你没有这只票」**
+          h("div", { className: "skd-meta" }, (d.position?.held ?? x.position?.held) ? T("decHeld") : T("decEmpty")),
           x.regime?.veto ? h("div", { className: "skd-meta" }, T("decVeto")) : null,
           // 事件否决与大盘否决分成两行：一个说事情，一个说环境。
           // 「多少天内」与「是哪一条」都从数据来，不在文案里写死

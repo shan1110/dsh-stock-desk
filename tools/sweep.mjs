@@ -36,6 +36,7 @@ const SUITES = [
   ['test-paid-contracts', '付费信号契约'],
   ['test-whatchanged', '改口对比'],
   ['test-history', '长期位置'],
+  ['test-field-contract', '字段契约'],
   ['test-preview', '静态预览卫生'],
   ['test-actions', '交易动作'],
   ['test-investoday', '付费接口'],

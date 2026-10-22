@@ -103,6 +103,18 @@ console.log('\n── 持仓页该有的块');
   check('空仓页不出现四种做法', flatRows.length === 0, flatRows.slice(0, 4).map((p) => p.code).join(','));
 }
 
+console.log('\n── 持仓与空仓的说法不能反');
+{
+  // 这条断言来自一个真 bug：卡片读 x.position（decision 里没有这个字段），
+  // 于是持有的人也被告诉「你没有这只票」
+  const heldPages = pages.filter((p) => p.held);
+  const flatPages = pages.filter((p) => !p.held);
+  const wrongHeld = heldPages.filter((p) => /你没有这只票/.test(textOf(p.html)));
+  const wrongFlat = flatPages.filter((p) => /你有这只票/.test(textOf(p.html)));
+  check('持仓页说「你有这只票」', wrongHeld.length === 0, wrongHeld.slice(0, 4).map((p) => p.code).join(','));
+  check('空仓页说「你没有这只票」', wrongFlat.length === 0, wrongFlat.slice(0, 4).map((p) => p.code).join(','));
+}
+
 console.log('\n── 已跌破止损时，期望与清仓并排要解释');
 {
   const exits = pages.filter((p) => /data-dec="exit-stop"/.test(p.html));
