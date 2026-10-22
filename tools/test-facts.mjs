@@ -165,7 +165,8 @@ console.log('== 个股：有决策时');
     /非重叠取样 77 次/.test(text) && /SC\.up[\s\S]{0,80}36~58%/.test(text)
     && /SC\.down[\s\S]{0,80}28~49%/.test(text), text.match(/DEC\.h.*/)?.[0]);
   check('大盘分档只降不升那句话在', /只用来把结论降一档/.test(text));
-  check('印出今天盯这几个价（W.stop / W.target）', /【今天盯这几个价】/.test(text) && /W\.stop/.test(text) && /W\.target/.test(text));
+  check('盈亏平衡那行说明已经扣掉「两边都没碰」那一档', /已经扣掉「两边都没碰」那一档/.test(text));
+  check('赔率与平衡胜率同屏（只给概率读不出好坏）', /DEC\.ratio/.test(text) && /DEC\.beWin/.test(text) && /54\.5%/.test(text));
   check('止损与止盈各给出依据', /止损 7\.69（依据 S\.lo20/.test(text), text.match(/止损 7\.69.*/)?.[0]);
   check('四条门槛逐条给成立 / 不成立', /1\) 形态边缘\s+成立/.test(text) && /2\) 位置\s+不成立/.test(text));
   check('加仓位没凑齐时写清卡在哪几条', /卡在：/.test(text), text.match(/卡在：.*/)?.[0]);

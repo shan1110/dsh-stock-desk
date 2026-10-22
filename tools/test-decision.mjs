@@ -91,7 +91,7 @@ console.log('\n【5】先达概率：样本不足与区间切片');
   check('没有分档数据时两组都是空的', firstPassage(big, { horizon: 5, upPct: 3, downPct: 3, ratio: 1 }).byRegime.weak.n === 0);
 }
 
-console.log('\n【6】期望值：点估计取每样本均值，盈亏平衡胜率 = 1 ÷（1+赔率）');
+console.log('\n【6】期望值：点估计取每样本均值，盈亏平衡胜率按三档算');
 {
   const ev = expectedValue({ meanR: 0.3, ciR: [0.1, 0.5] }, 2);
   check('点估计直接用均值', ev.point === 0.3, String(ev.point));
@@ -100,6 +100,14 @@ console.log('\n【6】期望值：点估计取每样本均值，盈亏平衡胜�
   check('赔率 0.5:1 需要 66.7% 的胜率', near(expectedValue({ meanR: 0 }, 0.5).beWin, 200 / 3, 0.01));
   const no = expectedValue({ meanR: null }, 2);
   check('没有样本时点估计为 null，但阈值仍然给', no.point === null && no.beWin > 33, JSON.stringify(no));
+  // 三档：中间那一档「两个边界都没碰」不是 0，平衡线要比两档式子低
+  const three = expectedValue({ meanR: 0.01, pFlat: 13, flatR: -0.09 }, 0.89);
+  check('第三档存在时平衡胜率低于 1÷(1+赔率)',
+    three.beWin < 100 / 1.89 - 1, `${three.beWin.toFixed(2)} vs ${(100 / 1.89).toFixed(2)}`);
+  check('按 p=(1−f(1+x))÷(1+r) 算（sz002739 实盘 46.6%）',
+    near(three.beWin, (100 * (1 - 0.13 * (1 - 0.09))) / 1.89, 0.01), three.beWin.toFixed(2));
+  check('第三档为 0 时退化成两档式子', near(expectedValue({ meanR: 0, pFlat: 0, flatR: 0 }, 2).beWin, 100 / 3, 0.01));
+  check('第三档正收益时平衡线更低', expectedValue({ meanR: 0, pFlat: 20, flatR: 0.5 }, 2).beWin < 100 / 3);
 }
 
 console.log('\n【7】边界：上沿取够远的最近压力，太远就退 ATR 通道');
@@ -208,3 +216,4 @@ console.log('\n【11】总装：大盘分档不足 MIN_REGIME_N 时不参与结�
 
 console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);
 process.exit(fail ? 1 : 0);
+
