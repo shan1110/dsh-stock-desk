@@ -2807,7 +2807,7 @@ if (globalThis.__mountLive) {
     /if \(!sel \|\| picked\) return undefined;/.test(SRC) && /encodeURIComponent\(sel\)/.test(SRC));
 }
 
-// ---- 结论 -----------------------------------------------------------------// ---- 价格提醒：只在交易时段弹 ------------------------------------------------
+// ---- 价格提醒：只在交易时段弹 ------------------------------------------------
 // 用户的原话是「低价提醒，收盘后应该就别提醒了」。收盘后价格不再变，
 // 但记忆是空的（刚打开页面 / 刚加进自选）时，收盘价相对阈值会被判成一次刚发生的穿越，
 // 弹出几小时前的旧提醒。这两条纯函数就是那个判断，必须能机器验。
@@ -2997,6 +2997,62 @@ console.log('\n【价格提醒】命中判定与交易时段门禁\n');
     /delete positions\[code\];\s*\n\s*delete alerts\[code\];/.test(SRC));
   check('清仓不删自选名单（不调用 removeCode）',
     /const clearPosition = async \(code\) =>[\s\S]{0,400}?await save\(\{ \.\.\.cur, positions, alerts \}\)/.test(SRC));
+}
+
+// ---- 自选表：市值 / 占比 / 合计行 -------------------------------------------
+{
+  const TD = `${todayKey().replace(/-/g, '')}140000`;
+  const mk = (code, price, prevClose) => ({
+    code, name: code, kind: 'stock', time: TD, fields: { price, prevClose, changePct: 0 },
+  });
+  const list = [mk('sh600011', 10, 9), mk('sh600012', 20, 20), mk('sh600013', 5, 5)];
+  const config = {
+    positions: {
+      sh600011: { held: true, cost: 9, shares: 1000 },
+      sh600012: { held: true, cost: 21, shares: 500 },
+      sh600013: { held: false },
+    },
+    alerts: {},
+  };
+  const m = await globalThis.__mountLive(globalThis.__entry, 'QuoteTable', {
+    list, watch: true, config, editingCode: null, draft: null,
+    onPick: () => {}, onRemove: () => {}, onClearPos: () => {},
+  });
+  const heads = m.all((n) => String(n.props?.className ?? '').includes('skd-th-sort'))
+    .map((n) => String(n.children?.[0] ?? ''));
+  check('表头有「市值」与「占比」两列', heads.includes('市值') && heads.includes('占比'), JSON.stringify(heads));
+
+  const foot = m.all((n) => String(n.props?.className ?? '') === 'skd-tfoot');
+  check('自选表有合计行', foot.length === 1, String(foot.length));
+  const footTxt = foot.length ? strings(foot[0]).join('|') : '';
+  check('合计行写明按持有只数统计', footTxt.includes('合计 2 只'), footTxt);
+  // 市值 = 1000×10 + 500×20 = 20,000；今日 = 1000×(10-9) + 500×(20-20) = 1,000；
+  // 持仓 = 1000×(10-9) + 500×(20-21) = 500
+  check('合计行给出市值 / 今日盈亏 / 持仓盈亏',
+    footTxt.includes('20,000.00') && footTxt.includes('+1,000.00') && footTxt.includes('+500.00'), footTxt);
+  check('合计行的占比是 100%（分母就是全部持有）', footTxt.includes('100.0%'), footTxt);
+
+  const nums = m.all((n) => String(n.props?.className ?? '') === 'skd-num')
+    .map((n) => String(n.children?.[0] ?? ''));
+  check('单行市值是「份额 × 现价」且不带正号（带了会被读成赚了）',
+    nums.includes('10,000.00') && !nums.some((x) => x === '+10,000.00'), JSON.stringify(nums));
+  const dims = m.all((n) => String(n.props?.className ?? '') === 'skd-num skd-dim')
+    .map((n) => String(n.children?.[0] ?? ''));
+  check('两只各占一半', dims.filter((x) => x === '50.0%').length === 2, JSON.stringify(dims));
+  check('没持有的行占比显示「—」', dims.includes('—'), JSON.stringify(dims));
+
+  // 有一只缺份额 → 市值算不出来 → 合计整列「—」，不拿部分和冒充合计
+  const partial = {
+    positions: { sh600011: { held: true, cost: 9, shares: 1000 }, sh600012: { held: true, cost: 21 } },
+    alerts: {},
+  };
+  const m2 = await globalThis.__mountLive(globalThis.__entry, 'QuoteTable', {
+    list, watch: true, config: partial, editingCode: null, draft: null,
+    onPick: () => {}, onRemove: () => {}, onClearPos: () => {},
+  });
+  const foot2 = m2.all((n) => String(n.props?.className ?? '') === 'skd-tfoot')[0];
+  const foot2Txt = strings(foot2 ?? {}).join('|');
+  check('有一只算不出来时合计整列显示「—」', foot2Txt.includes('—') && !foot2Txt.includes('10,000.00'), foot2Txt);
 }
 
 // ---- 结论 -----------------------------------------------------------------

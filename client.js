@@ -140,6 +140,11 @@ window.__ModuleLoader__.load({
       imgHintName: "按名称命中",
       cost: "成本价",
       shares: "份额",
+      mv: "市值",
+      weight: "占比",
+      totalRow: "合计",
+      hintMv: "市值 = 份额 × 现价。它是一块仓位现在值多少钱，不是赚了多少。",
+      hintWeight: "占比 = 这只的市值 ÷ 全部持仓市值。分母只算勾了「持有」的票。",
       todayPnl: "今日盈亏",
       holdPnl: "持仓盈亏",
       alertLow: "低价提醒",
@@ -557,6 +562,11 @@ window.__ModuleLoader__.load({
       imgHintName: "matched by name",
       cost: "Cost",
       shares: "Shares",
+      mv: "Value",
+      weight: "Weight",
+      totalRow: "Total",
+      hintMv: "Value = shares × price. It is what the position is worth, not what it earned.",
+      hintWeight: "Weight = this position's value ÷ all held positions' value. Only rows marked held are counted.",
       todayPnl: "Today P/L",
       holdPnl: "Total P/L",
       alertLow: "Low alert",
@@ -917,6 +927,11 @@ window.__ModuleLoader__.load({
 .skd-tbl td{padding:5px 10px;text-align:right;white-space:nowrap;border-top:1px solid var(--dsw-alias-border-l1)}
 .skd-tbl td:first-child{text-align:left}
 .skd-tbl tbody tr:hover{background:var(--dsw-alias-bg-layer-2)}
+/* 合计行：贴在表底，比数据行重一档，且只加一条上边框把它和数据分开 */
+.skd-tbl tfoot td{padding:6px 10px;text-align:right;white-space:nowrap;font-weight:600;
+  border-top:2px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-1)}
+.skd-tbl tfoot td:first-child{text-align:left}
+.skd-dim{color:var(--skd-dim)}
 .skd-root[data-density="compact"] .skd-tbl td{padding:2px 10px}
 .skd-root[data-density="compact"] .skd-card-b{padding:2px 0}
 .skd-name{display:flex;align-items:center;gap:6px;min-width:0}
@@ -1526,6 +1541,25 @@ window.__ModuleLoader__.load({
       if (n === null) return "—";
       const abs = Math.abs(n).toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
       return (n > 0 ? "+" : n < 0 ? "-" : "") + abs;
+    }
+
+    /**
+     * 金额但不带正负号。
+     *
+     * 市值是「有多少钱」，不是一个方向；套 money() 会显示成 «+13,245.20»，
+     * 看着像这只票今天赚了 1.3 万。盈亏仍用 money()。
+     */
+    function amount(v) {
+      const n = nOr(v);
+      if (n === null) return "—";
+      return n.toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    /** 占比：0.2134 → 21.3%。不用 pct()，那个带正号，占比没有方向 */
+    function ratioPct(v) {
+      const n = nOr(v);
+      if (n === null) return "—";
+      return `${(n * 100).toFixed(1)}%`;
     }
 
     /** 金额（元）→ 中文单位。全市场成交额动辄上万亿，直接显示数字没人读得下去 */
@@ -2452,7 +2486,7 @@ window.__ModuleLoader__.load({
      * 表现是点了表头没反应，比报错还难查。
      */
     const SORT_KEYS = ["name", "held", "price", "changePct", "avgDay", "avgWeek", "avgMonth",
-      "cost", "shares", "todayPnl", "holdPnl"];
+      "cost", "shares", "mv", "weight", "todayPnl", "holdPnl"];
 
     function sortVal(it, key) {
       switch (key) {
@@ -2467,6 +2501,9 @@ window.__ModuleLoader__.load({
         case "avgMonth": return nOr(it.avg?.month);
         case "cost": return nOr(it.one?.cost);
         case "shares": return nOr(it.one?.shares);
+        // 市值与占比由 rows 预计算，不在这里重算：排序与显示读同一个值
+        case "mv": return it.mv;
+        case "weight": return it.weight;
         case "todayPnl": return it.todayPnl;
         case "holdPnl": return it.holdPnl;
         default: return null;
@@ -2584,9 +2621,41 @@ window.__ModuleLoader__.load({
       // 每行先算好一份「行情 + 持仓 + 盈亏 + 周月均价 + 所属板块」，排序和渲染都读它
       const rows = list.map((q) => {
         const one = rowOf(q.code, "pos");
-        return { q, f: F(q), one, avg: avg[q.code], sector: sectors[q.code], ...pnlOf(q, one, today) };
+        const r = { q, f: F(q), one, avg: avg[q.code], sector: sectors[q.code], ...pnlOf(q, one, today) };
+        /**
+         * 市值 = 份额 × 现价。
+         *
+         * 用现价而不是成本：这一列回答的是「现在这一块值多少钱」，
+         * 用它算占比才是当前真实仓位。停牌或没填份额时为 null，显示「—」。
+         */
+        r.mv = r.shares === null || r.price === null ? null : r.price * r.shares;
+        return r;
       });
+      /**
+       * 仓位占比 = 这一只的市值 ÷ 全部持仓市值。
+       *
+       * 分母只算「勾了持有且市值算得出来」的行：把没持有的票算进去，
+       * 5 只持仓的占比会被摊薄成很小的数，看着像每只都很轻。
+       * 分母为 0（还没填份额）时整列都是 null，不显示 0%。
+       */
+      const heldMv = rows.filter((r) => r.one?.held === true && r.mv !== null);
+      const totalMv = heldMv.reduce((a, r) => a + r.mv, 0);
+      for (const r of rows) {
+        r.weight = r.mv === null || totalMv <= 0 || r.one?.held !== true ? null : r.mv / totalMv;
+      }
       const sorted = sortQuotes(rows, sort.key, sort.dir);
+      /**
+       * 合计行。
+       *
+       * 只统计「勾了持有」的行，并且一只算不出来就整列显示「—」：
+       * 拿 2 只的和冒充 3 只的合计，比不显示更糟（药丸那边用的是同一个口径）。
+       * 它按全表算，不按当前页 —— 翻页看的是同一批持仓。
+       */
+      const totRows = rows.filter((r) => r.one?.held === true);
+      const sumOf = (k) => (totRows.length > 0 && totRows.every((r) => r[k] !== null)
+        ? totRows.reduce((a, r) => a + r[k], 0) : null);
+      const tot = { todayPnl: sumOf("todayPnl"), holdPnl: sumOf("holdPnl"), mv: sumOf("mv") };
+      const pnlCls = (v) => "skd-num" + (v === null ? "" : v > 0 ? " skd-up" : v < 0 ? " skd-down" : "");
       const pageCount = Math.max(1, Math.ceil(sorted.length / PAGE_SIZE));
       // 翻到第 2 页后又删掉几只，页码可能越界 —— 夹一下而不是报错
       const safePage = Math.min(page, pageCount - 1);
@@ -2612,7 +2681,7 @@ window.__ModuleLoader__.load({
       };
 
       /** 表头单元格。key 为空表示这列不参与排序（比如行尾的按钮列） */
-      const th = (key, label, cls) => h("th", { key: key ?? label, className: cls },
+      const th = (key, label, cls, title) => h("th", { key: key ?? label, className: cls, title },
         key
           ? h("button", {
             className: "skd-th-sort", type: "button", "data-key": key,
@@ -2639,6 +2708,9 @@ window.__ModuleLoader__.load({
             // 以下五列只在自选表里出现（持仓 / 监控都属于自选股的属性）
             watch ? th("cost", T("cost")) : null,
             watch ? th("shares", T("shares")) : null,
+            // 市值与占比：回答「这一块值多少钱、占多少」，调仓时看集中度用
+            watch ? th("mv", T("mv"), null, T("hintMv")) : null,
+            watch ? th("weight", T("weight"), null, T("hintWeight")) : null,
             watch ? th("todayPnl", T("todayPnl")) : null,
             watch ? th("holdPnl", T("holdPnl")) : null,
             // 提醒两列不参与排序：按「低价提醒」排出来的顺序对你没有任何用处
@@ -2711,6 +2783,8 @@ window.__ModuleLoader__.load({
                   cell(q.code, "pos", "cost", "0.001"),
                   bought ? h("span", { className: "skd-tag", title: T("hintTodayBuy") }, T("todayBuyShort")) : null)),
               h("td", { key: "shares" }, cell(q.code, "pos", "shares", "1")),
+              h("td", { key: "mv", className: "skd-num" }, amount(it.mv)),
+              h("td", { key: "w", className: "skd-num skd-dim" }, ratioPct(it.weight)),
               h("td", { key: "tp", className: cls(todayPnl) }, money(todayPnl)),
               h("td", { key: "hp", className: cls(holdPnl) }, money(holdPnl)),
               h("td", { key: "lo" }, cell(q.code, "alert", "low", "0.001")),
@@ -2765,7 +2839,19 @@ window.__ModuleLoader__.load({
                     }, T("remove")))),
             ];
           })() : []));
-          }))),
+          })),
+        // 合计行：按全表算，不按当前页；一只算不出来就整列「—」
+        watch
+          ? h("tfoot", null, h("tr", { className: "skd-tfoot" },
+            h("td", null, `${T("totalRow")} ${totRows.length} ${T("pillUnit")}`),
+            h("td", null), h("td", null), h("td", null), h("td", null), h("td", null), h("td", null),
+            h("td", null), h("td", null),
+            h("td", { className: "skd-num" }, amount(tot.mv)),
+            h("td", { className: "skd-num skd-dim" }, tot.mv === null || tot.mv <= 0 ? "—" : ratioPct(1)),
+            h("td", { className: pnlCls(tot.todayPnl) }, money(tot.todayPnl)),
+            h("td", { className: pnlCls(tot.holdPnl) }, money(tot.holdPnl)),
+            h("td", null), h("td", null), h("td", null)))
+          : null),
         // 分页：10 条一页。只在一页装不下时出现，不占无谓的版面
         sorted.length > PAGE_SIZE
           ? h("div", { className: "skd-pager" },
