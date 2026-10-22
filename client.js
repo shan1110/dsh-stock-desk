@@ -396,6 +396,8 @@ window.__ModuleLoader__.load({
       pillUnit: "只",
       pillTotal: "合计",
       pillNoHeld: "自选里还没有勾「持有」的票 —— 在自选表里勾上「持有」，这里就会列出来",
+      pillWatchTitle: "自选（未持有）",
+      pillWatchMore: "还有 {n} 只没列出（去行情台看全部）",
       pillNotInList: "只不在自选，未计入",
       pillPrev: "上一个指数（←）",
       pillNext: "下一个指数（→）",
@@ -807,6 +809,8 @@ window.__ModuleLoader__.load({
       pillUnit: "",
       pillTotal: "Total",
       pillNoHeld: "No watchlist stock is marked as held yet — tick \"held\" in the watchlist and it shows up here",
+      pillWatchTitle: "Watchlist (not held)",
+      pillWatchMore: "{n} more not listed (see the desk page for all)",
       pillNotInList: "held stock(s) not in the watchlist, not counted",
       pillPrev: "Previous index (←)",
       pillNext: "Next index (→)",
@@ -1297,6 +1301,13 @@ window.__ModuleLoader__.load({
 .skd-pc-rp,.skd-pc-rc{text-align:right;min-width:52px}
 .skd-pc-rt{text-align:right;min-width:78px}
 .skd-pc-empty{padding:10px 2px;color:var(--skd-dim)}
+/* 自选段：和持有段之间必须有一条明显的分界，否则两堆数字连在一起会被当成同一份持仓 */
+.skd-pc-sec{display:flex;justify-content:space-between;gap:8px;margin-top:6px;
+  padding:6px 2px 3px;border-top:1px dashed var(--dsw-alias-border-l2);
+  color:var(--skd-dim);font-size:10.5px}
+/* 自选行只有「名称 / 现价 / 涨跌」三列，且比持有行淡一档：它是观察名单，不是仓位 */
+.skd-pc-wrow{grid-template-columns:1fr auto auto;color:var(--skd-dim)}
+.skd-pc-wmore{padding:2px 2px 0;color:var(--skd-dim);font-size:10.5px}
 .skd-pc-foot{display:flex;justify-content:space-between;gap:8px;padding-top:6px;
   border-top:1px solid var(--dsw-alias-border-l2);color:var(--skd-dim);font-size:11px}
 .skd-s-btn{display:flex;align-items:center;gap:8px;width:100%;appearance:none;border:0;background:none;
@@ -5052,6 +5063,8 @@ window.__ModuleLoader__.load({
     const PILL_CLICK_PX = 6;
     /** 横向滑动换指数的最小位移：太小会把「想点一下」误判成换指数 */
     const PILL_SWIPE_PX = 32;
+    /** 药丸展开后最多列多少只未持有的自选：再多会把面板顶出屏幕 */
+    const PILL_WATCH_MAX = 12;
 
     /**
      * 这一次按下+抬起是「点击」还是「拖动」。
@@ -5171,6 +5184,17 @@ window.__ModuleLoader__.load({
       const up = wl.filter((x) => nOr(F(x).changePct) > 0).length;
       const dn = wl.filter((x) => nOr(F(x).changePct) < 0).length;
       const { rows, missing } = heldRows(wl, data?.config?.positions, todayKey());
+      /**
+       * 自选里「没持有」的那些。
+       *
+       * 持有段用的是 heldRows（持仓 ∩ 自选），这里必须把它排除掉：
+       * 同一只票在两个段里各出现一次，用户会以为是两笔仓位。
+       * 顺序沿用自选表配置顺序，不另外排序 —— 药丸只回答「现在什么样」，不做排行。
+       */
+      const heldCodes = new Set(rows.map((r) => r.q.code));
+      const others = wl.filter((x) => x?.code && !heldCodes.has(x.code));
+      // 只列前 12 只：自选可能有几十只，全铺开会把面板顶到屏幕外
+      const othersShown = others.slice(0, PILL_WATCH_MAX);
       // 有一只算不出当日盈亏就整列不显示合计：2 只的和冒充 3 只的合计比不显示更糟
       const total = rows.length > 0 && rows.every((r) => r.todayPnl !== null)
         ? rows.reduce((a, r) => a + r.todayPnl, 0) : null;
@@ -5235,6 +5259,22 @@ window.__ModuleLoader__.load({
               h("span", null, heldCount),
               h("span", { className: total === null ? "skd-flat" : dir(total) },
                 `${T("pillTotal")} ${money(total)}`))),
+        // ---- 自选（未持有）-----------------------------------------------------
+        // 单独一段、带虚线与标题：和持有段混在一起，观察名单会被当成仓位
+        others.length > 0
+          ? h("div", null,
+            h("div", { className: "skd-pc-sec" },
+              h("span", null, T("pillWatchTitle")),
+              h("span", null, `${others.length} ${T("pillUnit")}`)),
+            ...othersShown.map((x) => h("div", { className: "skd-pc-row skd-pc-wrow", key: x.code },
+              h("span", { className: "skd-pc-rn", title: x.name ?? x.code }, x.name ?? x.code),
+              h("span", { className: "skd-pc-rp" }, fieldText("price", F(x).price, x) ?? "—"),
+              h("span", { className: `skd-pc-rc ${dir(F(x).changePct)}` }, pct(F(x).changePct)))),
+            others.length > othersShown.length
+              ? h("div", { className: "skd-pc-wmore" },
+                fill(T("pillWatchMore"), others.length - othersShown.length))
+              : null)
+          : null,
         h("div", { className: "skd-pc-foot" },
           missing > 0
             ? h("span", { title: T("pillNotInList") }, `${missing} ${T("pillNotInList")}`)

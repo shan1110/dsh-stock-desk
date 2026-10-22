@@ -2540,7 +2540,38 @@ if (mountPill && PillView) {
     JSON.stringify(thCells.map((c) => c?.props?.className)));
   const cardText = strings(card[0] ?? {}).join('|');
   check('面板里有持有的票名', cardText.includes('贵州茅台') && cardText.includes('半导体设备ETF'), cardText.slice(0, 80));
-  check('面板里没有没勾持有的票', !cardText.includes('儒意电影'), cardText.slice(0, 80));
+  // 自选段：没持有的票也列出来，但必须和持仓分开
+  check('未持有的自选票列在「自选（未持有）」段',
+    cardText.includes('自选（未持有）') && cardText.includes('儒意电影'), cardText.slice(0, 120));
+  check('持有票不会在自选段重复出现（同票两段=看着像两笔仓位）',
+    m.all((n) => n.props?.className === 'skd-pc-rn')
+      .map((n) => String(n.children?.[0] ?? ''))
+      .filter((t) => t === '贵州茅台').length === 1,
+    JSON.stringify(m.all((n) => n.props?.className === 'skd-pc-rn').map((n) => String(n.children?.[0] ?? ''))));
+  check('自选段的行是独立样式，不与持有行同款',
+    m.all((n) => n.props?.className === 'skd-pc-row skd-pc-wrow').length === 1,
+    String(m.all((n) => n.props?.className === 'skd-pc-row skd-pc-wrow').length));
+
+  // 自选可能几十只：全铺开会把面板顶到屏幕外，所以只列前 12 只，其余用一句话收口
+  {
+    const items = [
+      { code: 'sh600519', name: '贵州茅台', kind: 'stock', time: '20261020140000', fields: { price: 1324.52, changePct: 1.89 } },
+      ...Array.from({ length: 15 }, (_, i) => ({
+        code: `sz00000${i}`, name: `观察${i}`, kind: 'stock', time: '20261020140000',
+        fields: { price: 10 + i, changePct: i % 2 ? 1 : -1 },
+      })),
+    ];
+    const many = {
+      ...PILL_DATA,
+      parts: { ...PILL_DATA.parts, watchlist: { items } },
+      config: { pill: {}, positions: { sh600519: { held: true, cost: 1300, shares: 100 } } },
+    };
+    const m3 = await mountPill(entry, 'PillView', { data: many, code: 'sh000001', open: true, onStep() {}, onHide() {} });
+    const wrows = m3.all((n) => n.props?.className === 'skd-pc-row skd-pc-wrow').length;
+    const txt3 = strings(m3.tree).join('|');
+    check('自选段最多列 12 只，其余用一句话收口', wrows === 12 && txt3.includes('还有 3 只'),
+      `${wrows} 行 / ${txt3.includes('还有 3 只')}`);
+  }
   check('面板里的 ETF 价格保留 3 位小数', cardText.includes('0.891'), '');
   check('面板里每只票给了当日盈亏', cardText.includes('+2,452.00') && cardText.includes('+11.00'), '');
   check('面板给了持有合计', cardText.includes('+2,463.00'), '');
