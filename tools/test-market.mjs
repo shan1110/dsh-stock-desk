@@ -326,6 +326,28 @@ console.log(`        配置将写入 ${info.path}  (规则 ${info.rule})`);
     bad.config.alerts?.sh600519?.low === 1500 && bad.notes.some((n) => n.includes('不小于')),
     JSON.stringify(bad.notes));
   check('刷新间隔不在白名单时回落到 10 秒', bad.config.ui?.pollSec === 10, String(bad.config.ui?.pollSec));
+
+  // 涨跌幅与回本提醒
+  const pct = normalizeConfig({
+    groups: [{ id: 'watch', name: '自选', items: ['sh600519'] }],
+    alerts: {
+      sh600519: { pctUp: 7, pctDown: 3.5, back: true },
+      sz000001: { pctUp: 500 },
+      sz000002: { back: 'yes' },
+      sz000003: { pctDown: -2 },
+    },
+  });
+  check('涨跌幅与回本提醒被保留',
+    pct.config.alerts?.sh600519?.pctUp === 7 && pct.config.alerts?.sh600519?.pctDown === 3.5
+    && pct.config.alerts?.sh600519?.back === true, JSON.stringify(pct.config.alerts?.sh600519));
+  check('超过 50% 的涨幅提醒被丢弃并报警',
+    pct.config.alerts?.sz000001 === undefined && pct.notes.some((n) => n.includes('涨幅提醒')),
+    JSON.stringify(pct.notes));
+  check('back 只认布尔 true，字符串不认',
+    pct.config.alerts?.sz000002 === undefined, JSON.stringify(pct.config.alerts?.sz000002));
+  check('负数跌幅提醒被丢弃并报警',
+    pct.config.alerts?.sz000003 === undefined && pct.notes.some((n) => n.includes('跌幅提醒')),
+    JSON.stringify(pct.notes));
 }
 
 check('配置路径已解析', info.path.endsWith('config.json'));

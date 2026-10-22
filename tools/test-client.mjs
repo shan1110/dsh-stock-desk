@@ -1431,11 +1431,11 @@ check('明细 q 为空时不渲染', QuoteDetail({ q: null }) === null);
   const ed = QuoteTable({ ...base, editingCode: 'sh600519', draft: DRAFT, onChange: () => {} });
   const allIns = collectEls(ed, []).filter((n) => n.type === 'input');
   const ins = allIns.filter((n) => n.props?.type === 'number');
-  check('编辑态出现成本/份额/低价/高价四个数字输入框', ins.length === 4, String(ins.length));
-  check('输入框带出草稿的值（成本,份额,低价,高价）',
-    ins.map((x) => x.props?.value).join(',') === '1200,100,1200,1400',
+  check('编辑态出现六个数字输入框（成本 / 份额 / 低价 / 跌幅 / 高价 / 涨幅）', ins.length === 6, String(ins.length));
+  check('输入框带出草稿的值（成本,份额,低价,跌幅,高价,涨幅）',
+    ins.map((x) => x.props?.value).join(',') === '1200,100,1200,,1400,',
     ins.map((x) => x.props?.value).join(','));
-  check('另有两个勾选框：今买 + 持有', allIns.filter((n) => n.props?.type === 'checkbox').length === 2,
+  check('另有三个勾选框：今买 + 持有 + 回本', allIns.filter((n) => n.props?.type === 'checkbox').length === 3,
     String(allIns.filter((n) => n.props?.type === 'checkbox').length));
 
   // ---- 旧行情不能冒充今天的盈亏 ----
@@ -1670,9 +1670,9 @@ check('明细 q 为空时不渲染', QuoteDetail({ q: null }) === null);
       editingCode: 'sz000001', draft: rowEditDraft(CFG3, 'sz000001'), onChange: () => {},
       onEdit: () => {}, onSave: () => {}, onCancel: () => {} });
     const numIns = collectEls(oneEditing, []).filter((n) => n.type === 'input' && n.props?.type === 'number');
-    check('逐行编辑：只有当前行变成输入框（成本/份额/低价/高价 4 个）', numIns.length === 4, String(numIns.length));
+    check('逐行编辑：只有当前行变成输入框（成本/份额/低价/跌幅/高价/涨幅 6 个）', numIns.length === 6, String(numIns.length));
     check('逐行编辑：输入框带的是当前这一行的值',
-      numIns.map((x) => x.props?.value).join(',') === '10,500,,',
+      numIns.map((x) => x.props?.value).join(',') === '10,500,,,,',
       numIns.map((x) => x.props?.value).join(','));
     const editTxt = texts(oneEditing).join('|');
     check('逐行编辑：当前行显示「保存 / 取消」',
@@ -2836,6 +2836,20 @@ console.log('\n【价格提醒】命中判定与交易时段门禁\n');
     alertHit({ low: 8 }, null) === null && alertHit({ low: 8 }, undefined) === null);
   check('阈值是 0 也认（0 是合法价格，不能被当成「没设置」）', alertHit({ low: 0 }, 0) === 'low');
 
+  // 涨跌幅与回本：都要额外参数，缺了就不能凭空命中
+  check('涨幅达到阈值算命中（10 元昨收，涨到 10.7 = +7%）',
+    alertHit({ pctUp: 7 }, 10.7, 10) === 'pctUp', String(alertHit({ pctUp: 7 }, 10.7, 10)));
+  check('涨幅没到阈值不命中', alertHit({ pctUp: 7 }, 10.6, 10) === null);
+  check('跌幅达到阈值算命中', alertHit({ pctDown: 3.5 }, 9.6, 10) === 'pctDown');
+  check('没有昨收时涨跌幅不判定（不拿 0 当昨收）',
+    alertHit({ pctUp: 1 }, 100, null) === null, String(alertHit({ pctUp: 1 }, 100, null)));
+  check('回到成本价之上算回本', alertHit({ back: true }, 10.1, 10, 10) === 'back');
+  check('还没回到成本价不算回本', alertHit({ back: true }, 9.9, 10, 10) === null);
+  check('没填成本价时回本不判定',
+    alertHit({ back: true }, 100, 10, null) === null, String(alertHit({ back: true }, 100, 10, null)));
+  check('价格线优先于幅度线（先比阈值再比百分比）',
+    alertHit({ low: 9, pctDown: 3 }, 8.5, 10) === 'low');
+
   check('交易中允许弹', alertsAllowed({ id: 'morning', trading: true }) === true);
   check('收盘后不弹', alertsAllowed({ id: 'closed', trading: false }) === false);
   check('午间休市不弹', alertsAllowed({ id: 'noon', trading: false }) === false);
@@ -3138,6 +3152,35 @@ console.log('\n【价格提醒】命中判定与交易时段门禁\n');
   check('行是 roving tabindex：整表只有一个 Tab 停靠点',
     /tabIndex: q\.code === view\[0\]\?\.q\.code \? 0 : -1/.test(SRC), '');
   check('只在页尾按 ↓ 才翻页，不是每次都翻', /viewPage \+ 1 < pageCount/.test(SRC));
+}
+
+// ---- 提醒扩展：涨跌幅 / 回本 / 行内触发标记 --------------------------------
+{
+  const TD = `${todayKey().replace(/-/g, '')}140000`;
+  const mk = (code, price, prevClose) => ({
+    code, name: code, kind: 'stock', time: TD, fields: { price, prevClose, changePct: 0 },
+  });
+  const m = await globalThis.__mountLive(globalThis.__entry, 'QuoteTable', {
+    list: [mk('sh600021', 9.6, 10), mk('sh600022', 10.2, 10), mk('sh600023', 10, 10)],
+    watch: true, editingCode: null, draft: null,
+    config: {
+      positions: { sh600022: { held: true, cost: 10 } },
+      alerts: {
+        sh600021: { pctDown: 3 },   // -4% → 命中跌幅
+        sh600022: { back: true },   // 10.2 ≥ 成本 10 → 命中回本
+        sh600023: {},               // 空配置 → 不该命中任何东西
+      },
+    },
+    onPick: () => {}, onRemove: () => {}, onClearPos: () => {},
+  });
+  const tags = m.all((n) => String(n.props?.className ?? '') === 'skd-tag skd-tag-alert');
+  const kinds = tags.map((t) => String(t.props?.['data-alert'] ?? ''));
+  check('跌幅到线时行上出现「跌幅提醒」标记', kinds.includes('pctDown'), JSON.stringify(kinds));
+  check('回到成本价之上时行上出现「回本提醒」标记', kinds.includes('back'), JSON.stringify(kinds));
+  check('没配提醒的行不带标记', kinds.length === 2, JSON.stringify(kinds));
+  const tagText = tags.map((t) => (t.children ?? []).map(String).join(''));
+  check('标记写的是人话不是内部代号',
+    tagText.includes('跌幅提醒') && tagText.includes('回本提醒'), JSON.stringify(tagText));
 }
 
 // ---- 结论 -----------------------------------------------------------------

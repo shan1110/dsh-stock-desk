@@ -170,6 +170,15 @@ window.__ModuleLoader__.load({
       holdingsHint: "点每一行末尾的「编辑」即可填成本价、份额、持有标记和价格提醒；填完点「保存」才生效，点「取消」全部丢弃。",
       notifyTitleLow: "跌破低价",
       notifyTitleHigh: "涨过高价",
+      notifyTitleUp: "涨过提醒幅度",
+      notifyTitleDown: "跌过提醒幅度",
+      notifyTitleBack: "回到成本价之上",
+      alertPctUp: "涨幅提醒",
+      alertPctDown: "跌幅提醒",
+      alertBack: "回本提醒",
+      hintAlertPct: "按今日涨跌幅触发，单位是百分点：填 7 表示涨/跌到 7% 时提醒",
+      hintAlertBack: "现价回到成本价之上时提醒一次；没填成本价的票不会触发",
+      hintAlertHit: "这条提醒现在处于触发状态（已弹过通知）",
       edit: "编辑",
       saveEdit: "保存",
       cancelEdit: "取消",
@@ -608,6 +617,15 @@ window.__ModuleLoader__.load({
       holdingsHint: "Press Edit at the end of a row to fill cost, shares, the held flag and price alerts; nothing is saved until you press Save.",
       notifyTitleLow: "below low alert",
       notifyTitleHigh: "above high alert",
+      notifyTitleUp: "up past the alert %",
+      notifyTitleDown: "down past the alert %",
+      notifyTitleBack: "back above cost",
+      alertPctUp: "Up % alert",
+      alertPctDown: "Down % alert",
+      alertBack: "Back to cost",
+      hintAlertPct: "Triggers on today's change, in percentage points: 7 means alert at +7% or -7%",
+      hintAlertBack: "Alerts once when the price returns above your cost; needs a cost price",
+      hintAlertHit: "This alert is currently triggered (the notification has fired)",
       edit: "Edit",
       saveEdit: "Save",
       cancelEdit: "Cancel",
@@ -1313,6 +1331,13 @@ window.__ModuleLoader__.load({
 .skd-f-chk>input{accent-color:var(--dsw-alias-brand-primary);margin:0}
 .skd-path{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11.5px;
   color:var(--skd-dim);word-break:break-all}
+/* 提醒单元格：阈值下面挂涨跌幅/回本的小字，编辑时把输入框摞起来 */
+.skd-alertcell{display:inline-flex;flex-direction:column;align-items:flex-end;gap:2px}
+.skd-alerts{display:inline-flex;align-items:center;gap:4px}
+.skd-alert-k{font-size:10.5px;color:var(--skd-dim)}
+.skd-alert-pct{font-size:10px;color:var(--skd-dim)}
+/* 已触发的提醒：用警示色描边，和「持有」那种中性标签区分开 */
+.skd-tag-alert{border-color:var(--dsw-alias-border-l2);color:var(--skd-dim)}
 /* 数据源状态：一组只读的键值行，样式与明细面板的同名类共用 */
 .skd-diag{margin:10px 0 4px;padding:8px 10px;border:1px solid var(--dsw-alias-border-l1);
   border-radius:8px;background:var(--dsw-alias-bg-layer-1)}
@@ -1540,11 +1565,44 @@ window.__ModuleLoader__.load({
      * 单独抽出来是为了能机器判定：这段判断埋在 effect 闭包里时，
      * 「低于低价优先于高于高价」「阈值是 0 也要认」这些边界只能靠肉眼看源码。
      */
-    function alertHit(alert, price) {
+    /**
+     * 这条提醒现在触发了没有。
+     *
+     * 判定顺序：价格上下限 → 涨跌幅 → 回本。前两条是「价格到了某条线」，
+     * 后两条要额外参数（昨收、成本价），调用方没给就跳过，不会凭空命中。
+     *
+     * @param {object} alert 配置里的一条监控
+     * @param {number} price 现价
+     * @param {number|null} [prev] 昨收，算涨跌幅用
+     * @param {number|null} [cost] 成本价，算回本用
+     * @returns {"low"|"high"|"pctUp"|"pctDown"|"back"|null}
+     */
+    function alertHit(alert, price, prev = null, cost = null) {
       if (!alert || price === null || price === undefined) return null;
       if (alert.low !== undefined && price <= alert.low) return "low";
       if (alert.high !== undefined && price >= alert.high) return "high";
+      const p0 = nOr(prev);
+      if (p0 !== null && p0 > 0) {
+        const chg = ((price - p0) / p0) * 100;
+        // 用 1e-9 的容差：10.7 相对 10 算出来是 6.999999999999992，
+        // 不给容差的话「正好 7%」永远不触发
+        const eps = 1e-9;
+        if (alert.pctDown !== undefined && chg <= -alert.pctDown + eps) return "pctDown";
+        if (alert.pctUp !== undefined && chg >= alert.pctUp - eps) return "pctUp";
+      }
+      const c0 = nOr(cost);
+      if (alert.back === true && c0 !== null && c0 > 0 && price >= c0) return "back";
       return null;
+    }
+
+    /** 提醒命中类型 → 行内小标签的文字 */
+    function alertTagText(kind) {
+      if (kind === "low") return T("alertLow");
+      if (kind === "high") return T("alertHigh");
+      if (kind === "pctUp") return T("alertPctUp");
+      if (kind === "pctDown") return T("alertPctDown");
+      if (kind === "back") return T("alertBack");
+      return "";
     }
 
     /**
@@ -2692,7 +2750,8 @@ window.__ModuleLoader__.load({
       // 每行先算好一份「行情 + 持仓 + 盈亏 + 周月均价 + 所属板块」，排序和渲染都读它
       const rows = list.map((q) => {
         const one = rowOf(q.code, "pos");
-        const r = { q, f: F(q), one, avg: avg[q.code], sector: sectors[q.code], ...pnlOf(q, one, today) };
+        const alert = rowOf(q.code, "alert");
+        const r = { q, f: F(q), one, alert, avg: avg[q.code], sector: sectors[q.code], ...pnlOf(q, one, today) };
         /**
          * 市值 = 份额 × 现价。
          *
@@ -2700,6 +2759,8 @@ window.__ModuleLoader__.load({
          * 用它算占比才是当前真实仓位。停牌或没填份额时为 null，显示「—」。
          */
         r.mv = r.shares === null || r.price === null ? null : r.price * r.shares;
+        // 这条提醒现在触发了没有：表格里要标出来，否则用户只看得见阈值看不见状态
+        r.hit = alertHit(alert, r.price, r.prev, r.cost);
         return r;
       });
       /**
@@ -2837,7 +2898,14 @@ window.__ModuleLoader__.load({
             h("span", { className: "skd-code" }, q.code),
             // 行情日期不是今天 → 明确标出来，别让昨天的涨幅冒充今天的盈亏
             it.stale
-              ? h("span", { className: "skd-tag skd-tag-stale", title: T("hintStale") }, T("staleTag")) : null)),
+              ? h("span", { className: "skd-tag skd-tag-stale", title: T("hintStale") }, T("staleTag")) : null,
+            // 提醒已经触发：标在名字旁边。只显示阈值不显示状态的话，
+            // 用户得自己拿现价和阈值比一遍才知道响过没有
+            it.hit
+              ? h("span", {
+                className: "skd-tag skd-tag-alert", "data-alert": it.hit,
+                title: T("hintAlertHit"),
+              }, alertTagText(it.hit)) : null)),
           // 持有标记列。空着不画东西，让 td:empty::after 补「—」，
           // 免得「未持有」和「没填过」在视觉上一样。
           watch ? h("td", { key: "held", className: "skd-heldcol" },
@@ -2888,8 +2956,39 @@ window.__ModuleLoader__.load({
               h("td", { key: "w", className: "skd-num skd-dim" }, ratioPct(it.weight)),
               h("td", { key: "tp", className: cls(todayPnl) }, money(todayPnl)),
               h("td", { key: "hp", className: cls(holdPnl) }, money(holdPnl)),
-              h("td", { key: "lo" }, cell(q.code, "alert", "low", "0.001")),
-              h("td", { key: "hi" }, cell(q.code, "alert", "high", "0.001")),
+              // 提醒两列：编辑时在阈值输入框下面补「跌幅 / 涨幅 / 回本」三个开关，
+              // 不另开新列 —— 一张表已经十六列，再加两列会把价格挤到需要横向滚动
+              h("td", { key: "lo" },
+                h("span", { className: "skd-alertcell" },
+                  editingCode === q.code
+                    ? h("span", { className: "skd-alerts" },
+                      h("span", { className: "skd-alert-k" }, T("alertLow")),
+                      cell(q.code, "alert", "low", "0.001"),
+                      h("span", { className: "skd-alert-k" }, T("alertPctDown")),
+                      cell(q.code, "alert", "pctDown", "0.5"))
+                    : cell(q.code, "alert", "low", "0.001"),
+                  it.alert?.pctDown !== undefined
+                    ? h("span", { className: "skd-alert-pct", title: T("hintAlertPct") }, `-${it.alert.pctDown}%`) : null)),
+              h("td", { key: "hi" },
+                h("span", { className: "skd-alertcell" },
+                  editingCode === q.code
+                    ? h("span", { className: "skd-alerts" },
+                      h("span", { className: "skd-alert-k" }, T("alertHigh")),
+                      cell(q.code, "alert", "high", "0.001"),
+                      h("span", { className: "skd-alert-k" }, T("alertPctUp")),
+                      cell(q.code, "alert", "pctUp", "0.5"),
+                      h("label", { className: "skd-todaybuy", title: T("hintAlertBack") },
+                        h("input", {
+                          type: "checkbox",
+                          checked: it.alert?.back === true,
+                          onChange: (e) => onChange?.("alert", q.code, "back", e.target.checked),
+                        }),
+                        T("alertBack")))
+                    : cell(q.code, "alert", "high", "0.001"),
+                  it.alert?.pctUp !== undefined
+                    ? h("span", { className: "skd-alert-pct", title: T("hintAlertPct") }, `+${it.alert.pctUp}%`) : null,
+                  it.alert?.back === true
+                    ? h("span", { className: "skd-alert-pct", title: T("hintAlertBack") }, T("alertBack")) : null)),
               // 行尾操作：只读时是「编辑 / 移除」，编辑这一行时换成「保存 / 取消」。
               // 编辑入口放行尾而不是卡片头，是为了让人一眼看出「我在改哪一只」——
               // 卡片头的按钮离具体的行太远，编辑态又整表生效，很容易改错行。
@@ -5150,12 +5249,16 @@ window.__ModuleLoader__.load({
           const price = nOr(F(q).price);
           if (price === null) continue;
           const was = alertMemo.current[q.code] ?? null;
-          const now = alertHit(a, price);
+          // 涨跌幅与回本要用到昨收和成本价：不从别处再读一遍，直接用同一条报价与持仓
+          const now = alertHit(a, price, nOr(F(q).prevClose), nOr(cur?.positions?.[q.code]?.cost));
           if (now && now !== was) {
             try {
-              // 写成两个字面量 T("…") 而不是三元：自检的「用了没声明」扫描只认字面量，
-              // 三元里的键名它看不见，会把这两个词条误报成多余的
-              const title = now === "low" ? T("notifyTitleLow") : T("notifyTitleHigh");
+              // 写成字面量 T("…") 而不是拼字符串：自检的「用了没声明」扫描只认字面量
+              const titles = {
+                low: T("notifyTitleLow"), high: T("notifyTitleHigh"),
+                pctUp: T("notifyTitleUp"), pctDown: T("notifyTitleDown"), back: T("notifyTitleBack"),
+              };
+              const title = titles[now] ?? T("notifyTitleHigh");
               new Notification(`${q.name ?? q.code} ${title}`, {
                 body: `${T("price")} ${num(price)}`,
                 tag: `stock-desk-${q.code}-${now}`,
@@ -5977,5 +6080,6 @@ window.__ModuleLoader__.load({
     };
   },
 });
+
 
 
