@@ -143,6 +143,16 @@ async function runOne(label, fx, paid) {
       check('回撤：事实表里没有 undefined', !/undefined/.test(text), '');
     }
   }
+  // 相似历史日：只能来自今天之前，且必须早于今天至少一个持有期
+  if (A.analog?.cases?.length) {
+    const today = day[day.length - 1]?.date;
+    const dates = A.analog.cases.map((c) => c.date);
+    check('相似日：都不是今天', dates.every((x) => x !== today), `${dates.join(',')} vs ${today}`);
+    check('相似日：按日期看都在今天之前', dates.every((x) => String(x) < String(today)), `${dates[0]} vs ${today}`);
+    const idx = A.analog.cases.map((c) => day.findIndex((k) => k.date === c.date));
+    check('相似日：每个案例之后都有足够 K 线', idx.every((i) => i >= 0 && i + A.analog.horizon < day.length), idx.join(','));
+    check('相似日：事实表里印了 AN.line', /AN\.line/.test(text), '');
+  }
   // 什么情况做什么：三行都在，价格就是决策层那两个价（一屏两个价是老毛病）
   if (A.playbook?.rows?.length) {
     const up = A.playbook.rows.find((r) => r.id === 'PB.up');

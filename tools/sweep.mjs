@@ -42,6 +42,7 @@ const SUITES = [
   ['test-voice', '语气与句式'],
   ['test-basedist', '到期分布'],
   ['test-playbook', '什么情况做什么'],
+  ['test-analog', '相似历史日'],
   ['test-doc', '文档一致'],
   ['test-e2e', '端到端'],
 ];

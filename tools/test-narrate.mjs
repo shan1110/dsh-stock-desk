@@ -1101,6 +1101,30 @@ check('提示词要求线与触发条件必须带数', SYSTEM_PROMPT.includes('K
   check("情况表：没有这张表时一个编号都不放行", !allowedIds(A).has("PB.up"), "");
 }
 
+// 相似的过去：案例编号放行，标签必须写「案例，不是概率」
+{
+  const A10 = {
+    levels: { items: [{ id: "S.lo20" }, { id: "R.ma20" }] },
+    rows: [{ id: "C2.1d", cond: "C2", horizon: 1, period: "day" }],
+    baselines: [{ id: "BASE.1d", horizon: 1, period: "day" }],
+    decision: {
+      close: 8.05, primaryHorizon: 10,
+      up: { id: "R.ma20", price: 8.35, pct: 3.7 }, down: { id: "K.stop", price: 7.72, pct: -4.1 },
+      ratio: 0.9, ev: { point: 0.05, low: -0.1, high: 0.2, beWin: 52 },
+      stance: { side: "hold", key: "hold" },
+      trees: [{ horizon: 10, n: 100, pUp: 45, pDown: 47, pFlat: 8, ciUp: [38, 52], ciDown: [40, 54], both: 0 }],
+    },
+    analog: { n: 1, horizon: 10, cases: [{ id: "AN.d0", date: "2024-01-18", close: 12.23, gap: 0.1, ret: -11.6, up: 0.7, down: -11.6 }] },
+    analogText: "最像的一天是 2024-01-18（12.23 元）…",
+  };
+  const ids10 = allowedIds(A10);
+  check("相似日：案例编号放行", ids10.has("AN.d0") && ids10.has("AN.line"), [...ids10].filter((x) => x.startsWith("AN.")).join(","));
+  const lab10 = idLabels(A10);
+  check("相似日：标签带日期与之后的涨跌", /2024-01-18/.test(lab10.get("AN.d0") ?? "") && /-11.6%/.test(lab10.get("AN.d0") ?? ""), lab10.get("AN.d0"));
+  check("相似日：标签里写明不是概率", /不是概率/.test(lab10.get("AN.d0") ?? ""), "");
+  check("相似日：没有案例时一个都不放行", !allowedIds(A).has("AN.d0"), "");
+}
+
 console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);
 process.exit(fail ? 1 : 0);
 

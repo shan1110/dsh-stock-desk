@@ -982,6 +982,25 @@ pctConsistency();
   check("情况表：没有这张表时整节不出现", !/【什么情况做什么】/.test(noPb), "");
 }
 
+// 相似的过去：案例、不许当成概率
+{
+  const A = stockA();
+  A.analog = {
+    n: 2, horizon: 10, medianRet: -2.9, upShare: 50,
+    cases: [
+      { id: "AN.d0", date: "2024-01-18", close: 12.23, gap: 0.1, ret: -11.6, up: 0.7, down: -11.6 },
+      { id: "AN.d1", date: "2023-03-10", close: 13.09, gap: 0.2, ret: 8.5, up: 8.5, down: -2.2 },
+    ],
+  };
+  A.analogText = "最像的一天是 2024-01-18（12.23 元）：之后 10 个交易日收在 -11.6%。这是案例，不是概率。";
+  const text = renderFacts(A).join("\n");
+  check("相似：事实表里有这一节", /【类似的过去】/.test(text), "");
+  check("相似：两个案例各一行", text.includes("AN.d0") && text.includes("AN.d1"), "");
+  check("相似：写明之后几日的收盘与最深", /收 -11.6%、盘中最多 \+0.7%、最深 -11.6%/.test(text), "");
+  check("相似：明确写「案例，不是概率」", /案例，不是概率/.test(text), "");
+  check("相似：没有案例时整节不出现", !/【类似的过去】/.test(renderFacts(stockA()).join("\n")), "");
+}
+
 console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);
 process.exit(fail ? 1 : 0);
 
