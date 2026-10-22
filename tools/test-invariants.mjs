@@ -77,7 +77,57 @@ for (const f of picked) {
   }
 }
 
-console.log(`跑了 ${cases} 个用例（空仓 + 持仓），完全自洽 ${clean} 个\n`);
+// ── 付费档也要跑：免费档只有价位，付费档才会印出 IV.* / BUY.* / PD.* 这些编号，
+//    白名单漏放行只在付费档暴露（实测 601127 漏了 6 个）。
+const PAID_CASES = [
+  { code: 'sz002739', fixture: 'tools/fixtures/sz002739.json' },
+  { code: 'sh600519', fixture: 'tools/fixtures/sh600519.json' },
+  { code: 'sh601127', fixture: 'tools/fixtures/paid/sh601127.json', lite: 'tools/fixtures/lite/sh601127.json' },
+];
+for (const pc of PAID_CASES) {
+  if (!existsSync(pc.fixture)) continue;
+  const snap = JSON.parse(readFileSync(pc.fixture, 'utf8'));
+  let day; let week; let index;
+  if (pc.lite) {
+    if (!existsSync(pc.lite)) continue;
+    const l = JSON.parse(readFileSync(pc.lite, 'utf8'));
+    day = l.day; week = l.week; index = l.index;
+  } else {
+    day = snap.day?.candles ?? snap.day;
+    week = snap.week?.candles ?? snap.week;
+    index = snap.index?.candles ?? snap.index;
+  }
+  const paid = snap.paid?.data ?? snap.paid ?? (snap.valuation || snap.fin ? snap : null);
+  if (!paid || !Array.isArray(day) || !day.length) continue;
+  const market = {
+    async kline(c, o = {}) {
+      if (c === INDEX_CODE) return { ok: true, candles: index ?? [], deepOk: true };
+      if (o.period === 'week') return { ok: true, candles: week ?? [] };
+      return { ok: true, candles: day, deepOk: true };
+    },
+    async session() { return { open: true }; },
+    async overview() { return null; },
+  };
+  const store = {
+    async load() { return { investoday: { enabled: true, apiKey: 'fixture' }, positions: {} }; },
+    async save() {},
+  };
+  let r;
+  try {
+    // eslint-disable-next-line no-await-in-loop
+    r = await collectAnalysis({ market, store, ivSnapshot: async () => ({ ok: true, data: paid, quota: 0, cached: true }) }, pc.code, { paid: true });
+  } catch (e) {
+    violations.push({ code: pc.code, held: false, code2: 'THROW', msg: `付费档：${e.message}` });
+    continue;
+  }
+  if (!r.ok) { violations.push({ code: pc.code, held: false, code2: 'NOT_OK', msg: `付费档：${r.error}` }); continue; }
+  cases++;
+  const bad = auditAnalysis(r.data) ?? [];
+  if (!bad.length) clean++;
+  else for (const b of bad) violations.push({ code: `${pc.code}（付费）`, held: false, code2: b.code, msg: b.msg });
+}
+
+console.log(`跑了 ${cases} 个用例（空仓 + 持仓 + 付费），完全自洽 ${clean} 个\n`);
 
 if (!violations.length) {
   console.log('没有违反项。');
