@@ -862,8 +862,35 @@ const ids = allowedIds(A);
 
 
 
+// ------------------------------------------------ 提示词：骨架跟着动作走
+{
+  const P = (side) => buildPrompt('【事实表】X', side ? { side } : {});
+  const marks = {
+    wait: '什么情况下你会改口',
+    build: '分几笔、第一笔多少',
+    add: '加多少、加在哪',
+    hold: '拿着别动',
+    trim: '减多少、之后怎么办',
+    exit: '什么价格重新站回来',
+  };
+  check('六种动作各有自己的回答要点', Object.values(marks).every((m) => Object.keys(marks).some((s) => P(s).includes(m))));
+  for (const [side, m] of Object.entries(marks)) {
+    check(`「${side}」时要点里必须出现它那一句`, P(side).includes(m), P(side).slice(P(side).indexOf('【今天这个局面】'), 80));
+    // 要点之间不能互相串：串了等于还是同一份骨架
+    const others = Object.entries(marks).filter(([s]) => s !== side).map(([, x]) => x);
+    check(`「${side}」的要点不掺别种动作的话`, !others.some((x) => P(side).includes(x)));
+  }
+  check('不传动作时退回通用骨架（老调用方不受影响）', !P(null).includes('【今天这个局面】'));
+  check('无论如何都带上「可执行」那三条', P('wait').includes('第一个词必须是动作本身')
+    && P('wait').includes('只给**一个**改口条件') && P('wait').includes('不许出现「可能」'));
+  check('要点排在输出结构之前', P('build').indexOf('【今天这个局面】') < P('build').indexOf('请按下面的 JSON 结构'));
+  check('未知动作不会让提示词缺东西', P('nonsense').includes('请按下面的 JSON 结构') && !P('nonsense').includes('【今天这个局面】'));
+}
+
 console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);
 process.exit(fail ? 1 : 0);
+
+
 
 
 
