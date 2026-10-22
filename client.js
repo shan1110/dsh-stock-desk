@@ -359,6 +359,7 @@ window.__ModuleLoader__.load({
       decHeld: "你有这只票：上面的动作是对已有仓位说的。",
       decEmpty: "你没有这只票：上面的动作是「要不要建仓」说的。",
       decVeto: "全样本算出来是正，但当前大盘档位下是负的，所以结论降了一档。",
+      decHzDiff: "换持有期结论会变：",
       scTitle: "三种走法与概率",
       hintSc: "把「上方多少、下方多少」这两个距离套到历史上每一个收盘价上，看那一天之后先碰到哪一边。非重叠取样，所以样本量比 K 线根数少。",
       scUp: "先到上方",
@@ -897,6 +898,7 @@ window.__ModuleLoader__.load({
       decHeld: "You hold this stock: the action above is about the existing position.",
       decEmpty: "You do not hold this stock: the action above is about whether to build one.",
       decVeto: "Positive on the full sample, negative in the current market bucket, so the call was downgraded one step.",
+      decHzDiff: "The call changes with the holding period:",
       scTitle: "Three paths and their odds",
       hintSc: "The current up and down distances are applied to every historical close, counting which side was touched first. Windows do not overlap, so n is smaller than the bar count.",
       scUp: "High first",
@@ -4432,7 +4434,18 @@ window.__ModuleLoader__.load({
               ? `${x.sizing.maxPositionPct}%${Number.isFinite(x.sizing?.regimeScale) && x.sizing.regimeScale < 1 ? `（${T("decSizeDisc")} ${x.sizing.regimeScale}×）` : ""}`
               : "—", "", "d6"),
           h("div", { className: "skd-meta" }, x.position?.held ? T("decHeld") : T("decEmpty")),
-          x.regime?.veto ? h("div", { className: "skd-meta" }, T("decVeto")) : null);
+          x.regime?.veto ? h("div", { className: "skd-meta" }, T("decVeto")) : null,
+          // 三档持有期结论不一致时点出来：不点的话，做三天的人和做两个月的人
+          // 看到的是同一句「暂时不动手」，而这两个人的答案其实不同。
+          // 一致时不画 —— 三个一样的词并排放着只是噪音。
+          (() => {
+            const rows = Array.isArray(x.byHorizon) ? x.byHorizon.filter((s) => s?.ok) : [];
+            if (rows.length < 2) return null;
+            const same = rows.every((s) => s.stance?.side === rows[0].stance?.side);
+            if (same) return null;
+            return h("div", { className: "skd-meta skd-hzdiff", "data-hzdiff": "1" },
+              `${T("decHzDiff")}${rows.map((s) => `${s.horizon}${T("unitD")} ${WORD[s.stance?.side] ?? s.stance?.side}`).join("　")}`);
+          })());
       })() : null;
 
       /**
@@ -6892,6 +6905,7 @@ window.__ModuleLoader__.load({
     };
   },
 });
+
 
 
 

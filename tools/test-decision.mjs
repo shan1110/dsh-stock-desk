@@ -230,6 +230,14 @@ console.log('\n【11】总装：大盘分档不足 MIN_REGIME_N 时不参与结�
   check('分档只能降档：没有否决时结论不受影响', d.regime.veto === false || d.stance.key.endsWith('regime'),
     `${d.regime.veto}/${d.stance.key}`);
   check('MIN_TREE_N 是整棵树的门槛', d.trees.every((t) => t.ok === (t.n >= MIN_TREE_N)));
+  // 三档持有期各一条结论：顶层结论必须等于默认那一档，否则界面与文字会各说一套
+  const byHz = d.byHorizon ?? [];
+  check('每档都有一条结论', byHz.length === d.horizons.length && byHz.every((x) => x.stance?.key), String(byHz.length));
+  const hp = byHz.find((x) => x.isPrimary) ?? null;
+  check('默认那一档的结论与顶层一致', Boolean(hp) && hp.stance.key === d.stance.key, `${hp?.stance?.key} vs ${d.stance.key}`);
+  check('默认那一档的期望与顶层一致', Boolean(hp) && hp.ev.point === d.ev.point, `${hp?.ev?.point} vs ${d.ev.point}`);
+  check('每档都带自己的样本量与平衡胜率', byHz.every((x) => Number.isFinite(x.n) && Number.isFinite(x.ev.beWin)),
+    byHz.map((x) => `${x.horizon}:${x.n}/${x.ev.beWin}`).join(' '));
   // 大盘折扣：只在「建仓 + 分档够用 + 两边期望都为正」时才算，算出来必须是「只缩不放、下限一半」
   check('建仓且分档够用时期望比换算成折扣', d.sizing.regimeScale === null
     || (d.sizing.regimeScale >= 0.5 && d.sizing.regimeScale <= 1), String(d.sizing.regimeScale));

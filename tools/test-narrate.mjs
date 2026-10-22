@@ -97,9 +97,28 @@ const ids = allowedIds(A);
     check('提示词写明折扣是「可以买但仓要小」，不许说成「别买」',
       SYSTEM_PROMPT.includes('DEC.sizeWhy') && SYSTEM_PROMPT.includes('可以买，但仓要小'));
   }
-  check('提示词写明折扣是「可以买但仓要小」，不许说成「别买」',
-    SYSTEM_PROMPT.includes('DEC.sizeWhy') && SYSTEM_PROMPT.includes('可以买，但仓要小'));
   check('没有决策数据时这些编号一个都不放行', !allowedIds(A).has('DEC.ev') && !allowedIds(A).has('SC.up'));
+
+  // 三档持有期：不一致时必须点出来，一致时一句话带过
+  {
+    const HZ = [
+      { horizon: 5, ok: true, n: 155, isPrimary: false, ev: { point: -0.06, low: -0.1, high: -0.02, beWin: 52 }, stance: { side: 'wait', key: 'wait-ev' } },
+      { horizon: 10, ok: true, n: 77, isPrimary: true, ev: { point: 0.01, low: -0.1, high: 0.2, beWin: 56 }, stance: { side: 'wait', key: 'wait-regime' } },
+      { horizon: 20, ok: true, n: 38, isPrimary: false, ev: { point: 0.04, low: -0.1, high: 0.3, beWin: 55 }, stance: { side: 'build-trial', key: 'build-thin' } },
+    ];
+    const A5 = { ...A4, decision: { ...D, byHorizon: HZ } };
+    check('三档都算出来时放行 DEC.byHz', allowedIds(A5).has('DEC.byHz'));
+    const lb = idLabels(A5).get('DEC.byHz') ?? '';
+    check('标签说清不一致并点出默认档', /三档结论不一致/.test(lb) && /10 日档等（默认）/.test(lb), lb);
+    check('标签给出三档各自的结论词', /5 日档等/.test(lb) && /20 日档小仓试/.test(lb), lb);
+    const same = idLabels({ ...A4, decision: { ...D, byHorizon: HZ.map((h) => ({ ...h, stance: { side: 'wait', key: 'wait-ev' } })) } }).get('DEC.byHz') ?? '';
+    check('一致时说「一致」且不解释频率', /三档结论一致/.test(same) && !/频率/.test(same), same);
+    check('只有一档算出来时不放行',
+      !allowedIds({ ...A4, decision: { ...D, byHorizon: [HZ[1]] } }).has('DEC.byHz'));
+    check('没有 byHorizon 时不放行（老快照兼容）', !allowedIds(A4).has('DEC.byHz'));
+    check('提示词要求三档不一致必须说出来',
+      SYSTEM_PROMPT.includes('DEC.byHz') && SYSTEM_PROMPT.includes('三档不一致时必须把不一致说出来'));
+  }
 
   const lbl = idLabels(A4);
   check('DEC.action 渲染成带引号的动作词', lbl.get('DEC.action') === '「暂时不动手」', lbl.get('DEC.action'));

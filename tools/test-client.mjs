@@ -3713,6 +3713,33 @@ console.log('\n【价格提醒】命中判定与交易时段门禁\n');
       const t3 = JSON.stringify(m3.tree);
       check('仓位行用的是折后数字（不是折前）', t3.includes('15.5%') && !t3.includes('20.6%'), '');
       check('仓位行标出「已按大盘缩」', t3.includes('已按大盘缩') && t3.includes('0.75'), '');
+
+      // 三档持有期结论不一致时点出来；一致时不画（三个一样的词只是噪音）
+      const HZ = [
+        { horizon: 5, ok: true, n: 155, isPrimary: false, ev: { point: -0.06, beWin: 52 }, stance: { side: 'wait' } },
+        { horizon: 10, ok: true, n: 77, isPrimary: true, ev: { point: 0.01, beWin: 56 }, stance: { side: 'wait' } },
+        { horizon: 20, ok: true, n: 38, isPrimary: false, ev: { point: 0.04, beWin: 55 }, stance: { side: 'build-trial' } },
+      ];
+      globalThis.fetch = async (url) => {
+        const payload = String(url).includes('/narrate')
+          ? { narration: { summary: '测试摘要' } }
+          : { ...MIN_ANA, decision: { ...DEC, byHorizon: HZ } };
+        return { ok: true, status: 200, json: async () => ({ ok: true, data: payload }) };
+      };
+      const m4 = await globalThis.__mountLive(entry, 'CanAdd', { code: 'sz002739', autoOpen: true });
+      const diffRow = m4.all((n) => n.props?.['data-hzdiff'] === '1');
+      check('三档结论不一致时画一行', diffRow.length === 1, String(diffRow.length));
+      const t4 = JSON.stringify(m4.tree);
+      check('这一行把三档的结论词都写出来', t4.includes('换持有期结论会变') && /5日/.test(t4) && /20日/.test(t4), '');
+      // 一致时那一行不该出现
+      globalThis.fetch = async (url) => {
+        const payload = String(url).includes('/narrate')
+          ? { narration: { summary: '测试摘要' } }
+          : { ...MIN_ANA, decision: { ...DEC, byHorizon: HZ.map((h) => ({ ...h, stance: { side: 'wait' } })) } };
+        return { ok: true, status: 200, json: async () => ({ ok: true, data: payload }) };
+      };
+      const m5 = await globalThis.__mountLive(entry, 'CanAdd', { code: 'sz002739', autoOpen: true });
+      check('三档结论一致时不画', m5.all((n) => n.props?.['data-hzdiff'] === '1').length === 0, '');
     } finally { globalThis.fetch = oldFetch; }
   }
 }

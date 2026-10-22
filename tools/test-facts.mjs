@@ -389,6 +389,36 @@ console.log('\n== 大盘折扣：仓位那一行只说一个数，折扣单独�
   check('折扣为 1（只缩不放）时也不出这一行', !L4.some((x) => /DEC\.sizeWhy/.test(x)), '');
 }
 
+console.log('\n== 三档持有期各自的结论：不一致时必须点出来');
+{
+  const hz = (side, ev, n, isPrimary, horizon, extra = {}) => ({ horizon, ok: true, n, isPrimary, ev: { point: ev, low: ev, high: ev, beWin: 50 }, stance: { side, key: 'k' }, ...extra });
+  const mk = (rows) => {
+    const A = stockA();
+    A.decision = { ...A.decision, byHorizon: rows };
+    return A;
+  };
+  const diff = renderFacts(mk([hz('wait', -0.06, 155, false, 5), hz('wait', 0.01, 77, true, 10, { regimeVeto: true }), hz('build-trial', 0.04, 38, false, 20)]));
+  const l = diff.find((x) => /DEC\.byHz/.test(x)) ?? '';
+  check('三档不一致时明说不一致', /三档持有期结论不一致/.test(l), l.slice(0, 40));
+  check('三档各给结论词、期望、样本数', /5 日档「等」/.test(l) && /20 日档「小仓试」/.test(l) && /155 次/.test(l) && /-0\.06 R/.test(l), '');
+  check('默认那一档标出来', /默认按这一档说/.test(l), '');
+  // 默认档被否决时不复读：紧接着的 DEC.veto 已经说了同一件事
+  check('默认档被否决时不在这行复读', !/大盘弱档下被否决/.test(l), '');
+  const diff2 = renderFacts(mk([hz('wait', -0.06, 155, false, 5, { regimeVeto: true }), hz('wait', 0.01, 77, true, 10), hz('wait', 0.04, 38, false, 20)]));
+  const l3 = diff2.find((x) => /DEC\.byHz/.test(x)) ?? '';
+  check('非默认档被否决时要说清原因（否则「期望为正却让等」很怪）', /5 日档「等」.*大盘弱档下被否决/.test(l3), l3.slice(0, 60));
+  check('说清差别只来自频率、价位是同一组', /价位是同一组/.test(l) && /含金量/.test(l), '');
+
+  const same = renderFacts(mk([hz('wait', -0.06, 155, false, 5), hz('wait', -0.06, 77, true, 10), hz('wait', -0.07, 38, false, 20)]));
+  const l2 = same.find((x) => /DEC\.byHz/.test(x)) ?? '';
+  check('三档一致时一句话带过', /三档持有期结论一致/.test(l2) && !/价位是同一组/.test(l2), l2.slice(0, 40));
+
+  const one = renderFacts(mk([hz('wait', -0.06, 155, true, 5)]));
+  check('只有一档算出来时不画这一行', !one.some((x) => /DEC\.byHz/.test(x)), '');
+  const none = renderFacts(mk([]));
+  check('老快照没有 byHorizon 时不画（兼容）', !none.some((x) => /DEC\.byHz/.test(x)), '');
+}
+
 console.log('\n== 个股：算不出决策时');
 {
   const A = stockA();
