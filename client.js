@@ -185,8 +185,8 @@ window.__ModuleLoader__.load({
       holdingsEditing: "这一行正在编辑：改完点「保存」才生效，点「取消」全部丢弃。",
       analyzeFree: "免费分析",
       analyzePaid: "付费分析",
-      analyzeFreeHint: "只用本站数据（行情、K 线、形态统计、位置、大盘、量化引擎），不取今日投资，0 额度。估值、机构预期、资金、公告、财务体检这一档没有。",
-      analyzePaidHint: "加上今日投资的估值分位、机构预期、资金筹码、公告、财务体检与买卖点下限，一次约 73 次额度（≈¥0.21）；当天已经取过则命中缓存，0 额度。",
+      analyzeFreeHint: "只用本站数据（行情、K 线、形态统计、位置、大盘、量化引擎），不取今日投资，0 额度。估值、机构预期、资金、公告、财务体检、那只票相对参照的四维得分这一档没有。",
+      analyzePaidHint: "加上今日投资的估值分位、机构预期、资金筹码、公告、财务体检与买卖点下限，还有只有它给得出的「个股诊断四维得分」（这只票相对参照在同行里算强还是弱），一次约 73 次额度（≈¥0.21）；当天已经取过则命中缓存，0 额度。",
       anaModeFree: "免费档",
       anaModePaid: "付费档",
       anaModePaidCached: "付费档 · 命中缓存",
@@ -219,7 +219,7 @@ window.__ModuleLoader__.load({
       narrRetry: "重新生成",
       narrRefetch: "重新取数",
       narrRefetchHint: "忽略今日已经缓存的取数结果，重新向数据商取一次（约 73 次额度，≈¥0.21），并重新生成解读。数据看着不对时再用。",
-      narrFreeNote: "这一档是免费分析：只用了本站行情与历史统计，没有买估值、机构预期、资金、公告、财务体检。所以「贵不贵」「机构怎么看」「有没有雷」这类问题会答「数据不够」—— 想要答案，点「付费分析」。",
+      narrFreeNote: "这一档是免费分析：只用了本站行情与历史统计，没有买估值、机构预期、资金、公告、财务体检，也没有那只票相对参照的四维得分。所以「贵不贵」「机构怎么看」「有没有雷」这类问题会答「数据不够」—— 想要答案，点「付费分析」。",
       narrLoading: "正在生成…（十几秒）",
       narrNoModel: "当前 profile 没有配置默认模型，无法生成",
       narrFailed: "生成失败",
@@ -705,8 +705,8 @@ window.__ModuleLoader__.load({
       holdingsEditing: "Editing this row: nothing is saved until you press Save.",
       analyzeFree: "Free analysis",
       analyzePaid: "Paid analysis",
-      analyzeFreeHint: "Local data only (quotes, bars, pattern stats, levels, market, quant engine). No Investoday call, 0 credits. Valuation, consensus, flows, filings and financial checks are not included.",
-      analyzePaidHint: "Adds Investoday valuation percentiles, consensus, flows, filings, financial checks and the buy/sell floors. ~49 credits (≈¥0.14) once; 0 when today's cache is already warm.",
+      analyzeFreeHint: "Local data only (quotes, bars, pattern stats, levels, market, quant engine). No Investoday call, 0 credits. Valuation, consensus, flows, filings, financial checks and the relative scorecard are not in this tier.",
+      analyzePaidHint: "Adds Investoday valuation percentiles, consensus, flows, filings, financial checks, the buy/sell floors, and the four-dimension scorecard (how this stock ranks against its reference) that only they provide. ~73 credits (≈¥0.21) once; 0 when today's cache is already warm.",
       anaModeFree: "Free",
       anaModePaid: "Paid",
       anaModePaidCached: "Paid · cached",
@@ -6791,6 +6791,8 @@ window.__ModuleLoader__.load({
     };
   },
 });
+
+
 
 
 
