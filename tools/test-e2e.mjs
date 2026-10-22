@@ -102,6 +102,10 @@ async function runOne(label, fx, paid) {
         !nowRow || !Number.isFinite(A.decision?.ev?.point)
           || Math.abs(nowRow.ev - A.decision.ev.point) < 0.005,
         `${nowRow?.ev} vs ${A.decision?.ev?.point}`);
+      const hzMain = A.hz?.rows?.find((x) => x.isPrimary);
+      check('持有期里主档那一行 = 结论的期望',
+        !hzMain || !Number.isFinite(A.decision?.ev?.point) || Math.abs(hzMain.ev - A.decision.ev.point) < 0.005,
+        `${hzMain?.ev} vs ${A.decision?.ev?.point}`);
       check('阶梯里「现价」那一行的样本数 = 结论里的样本数',
         !nowRow || nowRow.n === A.decision?.trees?.find((t) => t.horizon === A.decision.primaryHorizon)?.n,
         `${nowRow?.n} vs ${A.decision?.trees?.find((t) => t.horizon === A.decision.primaryHorizon)?.n}`);

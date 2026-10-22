@@ -867,6 +867,30 @@ pctConsistency();
   check("阶梯：止损与目标写明固定不动", /止损与目标固定不动/.test(text), "");
 }
 
+// 换个持有期：三档都印出来，且结论那一列是人话
+{
+  const A = stockA();
+  A.hz = {
+    rows: [
+      { horizon: 5, label: "五天", isPrimary: false, side: "build", key: "build", ev: 0.12, low: 0.03, n: 408, enough: true, grade: "build", actionable: true },
+      { horizon: 10, label: "十天", isPrimary: true, side: "wait", key: "wait-ev", ev: -0.03, low: -0.15, n: 204, enough: true, grade: "none", actionable: false },
+      { horizon: 20, label: "二十天", isPrimary: false, side: "wait", key: "wait-ev", ev: null, low: null, n: 4, enough: false, grade: "thin", actionable: false },
+    ],
+    alt: { horizon: 5 }, primaryWait: true, tried: 3, primary: { horizon: 10, label: "十天" },
+  };
+  A.hzText = "三档都算过：十天这一档不划算，五天这一档区间下沿是正的 —— 也就是说这只票只值得做短的";
+  const text = renderFacts(A).join("\n");
+  check("持有期：事实表里有这一节", text.includes("【换个持有期】"), "");
+  check("持有期：三档各印一行", text.includes("HZ.5") && text.includes("HZ.10") && text.includes("HZ.20"), "");
+  check("持有期：结论那一列写人话，不写 wait", !/HZ\.10\s+十天\s+wait/.test(text) && /HZ\.10\s+十天\s+等/.test(text), "");
+  check("持有期：标出当前这一档", /当前这一档/.test(text), "");
+  check("持有期：区间下沿为正的那一档被标成「可上标准仓」", /区间下沿为正（可上标准仓）/.test(text), "");
+  check("持有期：样本不足的一档写明样本不足", /HZ\.20[^\n]*样本不足/.test(text), "");
+  check("持有期：算不出来的数印「—」，不印 0", /HZ\.20\s+二十天\s+等\s+—/.test(text), "");
+  check("持有期：一句话结论在场", text.includes("HZ.line"), "");
+  check("持有期：写明三档都试过、挑档本身是一次选择", /三档都算过，挑哪一档本身就是一次选择/.test(text), "");
+}
+
 console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);
 process.exit(fail ? 1 : 0);
 

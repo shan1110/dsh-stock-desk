@@ -14,6 +14,7 @@ import {
 } from '../lib/decision.js';
 import { riskEvent, RISK_ANN_DAYS, HARD_RISK_KINDS } from '../lib/risk.js';
 import { entryLadder, ladderLine } from '../lib/ladder.js';
+import { horizonView, horizonLine } from '../lib/hzview.js';
 
 let pass = 0, fail = 0;
 const check = (name, cond, extra = '') => {
@@ -462,6 +463,56 @@ console.log('\n【弱档里再切一刀】相对大盘强度');
   check("阶梯：样本不够的一档不能自称划算", !/这个价本身是划算的/.test(ladderLine(notEnough, 8.04)), ladderLine(notEnough, 8.04));
   const empty = ladderLine({ rows: [] }, close);
   check("阶梯：没有候选价位时不给结论", empty === null, String(empty));
+}
+
+// ------------------------------------------------ 换个持有期
+//
+// 三档在决策层内部一直都有结论，但屏幕上只按一档说。这一块的职责是：主口径不能做时，
+// 找出「换一档就能做」的那一档 —— 并且说清这是三档都试过之后挑出来的。
+{
+  const row = (horizon, side, ev, low, n, isPrimary = false) => ({
+    horizon, ok: n >= 12, n, isPrimary, stance: { side, key: side }, ev: { point: ev, low, high: null, beWin: null },
+  });
+  // 十天不划算、五天区间下沿为正 → 这只票只值得做短的
+  const short = horizonView({ byHorizon: [row(5, "build", 0.12, 0.03, 408), row(10, "wait", -0.03, -0.15, 204, true), row(20, "wait", -0.06, -0.24, 102)] });
+  check("持有期：主口径是「等」时，去找能做的那一档", short.alt?.horizon === 5, JSON.stringify(short.alt));
+  check("持有期：下沿为正的那一档判为「可上标准仓」", short.alt?.grade === "build", String(short.alt?.grade));
+  check("持有期：主口径不能做这件事被标出来", short.primaryWait === true, String(short.primaryWait));
+  check("持有期：挑出的是更短的一档", short.alt.horizon < 10, String(short.alt.horizon));
+  check("持有期：句子说清「只值得做短的」，并带上代价",
+    /只值得做短的/.test(horizonLine(short)) && /进出更多次/.test(horizonLine(short)), horizonLine(short));
+  check("持有期：句子先交代「三档都算过」", /三档都算过/.test(horizonLine(short)), horizonLine(short));
+
+  // 只有点估计为正、区间下沿为负 → 仍然算「能做」，但只能小仓试（与决策层的 build-trial 同一档）
+  const thin = horizonView({ byHorizon: [row(5, "build", 0.19, -0.16, 408), row(10, "wait", -0.03, -0.15, 204, true)] });
+  check("持有期：只有点估计为正的一档判为「只能小仓试」", thin.alt?.grade === "trial", String(thin.alt?.grade));
+  check("持有期：这一支的句子明说「只配小仓试」", /只配小仓试/.test(horizonLine(thin)), horizonLine(thin));
+  check("持有期：句子不会把「小仓试」说成「有优势」", !/有优势/.test(horizonLine(thin)), horizonLine(thin));
+  // 三档点估计都为负 → 换档位救不了
+  const dead = horizonView({ byHorizon: [row(5, "wait", -0.11, -0.2, 408), row(10, "wait", -0.03, -0.15, 204, true), row(20, "wait", -0.06, -0.24, 102)] });
+  check("持有期：三档都为负时没有能做的一档", dead.alt === null, JSON.stringify(dead.alt));
+  check("持有期：三档都为负时说「换档位救不了」", /换档位救不了/.test(horizonLine(dead)), horizonLine(dead));
+
+  // 主口径本身就能做 → 不去挑别的档（否则就是在鼓励挑好看的数）
+  const ok = horizonView({ byHorizon: [row(5, "build", 0.3, 0.2, 408), row(10, "build", 0.12, 0.04, 204, true)] });
+  check("持有期：主口径能做时不去挑别的档", ok.alt === null, JSON.stringify(ok.alt));
+  check("持有期：主口径能做时句子明说不需要换档", /不需要靠换档位去找理由/.test(horizonLine(ok)), horizonLine(ok));
+  check("持有期：主口径能做时也交代是标准仓还是小仓", /配得上标准仓|只配小仓试/.test(horizonLine(ok)), horizonLine(ok));
+
+  // 反过来：更长的一档能做
+  const longer = horizonView({ byHorizon: [row(5, "wait", -0.2, -0.3, 408), row(10, "wait", -0.03, -0.15, 204, true), row(20, "build", 0.25, 0.08, 102)] });
+  check("持有期：更长的一档能做时也能指出来", longer.alt?.horizon === 20, String(longer.alt?.horizon));
+  check("持有期：这一支的代价写的是资金占用", /占用的资金/.test(horizonLine(longer)), horizonLine(longer));
+
+  // 持有侧：加仓也属于「买方向」
+  const held = horizonView({ byHorizon: [row(5, "add", 0.2, 0.05, 408), row(10, "hold", -0.01, -0.1, 204, true)] });
+  check("持有期：加仓也算能做的一档", held.alt?.horizon === 5, String(held.alt?.horizon));
+
+  // 样本不足的一档不能自称能做
+  const few = horizonView({ byHorizon: [row(5, "build", 0.4, 0.2, 5), row(10, "wait", -0.03, -0.15, 204, true)] });
+  check("持有期：样本不足的一档判为「样本不足」", few.rows[0].grade === "thin", String(few.rows[0].grade));
+  check("持有期：样本不足的一档不算能做", few.alt === null, JSON.stringify(few.alt));
+  check("持有期：空输入返回空", horizonView({}) === null && horizonView(null) === null, "");
 }
 
 console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);

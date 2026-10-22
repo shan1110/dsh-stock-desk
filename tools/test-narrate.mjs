@@ -1033,6 +1033,29 @@ check('提示词要求线与触发条件必须带数', SYSTEM_PROMPT.includes('K
   check('未知动作不会让提示词缺东西', P('nonsense').includes('请按下面的 JSON 结构') && !P('nonsense').includes('【今天这个局面】'));
 }
 
+// 持有期与阶梯的编号：引用了要被放行，没引用也不能报错
+{
+  const A = {
+    ladder: { rows: [{ id: "now", price: 8.04, ratio: 0.89, ev: -0.03, evLow: -0.15, n: 204, enough: true }, { id: "S.atr1", price: 7.78, ratio: 6.33, ev: 0.19, evLow: -0.16, n: 204, enough: true, skipped: null }], best: null, stop: 7.69, target: 8.35 },
+    ladderText: "试过的 2 个价位里没有一个能让期望的区间下沿转正",
+    hz: {
+      rows: [
+        { horizon: 5, label: "五天", isPrimary: false, side: "build", ev: 0.12, low: 0.03, n: 408, enough: true, actionable: true },
+        { horizon: 10, label: "十天", isPrimary: true, side: "wait", ev: -0.03, low: -0.15, n: 204, enough: true, actionable: false },
+      ],
+      alt: { horizon: 5 }, primaryWait: true, tried: 3, primary: { horizon: 10, label: "十天" },
+    },
+    hzText: "三档都算过：十天这一档不划算，五天这一档区间下沿是正的",
+  };
+  const ids = allowedIds(A);
+  check("编号：持有期三档都放行", ids.has("HZ.5") && ids.has("HZ.10"), [...ids].filter((x) => x.startsWith("HZ")).join(","));
+  check("编号：持有期结论句放行", ids.has("HZ.line"), "");
+  check("编号：阶梯每一档放行", ids.has("LD.now") && (ids.has("LD.S.atr1") || ids.has("LD.S.lo20")), [...ids].filter((x) => x.startsWith("LD")).join(","));
+  const labels = idLabels(A);
+  check("标签：持有期那一行带自己的样本与下沿", /五天这一档/.test(labels.get("HZ.5") ?? "") && /408/.test(labels.get("HZ.5") ?? ""), labels.get("HZ.5"));
+  check("标签：阶梯那一行带赔率与区间下沿", /8\.04/.test(labels.get("LD.now") ?? "") && /0\.89:1/.test(labels.get("LD.now") ?? ""), labels.get("LD.now"));
+}
+
 console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);
 process.exit(fail ? 1 : 0);
 
