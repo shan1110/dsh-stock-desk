@@ -3155,8 +3155,10 @@ console.log('\n【价格提醒】命中判定与交易时段门禁\n');
     renamedGroups(groups, 'g1', '   ') === null, String(renamedGroups(groups, 'g1', '   ')));
   check('名字过长截到 16 字',
     renamedGroups(groups, 'g2', '一二三四五六七八九十一二三四五六七八')?.[2]?.name.length === 16, '');
-  check('界面上有改名入口与回车保存', /"data-renamegroup"/.test(SRC) && /hintRename/.test(SRC)
-    && /e\.key === "Enter"\) renameGroup/.test(SRC), '');
+  check('改名走双击，不再单独给按钮',
+    /onDoubleClick: \(\) => \{ setRenaming\(g\.id\)/.test(SRC) && !/data-renamegroup/.test(SRC), '');
+  check('回车保存、Esc 放弃写在输入框里', /e\.key === "Enter"\) renameGroup/.test(SRC)
+    && /e\.key === "Escape"\) setRenaming\(null\)/.test(SRC), '');
 }
 
 // ---- 键盘导航：方向键在行间移动 ------------------------------------------

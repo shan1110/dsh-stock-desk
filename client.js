@@ -435,8 +435,8 @@ window.__ModuleLoader__.load({
       delGroupWatch: "自选分组不能删：药丸和持仓合计都按它找",
       hintNewGroup: "建一个空分组；建好后用上面的搜索框往里加股票",
       renameGroup: "改名",
-      hintRenameGroup: "给当前分组换个显示名；id 与组里的票都不动",
       hintRename: "回车保存，Esc 放弃",
+      hintDblRename: "双击可改名",
       renameEmpty: "名字不能为空 —— 空标签点不中，等于把这一组藏起来了",
       hintDelGroup: "只删分组本身，成本、份额、提醒都保留；点两次才生效",
       diagTitle: "数据源状态",
@@ -887,8 +887,8 @@ window.__ModuleLoader__.load({
       delGroupWatch: "The watch group cannot be deleted: the pill and P&L totals look it up",
       hintNewGroup: "Creates an empty group; add stocks to it with the search box above",
       renameGroup: "Rename",
-      hintRenameGroup: "Rename the active group; its id and stocks stay untouched",
       hintRename: "Enter saves, Esc discards",
+      hintDblRename: "Double-click to rename",
       renameEmpty: "The name cannot be empty — an empty tab cannot be clicked",
       hintDelGroup: "Deletes the group only — cost, shares and alerts stay. Click twice.",
       diagTitle: "Data sources",
@@ -5622,7 +5622,7 @@ window.__ModuleLoader__.load({
                 : h("button", {
                   key: g.id, className: "skd-gtab", type: "button",
                   "data-on": g.id === watchGroup?.id ? "1" : "0", "data-group": g.id,
-                  title: `${g.name} · ${(g.items ?? []).length} ${T("pillUnit")}（${T("hintRename")}）`,
+                  title: `${g.name} · ${(g.items ?? []).length} ${T("pillUnit")}（${T("hintDblRename")}）`,
                   onClick: () => { setGroupId(g.id); setDelAsk(null); },
                   // 双击标签就改名：和文件夹重命名一个习惯，比先选中再找按钮快
                   onDoubleClick: () => { setRenaming(g.id); setRenameDraft(g.name); },
@@ -5631,14 +5631,8 @@ window.__ModuleLoader__.load({
                 className: "skd-btn", "data-xs": "1", type: "button", "data-newgroup": "1",
                 title: T("hintNewGroup"), onClick: addGroup,
               }, T("newGroup")),
-              // 改名只改显示名，id 与组里的票都不动
-              watchGroup
-                ? h("button", {
-                  className: "skd-btn", "data-xs": "1", type: "button",
-                  "data-renamegroup": watchGroup.id, title: T("hintRenameGroup"),
-                  onClick: () => { setRenaming(watchGroup.id); setRenameDraft(watchGroup.name); },
-                }, T("renameGroup"))
-                : null,
+              // 改名不单独给按钮：双击标签就进编辑态。名字不常改，
+              // 常驻一个「改名」键只会把「新建 / 删除」挤远，还容易被误点
               // 自选分组不给删：药丸、持仓合计、agent 工具都按这个 id 找它
               watchGroup && watchGroup.id !== "watch"
                 ? h("button", {
