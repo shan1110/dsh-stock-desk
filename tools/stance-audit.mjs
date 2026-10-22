@@ -114,7 +114,7 @@ for (let cut = 120; cut + HORIZON <= day.length; cut += step) {
   // 计划进场价（回踩均线那一档）：产品说的是「等回踩再买」，不是「按收盘买」——
   // 用收盘价检验它，等于检验一个它没主张过的东西
   const planPx = Number.isFinite(r.data?.entry?.ma20) ? r.data.entry.ma20 : null;
-  rows.push({ cut, date: day[cut - 1].date, side, ret, path, pUpSaid: tree?.pUp ?? null, realizedR, claimedEv, maePct, mfePct, planPx, closePx: d?.close ?? null });
+  rows.push({ cut, date: day[cut - 1].date, mktState: r.data?.mstate?.now ?? null, side, ret, path, pUpSaid: tree?.pUp ?? null, realizedR, claimedEv, maePct, mfePct, planPx, closePx: d?.close ?? null });
 }
 
 const ok = rows.filter((x) => x.side && Number.isFinite(x.ret));
@@ -321,7 +321,7 @@ for (const x of pbAll) {
 if (JSON_MODE) {
   // 汇总脚本只认这行 JSON：要合并多只票，不能靠解析控制台文字
   console.log('AUDIT_JSON ' + JSON.stringify({ code, step, horizon: HORIZON, rows: rows.map((x) => ({
-    cut: x.cut, date: x.date, side: x.side, ret: x.ret, path: x.path, pUpSaid: x.pUpSaid,
+    cut: x.cut, date: x.date, mktState: x.mktState, side: x.side, ret: x.ret, path: x.path, pUpSaid: x.pUpSaid,
     realizedR: x.realizedR, claimedEv: x.claimedEv, maePct: x.maePct, mfePct: x.mfePct,
     planPx: x.planPx, closePx: x.closePx, pbFilled: x.pbFilled, pbFillRet: x.pbFillRet, pbCloseRet: x.pbCloseRet,
     error: x.error ?? null,
