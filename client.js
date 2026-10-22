@@ -363,6 +363,13 @@ window.__ModuleLoader__.load({
       decConsensus: "机构一致目标价 {a} 元，比现价低 {b}% —— 共识看不到上行空间，所以标准仓降成试仓。",
       decRevision: "最新研报把目标价{a}，{b} —— 卖方在下修预期，标准仓降成试仓。",
       decFinanceBlock: "报表有 {a} 处硬伤（{b}），所以这一步先不动 —— 它说的是生意，不是价格。",
+      ledgerTitle: "付费数据今天做了什么",
+      ledgerChanged: "{a} 处改了动作（{b}），其余只做参照",
+      ledgerNoChange: "没有改变动作 —— {a} 项只做参照，结论与免费档相同",
+      ledgerFailed: "这次付费数据没取到，所以这一屏与免费档相同（是没拿到，不是没用）",
+      ledgerObserve: "只做参照（页面有、结论不用它）",
+      ledgerVeto: "否决",
+      ledgerDown: "降档",
       decHzDiff: "换持有期结论会变：",
       scTitle: "三种走法与概率",
       hintSc: "把「上方多少、下方多少」这两个距离套到历史上每一个收盘价上，看那一天之后先碰到哪一边。非重叠取样，所以样本量比 K 线根数少。",
@@ -911,6 +918,13 @@ window.__ModuleLoader__.load({
       decConsensus: "Consensus target {a} is {b}% below the price: no upside seen, so a standard position becomes a trial position.",
       decRevision: "The latest note moved its target {a}, {b}: the sell side is cutting, so a standard position becomes a trial position.",
       decFinanceBlock: "The statements carry {a} hard defects ({b}), so this step waits. It is about the business, not the price.",
+      ledgerTitle: "What the paid data did today",
+      ledgerChanged: "{a} item(s) changed the call ({b}); the rest are reference only",
+      ledgerNoChange: "Nothing changed the call here — {a} item(s) are reference only, so the verdict matches the free tier",
+      ledgerFailed: "Paid data was not fetched this time, so this pane matches the free tier (missing, not useless)",
+      ledgerObserve: "Reference only (shown, not used in the call)",
+      ledgerVeto: "Veto",
+      ledgerDown: "Downgrade",
       decHzDiff: "The call changes with the holding period:",
       scTitle: "Three paths and their odds",
       hintSc: "The current up and down distances are applied to every historical close, counting which side was touched first. Windows do not overlap, so n is smaller than the bar count.",
@@ -4462,6 +4476,35 @@ window.__ModuleLoader__.load({
         h("div", { className: "skd-ana-intraday-n" }, T("intradayNote"))) : null;
 
       /**
+       * 付费台账：一句话 + 展开看明细。
+       *
+       * 为什么要有：用户的原话是「付费分析和免费差不多」。这一块只回答「今天哪一条付费数据
+       * 改变了动作」—— 页面上每项数据都有自己的小块，但「它有没有真的改结论」这件事，
+       * 从任何一块都看不出来。没有这一块，用户只能猜。
+       *
+       * 只改动作的项列出来；只做参照的折成一行。全列出来等于又给一块数据，
+       * 而这块存在的意义恰恰是把「数据」和「结论」分开。
+       */
+      const ledgerBlock = (() => {
+        const L = d?.ledger;
+        if (!L) return null;
+        const changed = L.failed ? [] : (L.changed ?? []);
+        const head = L.failed
+          ? T("ledgerFailed")
+          : changed.length
+            ? fill(T("ledgerChanged"), `${changed.length}`, `${changed.map((c) => c.label).join("、")}`)
+            : fill(T("ledgerNoChange"), `${(L.observe ?? []).length}`);
+        return h("div", { className: "skd-ana-sec skd-ledger", "data-ledger": changed.length ? String(changed.length) : "0" },
+          h("div", { className: "skd-d-gt" }, T("ledgerTitle")),
+          h("div", { className: "skd-meta" }, head),
+          changed.map((c) => h("div", { className: "skd-meta skd-ledger-row", key: `${c.key}` },
+            `${c.effect === "veto" ? T("ledgerVeto") : T("ledgerDown")}：${c.label} —— ${c.text}`)),
+          (L.observe ?? []).length
+            ? h("div", { className: "skd-meta skd-ledger-ob" }, `${T("ledgerObserve")}：${L.observe.join("、")}`)
+            : null);
+      })();
+
+      /**
        * 今日结论：整屏第一块。
        *
        * 为什么放在模型那一段前面：这一段是**程序算的动作**，模型那段是对它的解释。
@@ -4632,6 +4675,9 @@ window.__ModuleLoader__.load({
                 // 模型那一段排在最前面：它的五问就是这一屏的结论
                 narr.phase === "err" ? h("div", { className: "skd-meta" }, `${T("narrFailed")}：${narr.err}`) : null,
                 decBlock,
+                // 付费台账紧跟结论：它回答的是「上面这个结论里，付费数据到底起没起作用」。
+                // 放到下面任何位置都会读成「又一块数据」
+                ledgerBlock,
                 scenarioChart({ d, held: Boolean(d.position?.held), hz: scHz, onHz: setScHz, sel: scSel, onSel: setScSel }),
                 // 个股诊断排在概率图后面：先给「三种走法与概率」，再给「它在同行里的位置」，
                 // 顺序反了会让人以为四维得分是动作的依据（它不是）
@@ -6986,6 +7032,7 @@ window.__ModuleLoader__.load({
     };
   },
 });
+
 
 
 

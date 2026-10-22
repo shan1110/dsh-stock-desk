@@ -15,6 +15,7 @@
 import { collectAnalysis } from '../lib/analysis.js';
 import { renderFacts } from '../lib/facts.js';
 import { targetRevision, CUT_PCT } from '../lib/consensus.js';
+import { paidLedger, ledgerLine } from '../lib/paidledger.js';
 import { allowedIds, idLabels, humanize } from '../lib/narrate.js';
 
 let pass = 0, fail = 0;
@@ -246,6 +247,52 @@ const gWait = await gateRun('等一下');
 check('财务判「等一下」不改动作（它混着估值偏贵，只压解读语气）',
   !gWait.data?.decision?.finance && gWait.data?.decision?.stance?.key !== 'wait-finance',
   `${gWait.data?.decision?.stance?.key}`);
+
+
+
+console.log('\n== 付费台账：这一天每样付费数据做了什么');
+const lg = (over) => {
+  const data = {
+    date: '2026-10-21',
+    valuation: { pe: 12.3, pePct: 41 },
+    flow: { main1: 1, main5: 2 },
+    diagnostics: null,
+    diagnosis: { total: 61.7, items: [] },
+    reports: { n: 20, targetN: 20, targetMedian: 20, targetMedianRecent: 20, latest: { date: '2026-10-21', target: 20, targetPrev: 20 } },
+    announcements: { n: 20, risks: [], riskCount: 0 },
+    buyGate: { verdict: '可以', hard: 0, hits: [] },
+    ...over,
+  };
+  return paidLedger({ iv: { ok: true, data }, decision: over.__dec ?? { stance: { key: 'build' } } });
+};
+check('没付费 → 台账为 null（不是「一项都没用上」）', paidLedger({ iv: null }) === null);
+check('付费配了但取数失败 → 说「这次没取到」', paidLedger({ iv: { ok: false } }).failed === true);
+const L0 = lg({});
+check('没有哪项改动作时说「没有改变动作」', L0.changed.length === 0 && /没有改变动作/.test(ledgerLine(L0)), ledgerLine(L0));
+check('只做参照的项按名单列出', L0.observe.includes('个股诊断') && L0.observe.includes('资金流'), L0.observe.join('、'));
+// 财务否决
+const L1 = lg({ __dec: { stance: { key: 'wait-finance' }, finance: { hard: 2 } } });
+check('财务否决记成「否决」且点名条数', L1.changed[0]?.key === 'finance' && /2 条报表硬伤/.test(L1.changed[0].text), ledgerLine(L1));
+// 「等一下」不算改动作 —— 它只压解读语气
+const L2 = lg({ buyGate: { verdict: '等一下', hard: 1, hits: [] }, __dec: { stance: { key: 'build' } } });
+check('财务「等一下」不算改动作', L2.changed.length === 0, ledgerLine(L2));
+// 公告：有公告但没硬风险，不算改动作
+const L3 = lg({ announcements: { n: 20, risks: [], riskCount: 0 } });
+check('有公告但没有硬风险时不记成否决', L3.changed.length === 0, ledgerLine(L3));
+const L4 = lg({ __dec: { stance: { key: 'wait-risk-event' }, risk: { veto: true, days: 30, items: [{ date: '2026-10-12', risk: '立案调查', ageDays: 9 }] } } });
+check('公告硬风险记成否决并带日期与类型', L4.changed[0]?.key === 'announcements' && /立案调查/.test(L4.changed[0].text), ledgerLine(L4));
+// 一致预期：两处降级要分清是哪一处
+const L5 = lg({ __dec: { stance: { key: 'build-consensus' }, consensus: { gapPct: -8.5, usable: true, n: 29 } } });
+check('目标价低于现价 → 记成降档，并写明差距', L5.changed[0]?.effect === 'downgrade' && /8\.5/.test(L5.changed[0].text), ledgerLine(L5));
+const L6 = lg({ __dec: { stance: { key: 'build-consensus-cut' }, consensus: { gapPct: 30, usable: true, n: 29, revision: { pct: -42.4, cut: true } } } });
+check('研报下调 → 记成降档，并写明幅度', L6.changed[0]?.effect === 'downgrade' && /42\.4/.test(L6.changed[0].text), ledgerLine(L6));
+const L7 = lg({ __dec: { stance: { key: 'build' }, consensus: { gapPct: 36, usable: true, n: 29 } } });
+check('目标价高于现价时不记改动作，并说明不改结论', L7.changed.length === 0, ledgerLine(L7));
+// 缺项
+const L8 = lg({ valuation: null, flow: null, diagnosis: null, reports: null, __dec: { stance: { key: 'build' } } });
+check('没取到的项单独列，不混进「只做参照」', L8.absent.includes('估值分位') && !L8.observe.includes('估值分位'), L8.absent.join('、'));
+check('台账每一行都有中文名', [...L8.observe, ...L8.absent].every((x) => /[\u4e00-\u9fa5]/.test(x)));
+
 
 
 console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);

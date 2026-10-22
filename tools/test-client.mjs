@@ -3562,6 +3562,29 @@ console.log('\n【价格提醒】命中判定与交易时段门禁\n');
           check('财务否决时决策块多出一行', m2.all((n) => n.props?.className === 'skd-meta skd-finance').length === 1,
             String(m2.all((n) => n.props?.className === 'skd-meta skd-finance').length));
           check('那一行写清几处硬伤与具体那条', body2.includes('2 处硬伤') && body2.includes('破产风险分数 0.74'), '');
+          // 付费台账：改了动作要点名哪一项；没改要明说「结论与免费档相同」。
+          // 这两句是「付费值不值」的全部答案，页面上不能只有一堆数据
+          {
+            const old3 = globalThis.fetch;
+            try {
+              globalThis.fetch = async (url) => {
+                const payload = String(url).includes('/narrate')
+                  ? { narration: { summary: '测试摘要' } }
+                  : { ...MIN_ANA, decision: DEC, ledger: {
+                    changed: [{ key: 'finance', label: '财务体检', effect: 'veto', text: '2 条报表硬伤 → 不买、不加仓' }],
+                    observe: ['资金流', '估值分位'], absent: [],
+                  } };
+                return { ok: true, status: 200, json: async () => ({ ok: true, data: payload }) };
+              };
+              const m3 = await globalThis.__mountLive(entry, 'CanAdd', { code: 'sz002739', autoOpen: true });
+              const body3 = JSON.stringify(m3.tree);
+              check('台账块渲染出来并带改动条数', m3.all((n) => n.props?.['data-ledger'] !== undefined).length === 1,
+                String(m3.all((n) => n.props?.['data-ledger'] !== undefined).length));
+              check('改了动作时点名哪一项、怎么改的',
+                body3.includes('财务体检') && body3.includes('不买、不加仓'), '');
+              check('只做参照的项折成一行', body3.includes('只做参照'), '');
+            } finally { globalThis.fetch = old3; }
+          }
         } finally { globalThis.fetch = old2; }
       }
     } finally { globalThis.fetch = oldFetch; }

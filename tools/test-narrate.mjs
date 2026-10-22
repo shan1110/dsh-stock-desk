@@ -129,6 +129,21 @@ const ids = allowedIds(A);
     check('提示词要求不许说成「这票不会涨」', SYSTEM_PROMPT.includes('DEC.financeBlock') && SYSTEM_PROMPT.includes('硬伤说的是生意'));
   }
 
+  // 付费台账：编号放行、标签分清改了/参照、提示词三条纪律
+  {
+    const L1 = { changed: [{ key: 'finance', label: '财务体检', effect: 'veto', text: '2 条报表硬伤 → 不买、不加仓' }], observe: ['资金流', '估值分位'], absent: [] };
+    const A9 = { ...A4, ledger: L1 };
+    check('有台账时放行 PD.ledger', allowedIds(A9).has('PD.ledger'));
+    const lb = idLabels(A9).get('PD.ledger') ?? '';
+    check('标签点名改了哪一项、怎么改的', /财务体检/.test(lb) && /2 条报表硬伤/.test(lb), lb.slice(0, 60));
+    check('标签把「只做参照」的项数说清', /2 项只做参照/.test(lb), lb.slice(60, 120));
+    check('humanize 能把它换掉', !/PD\.ledger/.test(humanize('见 PD.ledger', idLabels(A9))));
+    check('没有台账时不放行', !allowedIds(A4).has('PD.ledger'));
+    const lbNo = idLabels({ ...A4, ledger: { changed: [], observe: ['资金流'], absent: [] } }).get('PD.ledger') ?? '';
+    check('没改动作时标签说「没有改变动作」而不是「没用上」', /没有改变动作/.test(lbNo) && !/没用上/.test(lbNo), lbNo.slice(0, 50));
+    check('提示词要求把「有数据」和「支持买入」分开', SYSTEM_PROMPT.includes('PD.ledger') && SYSTEM_PROMPT.includes('不许把「有数据」说成「支持买入」'));
+  }
+
   // 三档持有期：不一致时必须点出来，一致时一句话带过
   {
     const HZ = [
@@ -824,3 +839,4 @@ const ids = allowedIds(A);
 
 console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);
 process.exit(fail ? 1 : 0);
+
