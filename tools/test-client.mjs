@@ -279,7 +279,7 @@ const { quoteDate, todayKey, nextRefreshSec, RefreshMeter, applyDraftEdit, Quote
   BreadthBar, LimitGrid, BoardGrid, BoardDrill, Kline, klineChart, minuteChart, chartPick, chartYTicks, CH,
   DEFAULT_BARS, MIN_BARS, ZOOM_STEP, zoomWindow, panWindow,
   desk, DeskPage, DeskButton, Pill, SettingsTab, Settings, pillFlag, clampPillPos, sectorHint,
-  PillView, isPillClick, nextIndexCode, heldRows, pillAnchor, swipeStep, narrStore, groupOf, nextGroupName, nextRowCode, narrHistory, narrEntry, narrStamp, splitView, AnalysisPane } = mod.__test ?? {};
+  PillView, isPillClick, nextIndexCode, heldRows, pillAnchor, swipeStep, narrStore, groupOf, nextGroupName, renamedGroups, nextRowCode, narrHistory, narrEntry, narrStamp, splitView, AnalysisPane } = mod.__test ?? {};
 check('导出了自检入口 __test',
   Boolean(QuoteDetail && QuoteTable && IndexStrip && fieldText && positionRows
     && BreadthBar && LimitGrid && BoardGrid && BoardDrill && desk && DeskPage && DeskButton && Pill));
@@ -3143,6 +3143,20 @@ console.log('\n【价格提醒】命中判定与交易时段门禁\n');
   check('分组名带上只数，切组按钮可定位',
     /"data-group": g\.id/.test(SRC) && /"data-newgroup"/.test(SRC) && /"data-delgroup"/.test(SRC));
   check('自选分组不给删', /watchGroup\.id !== "watch"/.test(SRC) && /delGroupWatch/.test(SRC));
+
+  // 改名：只动名字，id 和组里的票都不许跟着变
+  const renamed = renamedGroups(groups, 'g1', '  短线观察  ');
+  check('改名只改目标那一组，名字去掉首尾空格',
+    renamed?.[1]?.name === '短线观察' && renamed?.[1]?.id === 'g1', JSON.stringify(renamed?.[1]));
+  check('改名不动组里的票', JSON.stringify(renamed?.[1]?.items) === JSON.stringify(['sh601127']), '');
+  check('改名不动别的组（引用都保持原样）',
+    renamed?.[0] === groups[0] && renamed?.[2] === groups[2], '');
+  check('空名字不生效（返回 null，界面给提示而不是存空串）',
+    renamedGroups(groups, 'g1', '   ') === null, String(renamedGroups(groups, 'g1', '   ')));
+  check('名字过长截到 16 字',
+    renamedGroups(groups, 'g2', '一二三四五六七八九十一二三四五六七八')?.[2]?.name.length === 16, '');
+  check('界面上有改名入口与回车保存', /"data-renamegroup"/.test(SRC) && /hintRename/.test(SRC)
+    && /e\.key === "Enter"\) renameGroup/.test(SRC), '');
 }
 
 // ---- 键盘导航：方向键在行间移动 ------------------------------------------
@@ -3261,11 +3275,16 @@ console.log('\n【价格提醒】命中判定与交易时段门禁\n');
   check('详情里不再嵌整块分析（没有分析栏、没有「看全部数据」）',
     !collectEls(detailEl, []).some((n) => String(n.props?.className ?? '').includes('skd-ana-pane'))
     && !dTxt.includes('看全部数据'), dTxt.slice(0, 120));
-  check('详情头上留了打开分析的入口', dTxt.includes('能不能加仓'), dTxt.slice(0, 160));
-  const openBtn = collectEls(QuoteDetail({ q: QUOTE_STOCK, onAnalyze: () => {} }), [])
-    .find((n) => n.props?.['data-analyze']);
-  check('入口按钮带着代码，好定位是哪只票', openBtn?.props?.['data-analyze'] === QUOTE_STOCK.code,
-    String(openBtn?.props?.['data-analyze']));
+  check('详情头上留了打开分析的入口（免费 / 付费两个键）',
+    dTxt.includes('免费分析') && dTxt.includes('付费分析'), dTxt.slice(0, 160));
+  const detailAnaBtns = collectEls(QuoteDetail({ q: QUOTE_STOCK, onAnalyze: () => {} }), [])
+    .filter((n) => n.props?.['data-ana'] === QUOTE_STOCK.code);
+  check('两个入口带代码与档位，和表尾那两个键一致',
+    detailAnaBtns.length === 2
+    && detailAnaBtns.map((b) => b.props?.['data-paid']).sort().join(',') === '0,1',
+    JSON.stringify(detailAnaBtns.map((b) => b.props?.['data-paid'])));
+  check('详情头不再有单独的「能不能加仓」按钮',
+    !detailAnaBtns.some((b) => b.props?.['data-analyze']), '');
 
   // 分析自己是一张卡片：标题是「能不能加仓」，里面装的才是 CanAdd
   const pane = AnalysisPane({ q: QUOTE_STOCK, onClose: () => {} });
@@ -3289,6 +3308,7 @@ console.log('\n【价格提醒】命中判定与交易时段门禁\n');
 // ---- 结论 -----------------------------------------------------------------
 console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);
 process.exitCode = fail === 0 ? 0 : 1;
+
 
 
 

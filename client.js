@@ -194,7 +194,6 @@ window.__ModuleLoader__.load({
       anaConfirmYes: "继续（扣 {n} 次额度）",
       anaConfirmFree: "改用免费分析",
       anaTitle: "能不能加仓",
-      hintOpenAna: "在右侧打开「能不能加仓」：四条门槛、加仓位与止损止盈都在那里；单看数字不会自动打开它",
       anaLoading: "正在算…",
       anaNarratingWait: "数字已经算好了，正在让模型逐条解读…已等 {n} 秒（最大思考档通常一两分钟）",
       anaShowNumbersEarly: "先看数字（模型回来再补文字）",
@@ -435,6 +434,10 @@ window.__ModuleLoader__.load({
       delGroupConfirm: "确认删除？",
       delGroupWatch: "自选分组不能删：药丸和持仓合计都按它找",
       hintNewGroup: "建一个空分组；建好后用上面的搜索框往里加股票",
+      renameGroup: "改名",
+      hintRenameGroup: "给当前分组换个显示名；id 与组里的票都不动",
+      hintRename: "回车保存，Esc 放弃",
+      renameEmpty: "名字不能为空 —— 空标签点不中，等于把这一组藏起来了",
       hintDelGroup: "只删分组本身，成本、份额、提醒都保留；点两次才生效",
       diagTitle: "数据源状态",
       diagSnapshot: "最近快照",
@@ -646,7 +649,6 @@ window.__ModuleLoader__.load({
       anaConfirmYes: "Continue ({n} credits)",
       anaConfirmFree: "Switch to free analysis",
       anaTitle: "Can I add here",
-      hintOpenAna: "Open the analysis in its own column: four gates, add zone, stop and target live there; viewing the numbers alone does not open it",
       anaLoading: "Calculating…",
       anaNarratingWait: "Numbers are ready; the model is reading this screen… {n}s elapsed (max thinking usually takes 1-2 minutes)",
       anaShowNumbersEarly: "Show the numbers now (model text follows)",
@@ -884,6 +886,10 @@ window.__ModuleLoader__.load({
       delGroupConfirm: "Confirm delete?",
       delGroupWatch: "The watch group cannot be deleted: the pill and P&L totals look it up",
       hintNewGroup: "Creates an empty group; add stocks to it with the search box above",
+      renameGroup: "Rename",
+      hintRenameGroup: "Rename the active group; its id and stocks stay untouched",
+      hintRename: "Enter saves, Esc discards",
+      renameEmpty: "The name cannot be empty — an empty tab cannot be clicked",
       hintDelGroup: "Deletes the group only — cost, shares and alerts stay. Click twice.",
       diagTitle: "Data sources",
       diagSnapshot: "Last snapshot",
@@ -1284,6 +1290,9 @@ window.__ModuleLoader__.load({
   font:inherit;font-size:12px;color:var(--skd-dim);border-radius:999px;padding:2px 10px;cursor:pointer}
 .skd-gtab[data-on="1"]{color:var(--dsw-alias-label-primary);border-color:var(--dsw-alias-brand-primary);
   background:var(--dsw-alias-bg-layer-2);font-weight:600}
+/* 改名时的输入框：占住标签原来的位置，圆角与字号跟着标签走，切换时不跳版 */
+.skd-gtab-in{width:96px;max-width:40vw;border-color:var(--dsw-alias-brand-primary);
+  background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);cursor:text}
 /* 自选卡头右半区强行排成一行。
    倒计时 / 刷新间隔 / 通知是三个定宽小件，搜索框是唯一能伸缩的那个 ——
    空间不够时让搜索框变窄，而不是把这一行拆成两行。
@@ -4082,12 +4091,18 @@ window.__ModuleLoader__.load({
           q.kind ? h("span", { className: "skd-tag" }, q.kind) : null,
           h("span", { className: "skd-code" }, q.code),
           stamp !== null ? h("span", { className: "skd-d-stamp" }, stamp) : null,
-          // 「能不能加仓」从这张卡片里搬走了：它有自己的栏位，这里只留一个入口，
-          // 否则单看详情时那块结论会一直在下面催你加仓
+          // 「能不能加仓」从这张卡片里搬走了：它有自己的栏位。这里留两个入口，
+          // 和表尾那两个键一模一样（免费 / 付费）—— 在详情里看完了想深入，不必先回表格
           h("button", {
-            className: "skd-btn", type: "button", "data-analyze": q.code,
-            title: T("hintOpenAna"), onClick: () => onAnalyze?.(q.code),
-          }, T("anaTitle")),
+            className: "skd-btn", "data-xs": "1", type: "button",
+            "data-ana": q.code, "data-paid": "0", title: T("analyzeFreeHint"),
+            onClick: () => onAnalyze?.(q.code, false),
+          }, T("analyzeFree")),
+          h("button", {
+            className: "skd-btn", "data-xs": "1", type: "button",
+            "data-ana": q.code, "data-paid": "1", title: T("analyzePaidHint"),
+            onClick: () => onAnalyze?.(q.code, true),
+          }, T("analyzePaid")),
           h("button", { className: "skd-btn", type: "button", onClick: () => onClose?.() }, T("close"))),
         h("div", { className: "skd-d-groups" }, ...groups.map((g) => h("div", { className: "skd-d-g", key: g.title },
           h("div", { className: "skd-d-gt" }, T(g.title)),
@@ -5033,6 +5048,19 @@ window.__ModuleLoader__.load({
       return `分组 ${n}`;
     }
 
+    /**
+     * 给某一组换个名字。
+     *
+     * 返回 null 表示这个名字不能用（空 / 只有空格）—— 调用方据此提示，
+     * 而不是把组名改成空串：界面上会剩一个点不中的空标签。
+     * 只改目标那一条，其它组原样返回（引用也不变），调用方可以据此做浅比较。
+     */
+    function renamedGroups(groups, id, name) {
+      const nm = String(name ?? "").trim().slice(0, 16);
+      if (!nm) return null;
+      return (Array.isArray(groups) ? groups : []).map((g) => (g.id === id ? { ...g, name: nm } : g));
+    }
+
     function DeskPage() {
       const { phase, data, error } = useDesk();
       const [tab, setTab] = React.useState(viewMemo.tab);
@@ -5071,6 +5099,14 @@ window.__ModuleLoader__.load({
       /** 删除分组的二次确认：记着哪一组正在问 */
       const [delAsk, setDelAsk] = React.useState(null);
       /**
+       * 正在改名的分组 id 与草稿。
+       *
+       * 新建分组时名字是自动取的（「分组 2」这种），不能改的话用户只能删了重建 ——
+       * 删组会把组里的票一起丢掉，代价比改个名字大得多。
+       */
+      const [renaming, setRenaming] = React.useState(null);
+      const [renameDraft, setRenameDraft] = React.useState("");
+      /**
        * 行尾「分析」点了哪一只。
        *
        * 只用来决定详情面板底部那块要不要默认展开；点行本身不设它，
@@ -5094,6 +5130,19 @@ window.__ModuleLoader__.load({
        */
       const narrSeqRef = React.useRef(0);
       const [narrReq, setNarrReq] = React.useState(null);
+      /**
+       * 打开分析栏并开始一次解读。
+       *
+       * 表尾那两个键与详情头上那两个键共用它：两处入口各写一遍的话，
+       * 迟早有一处忘了递增 seq，表现为「点了没反应，得再点一次」。
+       */
+      const openAnalysis = (code, paid) => {
+        setSel(code);
+        setFocusAna(code);
+        setAnaPaid(paid !== false);
+        narrSeqRef.current += 1;
+        setNarrReq({ code, seq: narrSeqRef.current });
+      };
       // 指数条里展开了哪一只。指数不写进自选，所以它跟 sel/picked 是两条独立的展开路径
       const [idxPeek, setIdxPeek] = React.useState(viewMemo.idxPeek);
       const pickAny = async (code) => {
@@ -5219,6 +5268,22 @@ window.__ModuleLoader__.load({
           setGroupId(id);
         } catch (err) { setMsg(`${T("newGroup")}：${T("unavailable")} ${err?.message ?? err}`); }
       };
+      /**
+       * 改分组名。
+       *
+       * 只改显示名，id 不动：id 是药丸、持仓合计与 agent 工具定位分组的依据，
+       * 跟着名字一起变会让这些引用全部失效。
+       */
+      const renameGroup = async (id, raw) => {
+        if (!cur) { setMsg(`${T("renameGroup")}：${T("unavailable")}`); return; }
+        const groups = renamedGroups(cur.groups, id, raw);
+        if (!groups) { setMsg(T("renameEmpty")); return; }
+        try {
+          await save({ ...cur, groups });
+          setRenaming(null);
+        } catch (err) { setMsg(`${T("renameGroup")}：${T("unavailable")} ${err?.message ?? err}`); }
+      };
+
       /**
        * 删除分组（两次点击确认）。
        *
@@ -5540,16 +5605,40 @@ window.__ModuleLoader__.load({
             // 分组切换：配置本来就允许多组，这里把「看哪一组」和「增删组」露出来。
             // 只有一组时也画这一条，否则「新建分组」永远没有入口
             h("div", { className: "skd-gtabs" },
-              ...(cur?.groups ?? []).map((g) => h("button", {
-                key: g.id, className: "skd-gtab", type: "button",
-                "data-on": g.id === watchGroup?.id ? "1" : "0", "data-group": g.id,
-                title: `${g.name} · ${(g.items ?? []).length} ${T("pillUnit")}`,
-                onClick: () => { setGroupId(g.id); setDelAsk(null); },
-              }, `${g.name} ${(g.items ?? []).length}`)),
+              ...(cur?.groups ?? []).map((g) => (renaming === g.id
+                // 改名用输入框替掉标签本身：位置不变，眼睛不用去别处找
+                ? h("input", {
+                  key: g.id, className: "skd-gtab skd-gtab-in", type: "text",
+                  value: renameDraft, autoFocus: true, maxLength: 16,
+                  "data-rename": g.id, title: T("hintRename"),
+                  onChange: (e) => setRenameDraft(e.target.value),
+                  onKeyDown: (e) => {
+                    if (e.key === "Enter") renameGroup(g.id, renameDraft);
+                    // Esc 放弃：输入框里改错字不该顺手把组名存下去
+                    else if (e.key === "Escape") setRenaming(null);
+                  },
+                  onBlur: () => setRenaming(null),
+                })
+                : h("button", {
+                  key: g.id, className: "skd-gtab", type: "button",
+                  "data-on": g.id === watchGroup?.id ? "1" : "0", "data-group": g.id,
+                  title: `${g.name} · ${(g.items ?? []).length} ${T("pillUnit")}（${T("hintRename")}）`,
+                  onClick: () => { setGroupId(g.id); setDelAsk(null); },
+                  // 双击标签就改名：和文件夹重命名一个习惯，比先选中再找按钮快
+                  onDoubleClick: () => { setRenaming(g.id); setRenameDraft(g.name); },
+                }, `${g.name} ${(g.items ?? []).length}`))),
               h("button", {
                 className: "skd-btn", "data-xs": "1", type: "button", "data-newgroup": "1",
                 title: T("hintNewGroup"), onClick: addGroup,
               }, T("newGroup")),
+              // 改名只改显示名，id 与组里的票都不动
+              watchGroup
+                ? h("button", {
+                  className: "skd-btn", "data-xs": "1", type: "button",
+                  "data-renamegroup": watchGroup.id, title: T("hintRenameGroup"),
+                  onClick: () => { setRenaming(watchGroup.id); setRenameDraft(watchGroup.name); },
+                }, T("renameGroup"))
+                : null,
               // 自选分组不给删：药丸、持仓合计、agent 工具都按这个 id 找它
               watchGroup && watchGroup.id !== "watch"
                 ? h("button", {
@@ -5567,8 +5656,9 @@ window.__ModuleLoader__.load({
             h("div", { className: "skd-drill-body", style: { paddingTop: 0 } },
               splitView(selQ ? h(QuoteDetail, {
                 q: selQ,
-                // 详情头上的「能不能加仓」只开栏、不花钱：解读要用户在里面再点一次
-                onAnalyze: () => setFocusAna(selQ.code),
+                // 详情头上那两个键和表尾的两个键走同一条路：选档位 → 开栏 → 直接让模型解读。
+                // 在详情里看完数字想深入，不必先回表格再点一次
+                onAnalyze: openAnalysis,
                 onClose: () => { setSel(null); setPicked(null); setFocusAna(null); },
               }) : null, [
                 // 编辑态 / 没填过持仓时各给一句提示，放在表格上方
@@ -5581,11 +5671,7 @@ window.__ModuleLoader__.load({
                   // 点另一只票就把分析栏收掉：留着的话它显示的还是上一只票的结论
                   onPick: (code) => { setSel(code); setFocusAna((f) => (f === code ? f : null)); },
                   onClearPos: clearPosition,
-                  onAnalyze: (code, paid) => {
-                    setSel(code); setFocusAna(code); setAnaPaid(paid !== false);
-                    narrSeqRef.current += 1;
-                    setNarrReq({ code, seq: narrSeqRef.current });
-                  },
+                  onAnalyze: openAnalysis,
                   config: cur, editingCode: editCode, draft: editDraft,
                   onChange: (kind, code, field, raw) =>
                     setEditDraft((d) => applyDraftEdit(d, kind, code, field, raw)),
@@ -6250,6 +6336,8 @@ window.__ModuleLoader__.load({
         PillView, isPillClick, nextIndexCode, heldRows, pillAnchor, swipeStep,
         // 分组切换的两条纯逻辑：选中哪组、新建组叫什么
         groupOf, nextGroupName,
+        // 改名是纯函数：只换名字，id 与组里的票保持原样
+        renamedGroups,
         // 键盘在行间走一步（纯函数，不碰 DOM）
         nextRowCode,
         // 解读留档的读写与摘要（纯函数，便于单验）
