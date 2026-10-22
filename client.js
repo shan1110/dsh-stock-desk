@@ -382,6 +382,8 @@ window.__ModuleLoader__.load({
       bbNote: "支持 {a} 条、反对 {b} 条 —— 条数不代表结论，分量不同：公告与财务是门，其余是参考",
       opTitle: "四种做法放在一起",
       opOdds: "概率",
+      opJourney: "中位第 {a} 天到 · 路上最深 {b}%",
+      opJourneyFlat: "路上最深 {a}%",
       opOddsHint: "每行的概率口径不同，跟着数字看：",
       opWhat: "做法",
       opUp: "先到上方",
@@ -987,6 +989,8 @@ window.__ModuleLoader__.load({
       bbNote: "{a} for, {b} against — counts do not decide anything: the filing and financials are gates, the rest is context",
       opTitle: "Four ways side by side",
       opOdds: "Odds",
+      opJourney: "中位第 {a} 天到 · 路上最深 {b}%",
+      opJourneyFlat: "路上最深 {a}%",
       opOddsHint: "Each row measures a different thing — read the definition with the number:",
       opWhat: "Action",
       opUp: "If up first",
@@ -4736,6 +4740,19 @@ window.__ModuleLoader__.load({
         // 换做法只改金额，不改「先碰到哪一边」的历史频率），所以「该做什么」也跟着同一组。
         // 把两样并排放在一起，点一行就能同时看到「多大可能」和「真发生了怎么办」。
         const pathOf = (sc) => (paths ?? []).find((x) => x.sc === sc)?.text ?? null;
+        // 路上是什么样：只有终点金额会把途中的难受全藏起来。
+        // 数从决策层那棵树上取，与事实表同一批 —— 不在这里重算
+        const tr = d?.decision?.trees?.find((t) => t.horizon === d.decision.primaryHorizon) ?? null;
+        const journeyOf = (tag) => {
+          if (!tr) return null;
+          const days = tag === "up" ? tr.medianUpDays : tag === "down" ? tr.medianDownDays : null;
+          const mae = tag === "up" ? tr.maeUpMedian : tag === "down" ? tr.maeDownMedian : tr.maeFlatMedian;
+          if (!Number.isFinite(mae)) return null;
+          const maeTxt = mae.toFixed(1);
+          return Number.isFinite(days)
+            ? fill(T("opJourney"), String(days), maeTxt)
+            : fill(T("opJourneyFlat"), maeTxt);
+        };
         const bar = (tag, name, p, money, tone) => {
           const doText = pathOf(tag);
           return h("div", { className: "skd-op-bar-row", "data-op-bar": tag },
@@ -4744,7 +4761,9 @@ window.__ModuleLoader__.load({
               h("span", { className: "skd-sc-track" },
                 h("span", { className: "skd-sc-fill " + (tone || ""), style: { width: `${Math.max(0, Math.min(100, p ?? 0))}%` } })),
               h("span", { className: "skd-sc-val" }, `${pctOf(p)}　${yuan(money)}`)),
-            doText ? h("div", { className: "skd-op-do skd-meta skd-dim", "data-op-do": tag }, doText) : null);
+            doText ? h("div", { className: "skd-op-do skd-meta skd-dim", "data-op-do": tag }, doText) : null,
+            journeyOf(tag) ? h("div", { className: "skd-op-journey skd-meta skd-dim", "data-op-journey": tag },
+              journeyOf(tag)) : null);
         };
         return h("div", { className: "skd-ana-sec skd-op", "data-op": t.rows.length, "data-op-sel": cur.key },
           h("div", { className: "skd-d-gt" }, T("opTitle")),

@@ -552,5 +552,23 @@ console.log('\n【弱档里再切一刀】相对大盘强度');
     stanceOf({ ...heldBase2, close: 8, ev: evOk, supplyHit: true }).key === "exit-stop");
 }
 
+// 路上最深回撤：这一类数最容易算成「正数看起来更好」，所以逐条钉住符号与口径
+{
+  // 造一段已知的：起点 10，第 2 天跌到 9（−10%），第 5 天涨到 11.2（+12%）
+  const mk = (closes) => closes.map((c, i) => ({ date: `d${i}`, close: c, high: c, low: c }));
+  const candles = mk([10, 10, 9, 9.5, 10.5, 11.2, 11.2]);
+  const c = firstPassage(candles, { horizon: 5, upPct: 10, downPct: 12, ratio: 1, from: 0 });
+  check("回撤：这一窗先到上方（11 在第 5 天被碰到）", c.up === 1 && c.down === 0, `up=${c.up} down=${c.down}`);
+  check("回撤：最深那一跌记成负数", c.maeUp[0] === -10, String(c.maeUp[0]));
+  check("回撤：三类样本各存各的，不混在一起", c.maeUp.length + c.maeDown.length + c.maeFlat.length === c.n,
+    `${c.maeUp.length}+${c.maeDown.length}+${c.maeFlat.length} vs ${c.n}`);
+  const t = treeAt({ candles, from: 0, upPct: 10, downPct: 12, ratio: 1, regimeAt: null, rsAt: null, barriers: {} }, 5);
+  check("回撤：中位数进了树里", t.maeUpMedian === -10, String(t.maeUpMedian));
+  check("回撤：四分之三天数也进了树里", t.upDaysP75 === 5, String(t.upDaysP75));
+  // 一路只涨的窗口：最深回撤必须是 0，不能是正数（那是「浮盈」不是「回撤」）
+  const rise = firstPassage(mk([10, 10.2, 10.4, 10.6, 10.8, 11, 11.2]), { horizon: 5, upPct: 10, downPct: 12, ratio: 1, from: 0 });
+  check("回撤：一路上涨的窗口最深回撤是 0", rise.maeUp[0] === 0, String(rise.maeUp[0]));
+}
+
 console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);
 process.exitCode = fail === 0 ? 0 : 1;

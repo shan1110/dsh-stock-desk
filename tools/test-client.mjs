@@ -4133,4 +4133,16 @@ console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);
   check("语气：最多列三处，不刷屏", /slice\(0, 3\)/.test(SRC), "", "");
 }
 
+// 四种做法的「路上是什么样」：只有终点金额会把途中的难受全藏起来
+{
+  const dict = localeRegs[0]?.dicts?.zh ?? {};
+  check("路上：到达天数与最深回撤的文案在语言包里", Boolean(dict.opJourney && dict.opJourneyFlat),
+    `${dict.opJourney} / ${dict.opJourneyFlat}`);
+  check("路上：数从决策层那棵树上取，不在界面里重算",
+    /d\?\.decision\?\.trees\?\.find/.test(SRC) && !/maeUpMedian\s*\*/.test(SRC), "", "");
+  check("路上：三条路径各有 data 属性", /"data-op-journey": tag/.test(SRC), "", "");
+  check("路上：没有回撤数据时整句不画（不写 undefined）",
+    /if \(!Number\.isFinite\(mae\)\) return null;/.test(SRC), "", "");
+}
+
 process.exitCode = fail === 0 ? 0 : 1;

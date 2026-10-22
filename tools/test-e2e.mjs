@@ -133,6 +133,16 @@ async function runOne(label, fx, paid) {
     bad.filter((x) => x.code === 'facts-id-not-allowed').map((x) => x.msg).join('；').slice(0, 120));
   check('大盘分档这一节在场（夹具含上证日线时）', !fx.index?.candles?.length || /大盘|REG|regime/.test(text) || Boolean(A.decision?.regime), String(Boolean(A.decision?.regime)));
   check('白名单非空', allowed.size > 5, String(allowed.size));
+  // 路上最深回撤：树里有了，事实表就得印，且不许是 undefined
+  {
+    const t = A.decision?.trees?.find((x) => x.horizon === A.decision.primaryHorizon);
+    if (t) {
+      check('回撤：树里有路上最深回撤', Number.isFinite(t.maeUpMedian) || Number.isFinite(t.maeFlatMedian), `${t.maeUpMedian}/${t.maeFlatMedian}`);
+      check('回撤：数值是负数或零（回撤不是浮盈）', !Number.isFinite(t.maeUpMedian) || t.maeUpMedian <= 0, String(t.maeUpMedian));
+      check('回撤：事实表印出来了', !A.isIndex || /路上最深回撤/.test(text), '');
+      check('回撤：事实表里没有 undefined', !/undefined/.test(text), '');
+    }
+  }
   // 到期收益分布那一行：只有四种做法在场时才印，印了就必须能被引用
   check('四种做法：事实表里印了 DIST.line', !A.options || /DIST\.line/.test(text), String(Boolean(A.options)));
 }

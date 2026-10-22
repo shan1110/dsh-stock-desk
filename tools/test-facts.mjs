@@ -940,6 +940,25 @@ pctConsistency();
   check("付费值不值：标题里就写明「未测就是未测」", /未测就是未测，不留白/.test(text), "");
 }
 
+// 路上最深回撤：三条走法各一句，缺一条就等于把某条路上的难受藏起来
+{
+  const A = { ...stockA(), decision: { ...stockA().decision } };
+  const t = {
+    horizon: 10, n: 100, pUp: 40, pDown: 45, pFlat: 15, both: 0, ciUp: [30, 50], ciDown: [35, 55],
+    medianUpDays: 3, medianDownDays: 4, upDaysP75: 5, downDaysP75: 6,
+    upHoldPct: 70, downHoldPct: 80, medianFlatRet: -0.4,
+    maeUpMedian: -1.2, maeUpWorst: -6.5, maeDownMedian: -5.1, maeDownWorst: -9.9,
+    maeFlatMedian: -1.8, maeFlatWorst: -3.4,
+    byRegime: { weak: {}, calm: {} }, byWeakRs: {},
+  };
+  A.decision = { ...A.decision, primaryHorizon: 10, trees: [t], down: { price: 7.72, id: "K.stop", pct: 4 }, up: { price: 8.35, id: "R.ma20", pct: 3.9 } };
+  const text = renderFacts(A).join("\n");
+  check("回撤：先到上方那一行写着路上最深回撤", /路上最深回撤中位 -1.20%/.test(text), "");
+  check("回撤：两边都没碰那一行也有", /路上最深回撤中位 -1.80%/.test(text), "");
+  check("回撤：四分之三天数写出来", /四分之三在 5 天内/.test(text), "");
+  check("回撤：没有回撤数时写「—」而不是 undefined", !/undefined/.test(text), "");
+}
+
 console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);
 process.exit(fail ? 1 : 0);
 
