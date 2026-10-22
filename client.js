@@ -375,6 +375,7 @@ window.__ModuleLoader__.load({
       pnTitle: "持有体验（过程，不是预测）",
       wtTitle: "等的代价（等不是免费的）",
       bbBull: "支持",
+      bbFlat: "中性",
       bbBear: "反对",
       bbUnk: "判不了",
       bbNote: "支持 {a} 条、反对 {b} 条 —— 条数不代表结论，分量不同：公告与财务是门，其余是参考",
@@ -966,6 +967,7 @@ window.__ModuleLoader__.load({
       pnTitle: "What holding feels like (the path, not a forecast)",
       wtTitle: "What waiting costs",
       bbBull: "For",
+      bbFlat: "Neutral",
       bbBear: "Against",
       bbUnk: "Unknown",
       bbNote: "{a} for, {b} against — counts do not decide anything: the filing and financials are gates, the rest is context",
@@ -4576,8 +4578,8 @@ window.__ModuleLoader__.load({
         const bb = d?.balance;
         if (!bb?.items?.length) return null;
         const line = (it) => h("div", { className: "skd-meta skd-bb-row", "data-bb": it.key },
-          h("span", { className: "skd-bb-mark " + (it.state === "ok" ? (it.side === "bull" ? "skd-up" : "skd-down") : "skd-dim") },
-            it.state === "ok" ? (it.side === "bull" ? T("bbBull") : T("bbBear")) : T("bbUnk")),
+          h("span", { className: "skd-bb-mark " + (it.state !== "ok" || it.side === "flat" ? "skd-dim" : it.side === "bull" ? "skd-up" : "skd-down") },
+            it.state === "ok" ? (it.side === "bull" ? T("bbBull") : it.side === "flat" ? T("bbFlat") : T("bbBear")) : T("bbUnk")),
           h("span", { className: "skd-bb-txt" }, it.text));
         return h("div", { className: "skd-ana-sec skd-bb", "data-bb-n": `${bb.bull}-${bb.bear}` },
           h("div", { className: "skd-d-gt" }, T("bbTitle")),

@@ -12,7 +12,7 @@
 import { renderFacts, decisionLines, watchLines } from '../lib/facts.js';
 import { compareOptions } from '../lib/options.js';
 import { briefing } from '../lib/briefing.js';
-import { bullBear } from '../lib/balance.js';
+import { bullBear, balanceLine } from '../lib/balance.js';
 import { painExperience } from '../lib/pain.js';
 import { waitCost } from '../lib/waiting.js';
 import { auditAnalysis, auditLine, idsInText } from '../lib/audit.js';
@@ -328,6 +328,17 @@ console.log('\n【支持与反对】七条判据并排');
   check("买了付费才敢说「没有硬风险 / 没有硬伤」",
     bbPaid.items.find((x) => x.key === "BB.risk").state === "ok" && bbPaid.items.find((x) => x.key === "BB.fin").state === "ok");
   check("大盘否决落在反对那一栏", bbPaid.items.find((x) => x.key === "BB.regime").side === "bear");
+  // 「大盘不否决」不是「支持」：同一行的括号里常常写着负的期望，记成支持就是自相矛盾。
+  // 这一条以前记成 bull，屏幕上出现「支持 大盘不否决（同一档下期望 -0.04 R）」。
+  const bbCalm = bullBear({
+    decision: { ...A.decision, regime: { usable: true, veto: false, label: "大盘弱档", meanR: -0.04, n: 43 } },
+    plan, paid: true, hasFinance: true, riskDays: 30,
+  });
+  check("大盘不否决记成中性而不是支持", bbCalm.items.find((x) => x.key === "BB.regime").side === "flat",
+    bbCalm.items.find((x) => x.key === "BB.regime").side);
+  check("汇总句里点了中性的条数", /1 条中性/.test(balanceLine(bbCalm)), balanceLine(bbCalm));
+  check("判不了的那条不再把「样本不足」说两遍",
+    !/判不了.*判不了/.test(renderFacts({ ...A, balance: bbCalm }).join("\n")));
   const text = renderFacts({ ...A, balance: bbPaid }).join("\n");
   check("事实表印出账本与汇总句", /【支持与反对】/.test(text) && /支持 \d+ 条成立/.test(text));
   check("判不了的条目写成「判不了」，不写成「没问题」", /判不了/.test(text) || bbPaid.unknown === 0);
@@ -768,6 +779,40 @@ console.log('\n== 决策行与盯盘行的单元形状');
     decisionLines(idx).length === 2 && /指数不做买卖动作/.test(decisionLines(idx)[0]));
   check('指数时 watchLines 返回空数组', watchLines(idx).length === 0);
 }
+
+// 同一个距离只能有一个数。位置表、关键价位、结论三处都要说「离现价多少」，
+// 分母必须都是现价，而且要用屏幕上印出来的两个数（两位小数）算 ——
+// 早先位置表的 +3.89%、关键价位的「现价比它低 3.74%」与结论的 +3.86% 并存，
+// 同一段距离一屏三个数，用户只能挑一个信。
+function pctConsistency() {
+  const base = stockA();
+  const close = 8.04;
+  const A = {
+    ...base,
+    decision: {
+      ...base.decision,
+      close,
+      up: { ...base.decision.up, price: 8.3528, pct: 3.86 },
+      down: { ...base.decision.down, price: 7.6905, pct: 4.35 },
+    },
+    hold: { ...base.hold, close },
+    ind: { ...base.ind, close },
+    levels: { ...base.levels, items: [{ id: "R.ma20", price: 8.35, side: "resistance", distPct: ((8.35 - close) / close) * 100, note: "MA20" }] },
+    keys: [{ id: "K.ma20", price: 8.3528, unit: "元", label: "二十日均价（日线）", base: undefined }],
+    exit: { ...base.exit, stop: 7.6905 },
+  };
+  const lines = renderFacts(A);
+  const rowOf = (id) => lines.find((l) => l.trim().startsWith(id)) ?? "";
+  const rowPct = rowOf("R.ma20");
+  const keyPct = rowOf("K.ma20");
+  check("位置表与关键价位对同一个价位给出同一个百分比",
+    (rowPct.match(/-?\d+\.\d\d%/) ?? [])[0] === (keyPct.match(/\d+\.\d\d%/) ?? [])[0].replace("", ""),
+    `${rowPct.trim()} | ${keyPct.trim()}`);
+  check("关键价位按印出来的价算（8.35 对 8.04 是 3.86%，不是 3.74%）", /高于现价 3\.86%/.test(keyPct), keyPct.trim());
+  check("位置表与结论说同一个上方距离", /\+3\.86%/.test(rowPct) && Math.abs(A.decision.up.pct - 3.86) < 0.01, `${rowPct.trim()} | 结论 ${A.decision.up.pct}%`);
+}
+
+pctConsistency();
 
 console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);
 process.exit(fail ? 1 : 0);

@@ -283,6 +283,31 @@ const L3 = lg({ announcements: { n: 20, risks: [], riskCount: 0 } });
 check('有公告但没有硬风险时不记成否决', L3.changed.length === 0, ledgerLine(L3));
 const L4 = lg({ __dec: { stance: { key: 'wait-risk-event' }, risk: { veto: true, days: 30, items: [{ date: '2026-10-12', risk: '立案调查', ageDays: 9 }] } } });
 check('公告硬风险记成否决并带日期与类型', L4.changed[0]?.key === 'announcements' && /立案调查/.test(L4.changed[0].text), ledgerLine(L4));
+// 形状回归：`collectAnalysis` 存进 `A.iv` 的是**数据本身**（`iv.data`），不是外层 `{ok, data}` 快照。
+// 台账曾经只认外层形状，于是真实付费数据上永远读到空对象 —— 屏幕上那句「付费数据今天没有改变动作」
+// 其实是一句写死的话。这组断言把两种形状都钉住，缺一种就会重新退回那个 bug。
+const dataShape = {
+  date: '2026-10-21',
+  valuation: { pe: 12.3, pePct: 41 },
+  flow: { main1: 1, main5: 2 },
+  diagnosis: { total: 61.7, items: [] },
+  reports: { n: 20, targetN: 20, targetMedian: 20, targetMedianRecent: 20, latest: { date: '2026-10-21', target: 20, targetPrev: 20 } },
+  announcements: { n: 20, risks: [], riskCount: 0 },
+  buyGate: { verdict: '可以', hard: 0, hits: [] },
+  fin: { hard: 2 },
+  margin: { balance: 1, chg5: 2 },
+  dtBoard: { n: 1 },
+  holders: { n: 1 },
+  sentiment: { n: 1 },
+  inst: { n: 1 },
+};
+const decFin = { stance: { key: 'wait-finance' }, finance: { hard: 2 } };
+const Lraw = paidLedger({ iv: { ok: true, data: dataShape }, decision: decFin });
+const Lbare = paidLedger({ iv: dataShape, decision: decFin });
+check('台账认外层快照（{ok,data}）形状', Lraw.changed[0]?.key === 'finance', ledgerLine(Lraw));
+check('台账也认裸数据（A.iv = iv.data）形状', Lbare.changed[0]?.key === 'finance', ledgerLine(Lbare));
+check('两种形状给出的结论一致', JSON.stringify(Lraw.changed) === JSON.stringify(Lbare.changed), ledgerLine(Lbare));
+check('裸数据形状下不再把已有的项报成「没取到」', Lbare.absent.length === 0, Lbare.absent.join('、'));
 // 一致预期：两处降级要分清是哪一处
 const L5 = lg({ __dec: { stance: { key: 'build-consensus' }, consensus: { gapPct: -8.5, usable: true, n: 29 } } });
 check('目标价低于现价 → 记成降档，并写明差距', L5.changed[0]?.effect === 'downgrade' && /8\.5/.test(L5.changed[0].text), ledgerLine(L5));
