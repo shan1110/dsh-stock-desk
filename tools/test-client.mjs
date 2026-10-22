@@ -2963,6 +2963,60 @@ console.log('\n【价格提醒】命中判定与交易时段门禁\n');
   check('已经带回解读时不再显示「生成解读」按钮', !txt.includes('生成解读'), '');
 }
 
+// ---- 解读里的结论段与三种走法必须真的显示出来 ---------------------------------
+// 模型这两段的唯一去处就是界面。不渲染的话它写得再好也等于没写，
+// 而且校验层还会照常通过，属于最难发现的一类「功能静默失效」。
+{
+  const oldFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => ({
+    ok: true,
+    json: async () => ({ ok: true, data: String(url).includes('/narrate') ? { available: true } : {} }),
+  });
+  const m = await globalThis.__mountLive(globalThis.__entry, 'NarrBlock', {
+    code: 'sh600519', paid: false,
+    seed: {
+      narration: {
+        summary: '先别动手',
+        decision: { text: '代价是这段时间资金被锁住，等它站回二十日线这条结论就不成立了' },
+        paths: [
+          { sc: 'up', text: '先到上沿就减一半' },
+          { sc: 'down', text: '先去下沿就止损离场' },
+          { sc: 'flat', text: '都没碰就拿着不动' },
+        ],
+        advice: [], why: [], observations: [], glossary: {}, caveat: '',
+      },
+    },
+  });
+  globalThis.fetch = oldFetch;
+  const all = strings(m.tree).join('|');
+  check('结论的代价那一段显示出来了', all.includes('代价是这段时间资金被锁住'), all.slice(0, 160));
+  check('三种走法各怎么办逐条显示', all.includes('先到上沿就减一半') && all.includes('先去下沿就止损离场')
+    && all.includes('都没碰就拿着不动'), '');
+  check('三条走法带 data-sc，能跟上面那张概率图对上',
+    m.all((n) => n.props?.['data-sc']).map((n) => n.props['data-sc']).join(',') === 'up,down,flat',
+    m.all((n) => n.props?.['data-sc']).map((n) => n.props['data-sc']).join(','));
+  // 自检里 T() 原样返回 key，所以这一步验的是「用的是词条而不是 sc 值本身」：
+  // 真界面上 scUp 会被替换成「先到上方」
+  const scLabels = m.all((n) => String(n.props?.className ?? '').includes('skd-path-sc'))
+    .map((n) => (n.children ?? []).filter((x) => typeof x === 'string').join('')).join(',');
+  check('走法前面用的是「先到上方 / 先到下方 / 两边都没碰」，不是 up/down 这种键',
+    scLabels === '先到上方,先到下方,两边都没碰', scLabels);
+}
+{
+  // 老格式（模型没写这两段）时不能多出空壳
+  const oldFetch = globalThis.fetch;
+  globalThis.fetch = async () => ({ ok: true, json: async () => ({ ok: true, data: { available: true } }) });
+  const m = await globalThis.__mountLive(globalThis.__entry, 'NarrBlock', {
+    code: 'sh600519', paid: false,
+    seed: {
+      narration: { summary: '只有摘要', advice: [], why: [], observations: [], glossary: {}, caveat: '' },
+    },
+  });
+  globalThis.fetch = oldFetch;
+  check('没有结论段时不画空的结论块', m.all((n) => n.props?.['data-dec-text']).length === 0, '');
+  check('没有走法时不画空的走法块', m.all((n) => n.props?.['data-paths']).length === 0, '');
+}
+
 // ---- 切页回来解读不能丢 ------------------------------------------------------
 {
   // 用户原话：「我重新回到行情台我的解读怎么没了」。DeskPage 卸载会把组件 state 清掉，

@@ -224,6 +224,8 @@ window.__ModuleLoader__.load({
       narrFailed: "生成失败",
       narrEmpty: "模型这次没给出可用的内容，可以重试",
       narrSkipped: "有 {n} 句含数字或引用了表里没有的编号，已略过",
+      narrDecT: "这条结论的代价与什么时候失效",
+      narrPathsT: "三种走法各怎么办",
       narrWhyT: "为什么",
       narrAdvT: "五问",
       narrGateHead: "报表层判定",
@@ -726,6 +728,8 @@ window.__ModuleLoader__.load({
       narrFailed: "Failed",
       narrEmpty: "The model returned nothing usable this time; try again",
       narrSkipped: "{n} line(s) skipped: they contained digits or ids absent from the table",
+      narrDecT: "What this call costs and when it stops holding",
+      narrPathsT: "What to do on each path",
       narrWhyT: "Why",
       narrAdvT: "Five questions",
       narrGateHead: "Statement-level gate",
@@ -1261,6 +1265,15 @@ window.__ModuleLoader__.load({
 .skd-narr-gt { font-size: 11px; color: var(--dsw-alias-label-secondary); }
 .skd-narr-li { font-size: 12px; line-height: 1.65; color: var(--dsw-alias-label-primary); padding-left: 10px; position: relative; }
 .skd-narr-li::before { content: "·"; position: absolute; left: 2px; color: var(--dsw-alias-label-secondary); }
+/* 结论的代价那一段：它紧跟在摘要下面，是「同一件事的另一半」，所以加一条左边线把它压成附注 */
+.skd-narr-dec { margin-top: 6px; padding-left: 6px; border-left: 2px solid var(--dsw-alias-border-l1); }
+/* 三种走法：每行「走法 + 该怎么办」，概率在它上面那张概率图上，这里不重复数字 */
+.skd-narr-paths { margin-top: 6px; }
+.skd-path-row { display: grid; grid-template-columns: 62px 1fr; gap: 6px; align-items: baseline; padding: 1px 0; }
+.skd-path-sc { font-size: 11px; color: var(--dsw-alias-label-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.skd-psc-up { color: var(--dsw-alias-state-success-primary); }
+.skd-psc-down { color: var(--dsw-alias-state-error-primary); }
+.skd-path-t { font-size: 12px; line-height: 1.6; }
 .skd-narr-term { font-weight: 600; }
 .skd-narr-cav { margin-top: 6px; }
 /* 历史留档：一行一天，只显示日期与一句话结论 */
@@ -3689,6 +3702,19 @@ window.__ModuleLoader__.load({
             : !n ? h("div", { className: "skd-meta" }, T("narrEmpty"))
               : h("div", { className: "skd-narr-body" },
                   n.summary ? h("div", { className: "skd-narr-sum" }, n.summary) : null,
+                  // 结论的代价与失效条件。模型这一段必须写「为什么是这个动作、代价是什么、
+                  // 什么情况下这条结论就不成立了」—— 它比 digest 过的五问更接近人话，
+                  // 不渲染出来的话，模型写了也等于没写
+                  n.decision?.text ? h("div", { className: "skd-narr-dec", "data-dec-text": "1" },
+                    h("div", { className: "skd-narr-gt" }, T("narrDecT")),
+                    h("div", { className: "skd-narr-li" }, n.decision.text)) : null,
+                  // 三种走法各怎么办：概率与价位在上面那张图上，这里只放「那我做什么」
+                  (n.paths ?? []).length ? h("div", { className: "skd-narr-paths", "data-paths": String(n.paths.length) },
+                    h("div", { className: "skd-narr-gt" }, T("narrPathsT")),
+                    ...n.paths.map((p) => h("div", { className: "skd-path-row", key: `p-${p.sc}`, "data-sc": p.sc },
+                      h("span", { className: `skd-path-sc skd-psc-${p.sc}` },
+                        T(p.sc === "up" ? "scUp" : p.sc === "down" ? "scDown" : "scFlat")),
+                      h("span", { className: "skd-path-t" }, p.text)))) : null,
                   // 五问固定五行：模型漏答的那一问界面上就会缺一行，这是刻意的 ——
                   // 让它看得出「这问没答」，比糊一句「综合来看」更像一个经理在回话
                   (n.advice ?? []).length ? h("div", { className: "skd-adv" },
@@ -6630,6 +6656,7 @@ window.__ModuleLoader__.load({
     };
   },
 });
+
 
 
 
