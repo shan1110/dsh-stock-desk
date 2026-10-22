@@ -1298,6 +1298,8 @@ window.__ModuleLoader__.load({
 .skd-adv-v { font-size: 10px; padding: 1px 6px; border-radius: 3px; border: 1px solid var(--dsw-alias-border-l1); color: var(--dsw-alias-label-secondary); }
 .skd-adv-v-ok { color: var(--dsw-alias-state-success-primary); border-color: var(--dsw-alias-state-success-primary); }
 .skd-adv-v-warn { color: var(--dsw-alias-state-warn-primary); border-color: var(--dsw-alias-state-warn-primary); }
+/* 「不行」「清仓」是答案里最重的一档，不能和「数据不够」一样只是一块淡灰 —— 以前就这样，越重的结论越看不见 */
+.skd-adv-v-no { color: var(--dsw-alias-state-error-primary); border-color: var(--dsw-alias-state-error-primary); }
 .skd-adv-v-muted { opacity: .75; }
 .skd-adv-v-info { color: var(--dsw-alias-brand-primary); border-color: var(--dsw-alias-brand-primary); }
 .skd-adv-t { font-size: 12px; line-height: 1.65; margin-top: 2px; color: var(--dsw-alias-label-primary); }
@@ -3484,10 +3486,15 @@ window.__ModuleLoader__.load({
      * 「答不了」压暗 —— 颜色只回答「这问能不能行动」，方向由正文说。
      */
     const ADV_TONE = {
-      可以: "skd-adv-v-ok", 继续拿: "skd-adv-v-ok", 没有明显风险: "skd-adv-v-ok",
-      等一下: "skd-adv-v-warn", 该卖: "skd-adv-v-warn", 分批减: "skd-adv-v-warn",
+      可以: "skd-adv-v-ok", 小仓可以: "skd-adv-v-ok", 继续拿: "skd-adv-v-ok", 没有明显风险: "skd-adv-v-ok",
+      等一下: "skd-adv-v-warn", 等回踩: "skd-adv-v-warn", 等放量确认: "skd-adv-v-warn",
+      该卖: "skd-adv-v-warn", 分批减: "skd-adv-v-warn", 先减一半: "skd-adv-v-warn",
       资金面: "skd-adv-v-warn", 公告面: "skd-adv-v-warn", 估值面: "skd-adv-v-warn",
-      几天: "skd-adv-v-info", 一两周: "skd-adv-v-info", 一个月以上: "skd-adv-v-info",
+      // 最重的一档单独一个色：它说的是「别做」或「走掉」，不是「再等等」。
+      // 以前这两个词不在表里，于是落到默认的淡灰上 —— 越重的结论越看不见
+      不行: "skd-adv-v-no", 清仓: "skd-adv-v-no",
+      几天: "skd-adv-v-info", 一两周: "skd-adv-v-info", 一个月以上: "skd-adv-v-info", 三个月以上: "skd-adv-v-info",
+      数据不够: "skd-adv-v-muted",
     };
     const advTone = (v) => ADV_TONE[v] ?? "skd-adv-v-muted";
 

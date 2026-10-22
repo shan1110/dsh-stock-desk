@@ -7,7 +7,7 @@
  */
 import {
   SYSTEM_PROMPT, buildPrompt, allowedIds, checkText, validateNarration, narrate,
-  explainTerms, idLabels, humanize, plainWords, maxReasoningEffort,
+  explainTerms, idLabels, humanize, plainWords, maxReasoningEffort, ADVICE_VERDICT,
 } from '../lib/narrate.js';
 
 let pass = 0, fail = 0;
@@ -159,6 +159,47 @@ const ids = allowedIds(A);
     .narration.advice[0].verdict;
   check('动作是「等」时，add 不许写「可以」', addWith('wait', '可以') === '等一下');
   check('数据不够不参与压档（它表示没有数据可判）', buyWith('trim', '数据不够') === '数据不够');
+
+  // ---- 词表放宽之后：同档换说法，跨档才被压
+  // 用户原话「文案上太局限」：旧词表每个问题只有三个词，每天的答案长得一样
+  check('「等回踩」是比「等一下」更具体的等待，动作是「等」时也压成「等一下」',
+    buyWith('wait', '等回踩') === '等一下', buyWith('wait', '等回踩'));
+  check('「等放量确认」同理', buyWith('wait', '等放量确认') === '等一下');
+  check('动作是「小仓试」时，buy 可以写「小仓可以」（程序说可以小仓试，正文不该说等一下）',
+    buyWith('build-trial', '小仓可以') === '小仓可以', buyWith('build-trial', '小仓可以'));
+  check('动作是「小仓试」时，buy 仍然不许写满仓的「可以」',
+    buyWith('build-trial', '可以') === '小仓可以', buyWith('build-trial', '可以'));
+  check('动作是「建仓」时，buy 说「小仓可以」保持不动（更保守是允许的）',
+    buyWith('build', '小仓可以') === '小仓可以');
+  check('财务层「不行」时，add 写「小仓可以」也要压回「等一下」',
+    validateNarration(JSON.stringify(mk('add', '小仓可以')), ids, { buyGate: '不行' }).narration.advice[0].verdict === '等一下',
+    validateNarration(JSON.stringify(mk('add', '小仓可以')), ids, { buyGate: '不行' }).narration.advice[0].verdict);
+  check('「先减一半」是比「分批减」更具体的减仓：动作是「持有」时不该被压',
+    sellWith('hold', '先减一半') === '先减一半', sellWith('hold', '先减一半'));
+  check('动作是「减半」时，「先减一半」正好达标，不被压成「分批减」',
+    sellWith('trim', '先减一半') === '先减一半', sellWith('trim', '先减一半'));
+  check('动作是「清仓」时，「清仓」与「该卖」都在最重一档',
+    sellWith('exit', '清仓') === '清仓' && sellWith('exit', '该卖') === '该卖');
+  check('「三个月以上」在 hold 这一问可用（对应【持有期研究】的约三个月那一行）',
+    validateNarration(JSON.stringify(mk('hold', '三个月以上')), ids).narration.advice[0].verdict === '三个月以上');
+  check('词表外的值仍然退回「数据不够」', buyWith('build', '谨慎乐观') === '数据不够');
+}
+
+// ------------------------------------------------ 词表 ↔ 档次表的不变式
+// 漏一个词，RANK[x] 就是 undefined，上下限会被静默跳过 —— 这是最难发现的一类失效
+{
+  const RANK_WORDS = ['可以', '小仓可以', '等放量确认', '等回踩', '等一下', '不行'];
+  const RANK_SELL_WORDS = ['继续拿', '分批减', '先减一半', '该卖', '清仓'];
+  check('buy/add 的每个词都排得出档次（否则压档会被跳过）',
+    ADVICE_VERDICT.buy.every((w) => w === '数据不够' || RANK_WORDS.includes(w))
+    && ADVICE_VERDICT.add.every((w) => w === '数据不够' || RANK_WORDS.includes(w)),
+    ADVICE_VERDICT.buy.join(','));
+  check('sell 的每个词都排得出档次', ADVICE_VERDICT.sell.every((w) => w === '数据不够' || RANK_SELL_WORDS.includes(w)),
+    ADVICE_VERDICT.sell.join(','));
+  check('每问的兜底词都是「数据不够」（模型给词表外的值时退回它）',
+    ['buy', 'add', 'sell', 'hold', 'risk'].every((q) => ADVICE_VERDICT[q].at(-1) === '数据不够'));
+  check('同一档里至少有两个说法可选（否则「太局限」没解决）',
+    ADVICE_VERDICT.buy.filter((w) => w !== '数据不够').length >= 6, String(ADVICE_VERDICT.buy.length));
 }
 
 // ------------------------------------------------ 数字规则
@@ -584,6 +625,7 @@ const ids = allowedIds(A);
 
 console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);
 process.exit(fail ? 1 : 0);
+
 
 
 

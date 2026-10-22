@@ -19,6 +19,11 @@ import { dirname, join } from 'node:path';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SRC = readFileSync(join(ROOT, 'client.js'), 'utf8');
 
+// 五问的 verdict 词表在宿主侧（lib/narrate.js），颜色表在客户端（ADV_TONE）。
+// 两张表分文件放，漏一行的后果是「词能出来但颜色是灰的」—— 界面上不报错，只是难看，
+// 所以这条一致性必须由测试盯着。
+const { ADVICE_VERDICT } = await import('../lib/narrate.js');
+
 let pass = 0;
 let fail = 0;
 const check = (name, ok, extra = '') => {
@@ -3530,6 +3535,30 @@ console.log('\n【价格提醒】命中判定与交易时段门禁\n');
         /const gates = d && open && !d\.isIndex/.test(SRC) && /d\?\.isIndex\) return null/.test(SRC), '');
     } finally { globalThis.fetch = oldFetch; }
   }
+}
+
+// ---- 五问判定词 ↔ 颜色：宿主侧词表与客户端颜色表必须对得上 ---------------------
+// 词表在 lib/narrate.js，颜色在 client.js 的 ADV_TONE。漏一个的后果是「词能显示但颜色是灰的」，
+// 界面不报错，只是最重的结论看起来最不显眼 —— 以前「不行」就是这样。
+{
+  const toneOf = (word) => {
+    const m = new RegExp(`${word}\\s*:\\s*"([^"]+)"`).exec(SRC);
+    return m ? m[1] : null;
+  };
+  const all = Object.values(ADVICE_VERDICT).flat();
+  const missing = all.filter((w) => !toneOf(w));
+  check('词表里的每个判定词都有颜色（漏一个就会掉进默认的淡灰）',
+    missing.length === 0, `缺：${missing.join('、')}`);
+  check('「不行」是最重的一档，用 error 色而不是默认灰',
+    toneOf('不行') === 'skd-adv-v-no', String(toneOf('不行')));
+  check('「清仓」同属最重一档', toneOf('清仓') === 'skd-adv-v-no', String(toneOf('清仓')));
+  check('最重那一档的样式真的定义了',
+    /\.skd-adv-v-no\s*\{[^}]*state-error/.test(SRC), '');
+  check('「数据不够」显式用淡色，不是靠默认兜底',
+    toneOf('数据不够') === 'skd-adv-v-muted', String(toneOf('数据不够')));
+  check('同档里有两个以上说法时颜色一致（换个说法不该换颜色）',
+    toneOf('等回踩') === toneOf('等放量确认') && toneOf('分批减') === toneOf('先减一半'),
+    `${toneOf('等回踩')}/${toneOf('等放量确认')} · ${toneOf('分批减')}/${toneOf('先减一半')}`);
 }
 
 // ---- 结论 -----------------------------------------------------------------
