@@ -4249,5 +4249,17 @@ process.exitCode = fail === 0 ? 0 : 1;
   check("情况表：选中的那一行有高亮（同一屏只有一个选中）", /pathKey === scSel/.test(SRC) && /skd-pb-on/.test(SRC), "", "");
 }
 
+// 止损对照：四档上屏，期望最高那档标出来
+{
+  const dict = localeRegs[0]?.dicts?.zh ?? {};
+  check("止损对照：标题在语言包里", dict.ssTitle === "止损放多远更划算", dict.ssTitle);
+  check("止损对照：读的是 A.stopSens", /const ss = d\?\.stopSens;/.test(SRC), "", "");
+  check("止损对照：每行带 data 属性", /"data-ss-row": r\.id/.test(SRC), "", "");
+  check("止损对照：期望为负时用跌色", /r\.ev > 0 \? "skd-up" : "skd-down"/.test(SRC), "", "");
+  check("止损对照：最优那档有高亮", /ss\.best && r\.id === ss\.best\.id/.test(SRC), "", "");
+  check("止损对照：脚注写明换的是胜率与赔率", /换胜率与赔率/.test(dict.ssNote ?? ""), dict.ssNote);
+  check("止损对照：挂在渲染树里", /\n\s+ssBlock,\n/.test(SRC), "", "");
+}
+
 console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);
 process.exitCode = fail === 0 ? 0 : 1;

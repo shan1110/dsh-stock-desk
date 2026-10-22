@@ -1170,6 +1170,41 @@ check('提示词要求线与触发条件必须带数', SYSTEM_PROMPT.includes('K
   check("规则：每一类结论在提示词里都有用法说明", noUsage.length === 0, noUsage.join(","));
 }
 
+// 止损对照：四个编号都要能引用，且标签带止损价与胜率
+{
+  const A11 = {
+    levels: { items: [{ id: "S.lo20" }] },
+    rows: [{ id: "C2.1d", cond: "C2", horizon: 1, period: "day" }],
+    baselines: [{ id: "BASE.1d", horizon: 1, period: "day" }],
+    decision: {
+      close: 8.05, primaryHorizon: 10,
+      up: { id: "R.ma20", price: 8.35, pct: 3.7 }, down: { id: "K.stop", price: 7.72, pct: -4.1 },
+      ratio: 0.9, ev: { point: 0.05, low: -0.1, high: 0.2, beWin: 52 },
+      stance: { side: "wait", key: "wait-ev" },
+      trees: [{ horizon: 10, n: 100, pUp: 45, pDown: 47, pFlat: 8, ciUp: [38, 52], ciDown: [40, 54], both: 0 }],
+    },
+    stopSens: { upPct: 3.7, best: { id: "SS.07" }, rows: [
+      { id: "SS.07", mult: 0.7, stop: 7.86, downPct: 2.25, pUp: 34.8, ratio: 1.71, ev: -0.04, n: 204 },
+      { id: "SS.16", mult: 1.6, stop: 7.63, downPct: 5.14, pUp: 47.5, ratio: 0.75, ev: -0.04, n: 204 },
+    ] },
+    stopSensText: "目标不动、只挪止损：…",
+  };
+  const ids11 = allowedIds(A11);
+  check("止损对照：四档编号放行", ids11.has("SS.07") && ids11.has("SS.16") && ids11.has("SS.line"), [...ids11].filter((x) => x.startsWith("SS.")).join(","));
+  const lab11 = idLabels(A11);
+  check("止损对照：标签带止损价与胜率", /7\.86/.test(lab11.get("SS.07") ?? "") && /34\.8%/.test(lab11.get("SS.07") ?? ""), lab11.get("SS.07"));
+  check("止损对照：没有数据时一个都不放行", !allowedIds({ levels: { items: [] }, rows: [], baselines: [] }).has("SS.07"), "");
+}
+
+// 菜单组清单：每一类结论编号都必须能在菜单里出现（漏一类，模型就看不到那批数）
+{
+  const JUDGMENT = ["DEC", "SC", "OP", "BR", "HZ", "WT", "RG", "LD", "PV", "SD", "PN", "DIST", "PB", "AN", "INV", "OC", "BB", "SS"];
+  const fake = new Set(JUDGMENT.map((g) => `${g}.x`));
+  const menu = idMenu(fake).join("\n");
+  const missing = JUDGMENT.filter((g) => !menu.includes(`${g}.x`));
+  check("菜单：每一类结论编号都能出现在菜单里", missing.length === 0, missing.join(","));
+}
+
 console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);
 process.exit(fail ? 1 : 0);
 

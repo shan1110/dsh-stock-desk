@@ -143,6 +143,16 @@ async function runOne(label, fx, paid) {
       check('回撤：事实表里没有 undefined', !/undefined/.test(text), '');
     }
   }
+  // 止损对照：四档都在，且最优那档的期望确实是最高的（不是随便标一个）
+  if (A.stopSens?.rows?.length) {
+    check('止损对照：四档', A.stopSens.rows.length === 4, String(A.stopSens.rows.length));
+    const evs = A.stopSens.rows.map((x) => x.ev).filter((x) => Number.isFinite(x));
+    check('止损对照：最优那档期望最高', !A.stopSens.best || A.stopSens.best.ev === Math.max(...evs),
+      `${A.stopSens.best?.ev} vs ${Math.max(...evs)}`);
+    check('止损对照：目标与决策层的上方边界是同一个数',
+      Math.abs(A.stopSens.upPct - A.decision.up.pct) < 0.01, `${A.stopSens.upPct} vs ${A.decision.up.pct}`);
+    check('止损对照：事实表里印了 SS.line', /SS\.line/.test(text), '');
+  }
   // 情况表与三条走法同源：同一屏两个概率不一致，读者只会挑那个好看的
   if (A.playbook?.rows?.length) {
     const tr = (A.decision?.trees ?? []).find((x) => x.horizon === A.decision?.primaryHorizon) ?? (A.decision?.trees ?? [])[0];

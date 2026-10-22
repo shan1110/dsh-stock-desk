@@ -1016,6 +1016,23 @@ pctConsistency();
   check("边缘：不在边缘时这一行不出现", !/DEC\.edge/.test(renderFacts(noEdge).join("\n")), "");
 }
 
+// 止损对照：四档并列，且写明「换的是胜率与赔率」
+{
+  const A = stockA();
+  A.stopSens = { upPct: 6.0, best: { id: "SS.07" }, rows: [
+    { id: "SS.07", mult: 0.7, stop: 7.86, downPct: 2.25, pUp: 34.8, pDown: 44.1, pFlat: 21.1, ratio: 1.71, ev: -0.04, n: 204 },
+    { id: "SS.1", mult: 1, stop: 7.78, downPct: 3.21, pUp: 41.2, pDown: 37.3, pFlat: 21.5, ratio: 1.2, ev: -0.06, n: 204 },
+  ] };
+  A.stopSensText = "目标不动、只挪止损：…四档之间期望最大只差 0.02 R —— 挪止损主要是把胜率与赔率互相换，不是在提高期望。";
+  const text = renderFacts(A).join("\n");
+  check("止损对照：有这一节", /【止损放多远更划算】/.test(text), "");
+  check("止损对照：两档各一行，带止损价与倍数", /SS\.07/.test(text) && /0\.7 倍 ATR/.test(text) && /SS\.1\s/.test(text), "");
+  check("止损对照：每行给出胜率、赔率、期望、样本", /胜率 34\.8%/.test(text) && /赔率 1\.71 倍/.test(text) && /期望 -0\.04 R/.test(text) && /样本 204 次/.test(text), "");
+  check("止损对照：标出期望最高的那一档", /期望最高/.test(text), "");
+  check("止损对照：读法写明「不是在提高期望」", /不是在提高期望/.test(text), "");
+  check("止损对照：没有数据时整节不出现", !/【止损放多远更划算】/.test(renderFacts(stockA()).join("\n")), "");
+}
+
 console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);
 process.exit(fail ? 1 : 0);
 

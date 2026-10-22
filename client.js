@@ -422,6 +422,15 @@ window.__ModuleLoader__.load({
       pbClick: "点这一行，上面那张条图跟着切到这一种情况",
       anTitle: "类似的过去",
       edgeNote: "结论站在边缘：",
+      ssTitle: "止损放多远更划算",
+      ssUp: "上方目标",
+      ssFixed: "不动，只挪下方止损",
+      ssStop: "止损位",
+      ssWin: "先到上方",
+      ssRatio: "赔率",
+      ssEv: "期望",
+      ssN: "样本",
+      ssNote: "挪止损主要在换胜率与赔率：放松止损胜率变高、赔率变低，期望往往几乎不变。差得很少时，按能睡得着的那一档选。",
       anNote: "这是案例，不是概率 —— 几个样本撑不起比例；要谈概率看上面那三条走法",
       anHead: "日期",
       anAfter: "之后 {n} 个交易日",
@@ -1042,6 +1051,15 @@ window.__ModuleLoader__.load({
       pbClick: "Click to see this case on the bars above",
       anTitle: "类似的过去",
       edgeNote: "结论站在边缘：",
+      ssTitle: "Where to put the stop",
+      ssUp: "Upside target",
+      ssFixed: "fixed; only the stop moves",
+      ssStop: "Stop",
+      ssWin: "Hit up first",
+      ssRatio: "Ratio",
+      ssEv: "Expectancy",
+      ssN: "N",
+      ssNote: "Moving the stop mostly trades win-rate for ratio; expectancy barely moves. When the gap is small, pick the stop you can sleep with.",
       anNote: "这是案例，不是概率 —— 几个样本撑不起比例；要谈概率看上面那三条走法",
       anHead: "日期",
       anAfter: "之后 {n} 个交易日",
@@ -4836,6 +4854,41 @@ window.__ModuleLoader__.load({
       })();
 
       /**
+       * 止损放多远更划算：四档并列。
+       *
+       * 为什么值得占一块：用户会问「我止损放近一点是不是更好」。这张表能直接回答，
+       * 而且它顺带纠正一个常见误解 —— 挪止损主要在换胜率与赔率，不是在提高期望。
+       */
+      const ssBlock = (() => {
+        const ss = d?.stopSens;
+        if (!ss?.rows?.length) return null;
+        const sign = (v) => (Number.isFinite(v) ? `${v > 0 ? "+" : ""}${v}` : "—");
+        return h("div", { className: "skd-ana-sec skd-ss", "data-ss": ss.rows.length },
+          h("div", { className: "skd-d-gt" }, T("ssTitle"),
+            h("span", { className: "skd-meta skd-dim" }, `　${T("ssUp")} ${sign(ss.upPct)}% ${T("ssFixed")}`)),
+          h("table", { className: "skd-op-t skd-ss-t" },
+            h("thead", null, h("tr", null,
+              h("th", null, T("ssStop")),
+              h("th", { className: "skd-num" }, T("ssWin")),
+              h("th", { className: "skd-num" }, T("ssRatio")),
+              h("th", { className: "skd-num" }, T("ssEv")),
+              h("th", { className: "skd-num" }, T("ssN")))),
+            h("tbody", null, ...ss.rows.map((r) => h("tr", {
+              key: r.id,
+              className: ss.best && r.id === ss.best.id ? "skd-op-best" : "",
+              "data-ss-row": r.id,
+              "data-ss-mult": String(r.mult),
+            },
+            h("td", null, `${r.stop} 元`, h("span", { className: "skd-meta skd-dim" }, `　${r.mult}×`)),
+            h("td", { className: "skd-num" }, `${r.pUp}%`),
+            h("td", { className: "skd-num" }, `${r.ratio}×`),
+            h("td", { className: "skd-num " + (r.ev > 0 ? "skd-up" : "skd-down") }, `${sign(r.ev)}R`),
+            h("td", { className: "skd-num skd-dim" }, String(r.n)))))),
+          h("div", { className: "skd-meta skd-dim skd-ss-note" }, T("ssNote")));
+      })();
+
+      /**
+       * 结论站在边缘时的那一行提示。      /**
        * 结论站在边缘时的那一行提示。
        *
        * 它必须紧贴结论，不能放到页面底部：这条提示的作用是给上面那四个字减温，
@@ -5055,6 +5108,7 @@ window.__ModuleLoader__.load({
         pvBlock,
         pbBlock,
         anBlock,
+        ssBlock,
         edgeNote,
                 scenarioChart({ d, held: Boolean(d.position?.held), hz: scHz, onHz: setScHz, sel: scSel, onSel: setScSel }),
                 // 十次结果紧贴概率图：它就是把图上那三个百分比换成次数。
