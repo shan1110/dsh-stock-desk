@@ -53,7 +53,7 @@ async function probe() {
   const m = createMarket();
   try {
     const r = await m.kline('sh600519', { period: 'day', limit: 5 });
-    const bars = r?.bars ?? r?.data?.bars ?? [];
+    const bars = r?.candles ?? r?.bars ?? r?.data?.candles ?? [];
     if (Array.isArray(bars) && bars.length > 0) return { up: true, detail: `${bars.length} 根` };
     return { up: false, detail: String(r?.error ?? '返回里没有 K 线').slice(0, 80) };
   } catch (e) {

@@ -44,7 +44,7 @@ const run = (name) => new Promise((resolve) => {
 async function probe(market) {
   try {
     const r = await market.kline('sh600519', { period: 'day', limit: 5 });
-    const bars = r?.bars ?? r?.data?.bars ?? [];
+    const bars = r?.candles ?? r?.bars ?? r?.data?.candles ?? [];
     return { up: Array.isArray(bars) && bars.length > 0, detail: String(r?.error ?? (bars.length ? `${bars.length} 根` : '没有 K 线')).slice(0, 90) };
   } catch (e) {
     return { up: false, detail: String(e?.message ?? e).slice(0, 90) };
