@@ -1598,6 +1598,16 @@ window.__ModuleLoader__.load({
    不用边框 —— 加边框会让三行的宽度差一像素，条的长度就不能横向比了 */
 .skd-sc { margin-top: 8px; }
 .skd-sc-hd { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+/* 三种走法合成一根 100% 的条：一眼看出「哪一边的份量大」，点哪段看哪段 */
+.skd-op-stack { display: flex; height: 22px; border-radius: 3px; overflow: hidden; margin: 2px 0 6px; }
+.skd-op-seg { display: flex; align-items: center; justify-content: center; font-size: 10.5px; color: var(--dsw-alias-label-primary);
+  cursor: pointer; border: 0; padding: 0; min-width: 2px; font-variant-numeric: tabular-nums;
+  transition: filter .12s; }
+.skd-op-seg:hover { filter: brightness(1.12); }
+.skd-op-seg[data-on="1"] { box-shadow: inset 0 0 0 2px var(--dsw-alias-label-primary); }
+.skd-op-seg-up { background: var(--dsw-alias-state-success-primary); }
+.skd-op-seg-flat { background: var(--dsw-alias-label-secondary); }
+.skd-op-seg-down { background: var(--dsw-alias-state-error-primary); }
 .skd-sc-tabs { display: flex; gap: 4px; margin-left: auto; }
 .skd-sc-tabs .skd-btn[data-on="1"] { border-color: var(--dsw-alias-brand-primary); color: var(--dsw-alias-brand-primary); }
 .skd-sc-rows { margin-top: 6px; display: flex; flex-direction: column; gap: 2px; }
@@ -5404,6 +5414,26 @@ window.__ModuleLoader__.load({
               h("div", { className: "skd-meta", "data-op-card-do": selPath },
                 fill(T("opCardDo"), doText ?? T("opCardNoText"))),
               h("div", { className: "skd-meta skd-dim skd-op-card-hint" }, T("opCardHint")));
+          })(),
+          // 一根 100% 的条：三段宽度就是三条走法的频率。
+          // 三条横条看单个数值，这一根看「哪边份量大」—— 两个视角要并排，不能只给一个。
+          (() => {
+            const segs = [
+              ["up", T("opBarUp"), cur.pUp, "skd-op-seg-up"],
+              ["flat", T("opBarFlat"), cur.pFlat, "skd-op-seg-flat"],
+              ["down", T("opBarDown"), cur.pDown, "skd-op-seg-down"],
+            ];
+            return h("div", { className: "skd-op-stack", "data-op-stack": cur.key, role: "group" },
+              ...segs.map(([tag, name, p, cls]) => h("button", {
+                key: tag,
+                type: "button",
+                className: `skd-op-seg ${cls}`,
+                "data-op-seg": tag,
+                "data-op-seg-on": tag === selPath ? "1" : "0",
+                style: { width: `${Math.max(0, Math.min(100, p ?? 0))}%` },
+                title: `${name} ${Number.isFinite(p) ? p.toFixed(1) : "—"}%`,
+                onClick: () => onSelPath(tag),
+              }, Number.isFinite(p) && p >= 10 ? `${Math.round(p)}%` : "")));
           })(),
           bar("up", T("opBarUp"), cur.pUp, cur.ifUp, "skd-up"),
           bar("flat", T("opBarFlat"), cur.pFlat, cur.ifFlat, ""),
