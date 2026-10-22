@@ -3746,9 +3746,9 @@ console.log('\n【价格提醒】命中判定与交易时段门禁\n');
             try {
               const options = {
                 rows: [
-                  { key: "hold", label: "不动", sharesAfter: 1000, ifUp: 300, ifDown: -360, ifFlat: -30.59, ev: 24.36, pUp: 50.2, pDown: 33.7, pFlat: 16.1 },
-                  { key: "add", label: "加一半（+500 股）", sharesAfter: 1500, ifUp: 450, ifDown: -540, ifFlat: -45.89, ev: 36.53, pUp: 50.2, pDown: 33.7, pFlat: 16.1 },
-                  { key: "exit", label: "清仓", sharesAfter: 0, ifUp: 0, ifDown: -0, ifFlat: -0, ev: 0, pUp: 50.2, pDown: 33.7, pFlat: 16.1 },
+                  { key: "hold", label: "不动", sharesAfter: 1000, ifUp: 300, ifDown: -360, ifFlat: -30.59, ev: 24.36, pUp: 50.2, pDown: 33.7, pFlat: 16.1, maePct: -6.7, maeYuan: -541.52 },
+                  { key: "add", label: "加一半（+500 股）", sharesAfter: 1500, ifUp: 450, ifDown: -540, ifFlat: -45.89, ev: 36.53, pUp: 50.2, pDown: 33.7, pFlat: 16.1, maePct: -6.7, maeYuan: -812.28 },
+                  { key: "exit", label: "清仓", sharesAfter: 0, ifUp: 0, ifDown: -0, ifFlat: -0, ev: 0, pUp: 50.2, pDown: 33.7, pFlat: 16.1, maePct: null, maeYuan: null },
                 ],
                 best: "add", note: "加仓不提高胜率，只放大同一次下注", pUp: 50.2, pDown: 33.7, pFlat: 16.1, flatPct: -0.38, flatKnown: true,
               };
@@ -3766,6 +3766,10 @@ console.log('\n【价格提醒】命中判定与交易时段门禁\n');
               check("三条走法各一根条", bars0.join(",") === "up,flat,down", bars0.join(","));
               const body0 = JSON.stringify(m11.tree);
               check("点开的面板里有概率与金额", body0.includes("50.2%") && body0.includes("+450"), "");
+              // 途中：终点金额会把回撤藏起来，所以点开的行还要给「过程中位最深浮亏」
+              const mae0 = m11.all((n) => n.props?.["data-op-mae"] !== undefined).map((n) => ({ k: n.props["data-op-mae"], t: JSON.stringify(n.children ?? n.props?.children ?? "") }));
+              check("点开的行给了途中最深浮亏（清仓那行不给）", mae0.length === 1 && mae0[0].k === "add", JSON.stringify(mae0.map((x) => x.k)));
+              check("浮亏既有百分比也有金额", /-?\d+\.\d%/.test(mae0[0]?.t ?? "") && /元/.test(mae0[0]?.t ?? ""), (mae0[0]?.t ?? "").slice(0, 80));
               const holdRow = m11.find((n) => n.props?.["data-op-row"] === "hold");
               check("表格行可点", Boolean(holdRow?.props?.onClick), String(Boolean(holdRow?.props?.onClick)));
               // 上面那条只证明「挂了 onClick」，不证明点下去有用。这里真的点一次：

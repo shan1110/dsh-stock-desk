@@ -390,6 +390,7 @@ window.__ModuleLoader__.load({
       opCardHint: "点下面任意一条，看它的概率、金额、路上要扛什么、真发生了怎么办",
       opJourneyFlat: "路上最深 {a}%",
       opOddsHint: "每行的概率口径不同，跟着数字看：",
+      opMae: "过程中的中位最深浮亏",
       opWhat: "做法",
       opUp: "先到上方",
       opDown: "先到下方",
@@ -1025,6 +1026,7 @@ window.__ModuleLoader__.load({
       opCardHint: "Click any path below to see its odds, its money, the ride there, and what to do",
       opJourneyFlat: "路上最深 {a}%",
       opOddsHint: "Each row measures a different thing — read the definition with the number:",
+      opMae: "Median worst drawdown along the way",
       opWhat: "Action",
       opUp: "If up first",
       opDown: "If down first",
@@ -5411,6 +5413,11 @@ window.__ModuleLoader__.load({
           num(r.ev, r.ev > 0 ? "skd-up" : ""))))),
         h("div", { className: "skd-op-detail", "data-op-detail": cur.key },
           h("div", { className: "skd-meta skd-dim" }, fill(T("opDetail"), cur.label, `${yuan(cur.ev)}`)),
+          // 途中：终点金额会把回撤藏起来。清仓那行没有过程，就不印这一行
+          Number.isFinite(cur.maePct) && Number.isFinite(cur.maeYuan)
+            ? h("div", { className: "skd-meta skd-dim skd-op-mae", "data-op-mae": cur.key },
+              `${T("opMae")}：${cur.maePct.toFixed(1)}%（${yuan(Math.round(cur.maeYuan))} 元）`)
+            : null,
           h("div", { className: "skd-meta skd-dim skd-op-odds-hint" }, T("opOddsHint")),
           cur.odds ? h("div", { className: "skd-meta skd-op-odds-def", "data-op-odds-def-row": cur.key },
             `${T("opOdds")}：${cur.odds.def} ${cur.odds.pct === null || cur.odds.pct === undefined ? "—" : `${cur.odds.pct}%`}`
