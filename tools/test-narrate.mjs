@@ -116,6 +116,31 @@ const ids = allowedIds(A);
     check('提示词要求修订与差距分开说', SYSTEM_PROMPT.includes('DEC.revision') && SYSTEM_PROMPT.includes('别把修订和差距混成一句'));
   }
 
+  // 「最大的风险在哪」那一问必须与两道门一致 —— 同一屏不许一个说有事、一个说没事
+  {
+    const mkAdv = (riskVerdict) => JSON.stringify({
+      summary: '先别动手', why: [], observations: [], glossary: {},
+      advice: [
+        { q: 'buy', verdict: '等一下', text: '先等' },
+        { q: 'add', verdict: '等一下', text: '先等' },
+        { q: 'sell', verdict: '继续拿', text: '拿着' },
+        { q: 'hold', verdict: '几天', text: '几天' },
+        { q: 'risk', verdict: riskVerdict, text: '风险说明' },
+      ],
+    });
+    const riskOf = (out) => out.narration?.advice?.find((a) => a.q === 'risk')?.verdict;
+    const v = (opts, verdict = '没有明显风险') => validateNarration(mkAdv(verdict), new Set(), { stance: { side: 'wait' }, ...opts });
+    check('公告硬风险时，风险那问被改成「公告面」', riskOf(v({ riskVeto: true })) === '公告面', riskOf(v({ riskVeto: true })));
+    check('财务硬伤时，风险那问被改成「财务面」', riskOf(v({ financeBlock: true })) === '财务面', riskOf(v({ financeBlock: true })));
+    check('两者都有时以更急的公告为准', riskOf(v({ riskVeto: true, financeBlock: true })) === '公告面');
+    check('两道门都没触发时保留模型自己的判断', riskOf(v({})) === '没有明显风险' && riskOf(v({}, '资金面')) === '资金面');
+    check('被改时计入「被下调」', v({ riskVeto: true }).downgraded >= 1, String(v({ riskVeto: true }).downgraded));
+    check('词表里确实有「财务面」', ADVICE_VERDICT.risk.includes('财务面'));
+    check('提示词把这一问与两道门绑在一起', SYSTEM_PROMPT.includes('公告面') && SYSTEM_PROMPT.includes('财务面')
+      && SYSTEM_PROMPT.includes('29j'));
+    check('提示词骨架里 risk 的枚举也带上了财务面', buildPrompt('表').includes('财务面'));
+  }
+
   // 财务否决：编号放行、标签带硬伤条数与原文、提示词三条纪律
   {
     const F = { verdict: '不行', hard: 2, hits: [{ code: 'z', id: 'BUY.z', text: '破产风险分数 0.74，低于一点八一属高风险区' }] };
@@ -839,4 +864,6 @@ const ids = allowedIds(A);
 
 console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);
 process.exit(fail ? 1 : 0);
+
+
 

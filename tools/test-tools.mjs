@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { createMarket } from '../lib/market.js';
 import { createStore } from '../lib/store.js';
 import { stalenessNote, provenance } from '../lib/format.js';
-import { mergeCandles } from '../lib/tencent.js';
+import { mergeCandles, pathHostOrder, parkHost, clearParkedHosts } from '../lib/tencent.js';
 
 const LIB = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'lib');
 const SRC = resolve(LIB, 'tools.js');
@@ -272,6 +272,30 @@ console.log('\n== 深历史：把「翻页取回的历史」和「60 秒一刷�
   check('没有历史时等价于只有尾段', mergeCandles([], tail).map((x) => x.date).join(',') === '2015-01-06,2015-01-07');
   check('没有尾段时等价于只有历史', mergeCandles(base, []).map((x) => x.date).join(',') === '2015-01-05,2015-01-06');
 }
+
+
+console.log('\n== 主机降级表：被拦的那台排到队尾，冷却后回原位');
+// 为什么这条要单独测：三台主机谁先被拦是随机的，固定顺序的代价是
+// 每个请求都先撞一次死主机 —— 白等一次 RT，还每次往熔断器里记一笔
+{
+  const H = ['a', 'b', 'c'];
+  clearParkedHosts();
+  check('没有降级时顺序不变', pathHostOrder(H, 1000).join('') === 'abc');
+  parkHost('a', 5000, 1000);
+  check('硬失败过的主机排到队尾', pathHostOrder(H, 1000).join('') === 'bca', pathHostOrder(H, 1000).join(''));
+  parkHost('c', 3000, 1000);
+  // 冷却越早到期越先回升：c（4000）排在 a（6000）前面，于是 b → c → a  → bca
+  check('多台降级时按恢复时间先近后远', pathHostOrder(H, 1000).join('') === 'bca', pathHostOrder(H, 1000).join(''));
+  check('冷却到期后自动回到原位', pathHostOrder(H, 9000).join('') === 'abc', pathHostOrder(H, 9000).join(''));
+  clearParkedHosts();
+  check('全都被降级时仍返回完整列表（不能因为集体故障就一个都不试）',
+    (() => { for (const h of H) parkHost(h, 9999, 1000); return pathHostOrder(H, 1000).length === 3; })());
+  clearParkedHosts();
+}
+
+
+
+
 
 console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);
 process.exitCode = fail === 0 ? 0 : 1;
