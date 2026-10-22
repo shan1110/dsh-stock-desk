@@ -368,7 +368,21 @@ const A = stockA();
   });
   const t2 = renderFacts({ ...A, brief: b2 }).join("\n");
   check("持仓时补上十次与四种做法两句", /BR\.ten/.test(t2) && /BR\.opts/.test(t2));
-  check("「期望最高」与「风险也是同倍数」写在同一句里", /期望最高的是/.test(t2) && /倍下注/.test(t2));
+  // 判据从「期望最高」换成「按赔率选」：期望与股数成正比，比期望等于比谁下注多
+  check("总起句按赔率说", /按赔率选的是/.test(t2));
+  // 赔率过 1 才推「加」，并且要把下注倍数一起说清
+  {
+    const optsAdd = compareOptions({ close: 8.05, shares: 1000, up: 9.2, down: 7.69, tree: { pUp: 90, pDown: 5, pFlat: 5 } });
+    check("赔率过 1 时推「加」", optsAdd.best === "add", String(optsAdd.best) + " 赔率 " + optsAdd.oddsRatio);
+    // 注意：b2 是 briefing 的输出（lines/text），不是输入 —— 拿它当输入再调一次等于什么都没换。
+    const bAdd = briefing({
+      ...base, position: { held: true, shares: 1000 },
+      invalidation: { kind: "price", price: 7.69, id: "K.stop", dir: "下", becomes: "离场", why: "跌破就走" },
+      outcome: null, options: optsAdd,
+    });
+    const tAdd = renderFacts({ ...A, brief: bAdd }).join("\n");
+    check("推「加」时说清这是几倍下注", /倍下注/.test(tAdd));
+  }
   check("指数不给总起（那一屏没有动作）", briefing({ isIndex: true, decision: A.decision }) === null);
   check("没有结论时不硬编一句", briefing({ code: "x" }) === null);
 }

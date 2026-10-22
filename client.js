@@ -4290,7 +4290,7 @@ window.__ModuleLoader__.load({
       // 好让测试直接调用它拿渲染结果（详见 scenarioChart 的注释）
       const [scHz, setScHz] = React.useState(null);
       const [scSel, setScSel] = React.useState("up");
-      // 四种做法选中哪一行：null 表示跟着「期望最高」那一行走，用户点过之后才固定
+      // 四种做法选中哪一行：null 表示跟着「按赔率选」的那一行（best）走，用户点过之后才固定
       const [opSel, setOpSel] = React.useState(null);
       const [open, setOpen] = React.useState(Boolean(autoOpen));
       const [raw, setRaw] = React.useState(false);
