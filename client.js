@@ -372,7 +372,7 @@ window.__ModuleLoader__.load({
       exitStopNote: "这个期望按今天的收盘价重算，不等于继续持有的结果；止损已破，按纪律先离场",
       histLine: "长期位置：近 {a}，现在的价高于 {b}% 的收盘价",
       histFromHigh: "距那段最高",
-      liqLine: "可执行性：日均 {a}，你这笔占 {b}",
+      liqLine: "能不能卖得掉：日均成交 {a}，你这笔占日均成交量的 {b}（占比越小越不会自己把价格砸下去）",
       liqLineNoPos: "可执行性：日均 {a}（填上股数才能算占比）",
       wcChanged: "改口：{a} → {b}，原因见右",
       wcSame: "没改口：仍是 {a}（{b} 也是这样）",
@@ -408,7 +408,7 @@ window.__ModuleLoader__.load({
       bbNoData: "这次没查",
       bbNote: "支持 {a} 条、反对 {b} 条 —— 条数不代表结论，分量不同：公告与财务是门，其余是参考",
       opTitle: "四种做法放在一起",
-      opOdds: "概率",
+      opOdds: "先碰上方的频率",
       opJourney: "中位第 {a} 天到 · 路上最深 {b}%",
       opCardP: "{n} 的概率",
       opCardMoney: "真发生了：这一行 {n} 元",
@@ -419,9 +419,9 @@ window.__ModuleLoader__.load({
       opOddsHint: "每行的概率口径不同，跟着数字看：",
       opMae: "过程中的中位最深浮亏",
       opWhat: "做法",
-      opUp: "先到上方",
-      opDown: "先到下方",
-      opEv: "期望",
+      opUp: "先到上方（元）",
+      opDown: "先到下方（元）",
+      opEv: "期望（元）",
       opClick: "点这一行看这种做法下的三种走法",
       opDetail: "{a}：期望 {b} 元，下面三条就是它的三种走法",
       opBarUp: "先到上方",
@@ -464,11 +464,12 @@ window.__ModuleLoader__.load({
       ssRatio: "赔率",
       ssEv: "期望",
       ssN: "样本",
-      ssNote: "挪止损主要在换胜率与赔率：放松止损胜率变高、赔率变低，期望往往几乎不变。差得很少时，按能睡得着的那一档选。",
+      ssNote: "先看第一列：止损位后面那个「几倍 ATR」是指离现价几个 ATR —— ATR 就是这只票一天的平均波动幅度，倍数越大、止损越松。"
+        + "挪止损主要在换胜率与赔率：放松止损胜率变高、赔率变低，期望往往几乎不变。差得很少时，按能睡得着的那一档选。",
       anNote: "这是案例，不是概率 —— 几个样本撑不起比例；要谈概率看上面那三条走法",
       anHead: "日期",
       anAfter: "之后 {n} 个交易日",
-      anGap: "与今天差 {n}",
+      anGap: "形态与今天差 {n}（越小越像）",
       pvGate: "会否决动作",
       pvDown: "会降一档",
       pvObserve: "只做展示",
@@ -1035,7 +1036,7 @@ window.__ModuleLoader__.load({
       exitStopNote: "This EV is recomputed from today close; it is not what holding would have returned",
       histLine: "Long-term: last {a}, price above {b}% of closes",
       histFromHigh: "From that high",
-      liqLine: "Tradability: avg {a}/day, your order is {b}",
+      liqLine: "Can it absorb your order: {a} of volume per day; your order is {b} of that (smaller is safer)",
       liqLineNoPos: "Tradability: avg {a}/day (add share count for the ratio)",
       wcChanged: "Changed: {a} → {b}",
       wcSame: "Unchanged: still {a} (also {b})",
@@ -1082,9 +1083,9 @@ window.__ModuleLoader__.load({
       opOddsHint: "Each row measures a different thing — read the definition with the number:",
       opMae: "Median worst drawdown along the way",
       opWhat: "Action",
-      opUp: "If up first",
-      opDown: "If down first",
-      opEv: "Expected",
+      opUp: "If up first (CNY)",
+      opDown: "If down first (CNY)",
+      opEv: "Expected (CNY)",
       opClick: "Click a row to see its three paths",
       opDetail: "{a}: expected {b} yuan; the bars below are its three paths",
       opBarUp: "Hits the top first",
@@ -1131,7 +1132,7 @@ window.__ModuleLoader__.load({
       anNote: "这是案例，不是概率 —— 几个样本撑不起比例；要谈概率看上面那三条走法",
       anHead: "日期",
       anAfter: "之后 {n} 个交易日",
-      anGap: "与今天差 {n}",
+      anGap: "pattern distance {n} (smaller = closer)",
       pvGate: "Can veto",
       pvDown: "Can downgrade",
       pvObserve: "Display only",
@@ -4537,7 +4538,8 @@ window.__ModuleLoader__.load({
               title: fill(T("scNeed"), `${beWin}%`),
             })
             : null),
-        h("span", { className: "skd-sc-val" }, `${pct(r.p)}`, h("em", { className: "skd-sc-n" }, ` n=${tree.n}`)))));
+        // 「n=264」是统计教材里的写法：换成「样本 264 次」
+        h("span", { className: "skd-sc-val" }, `${pct(r.p)}`, h("em", { className: "skd-sc-n" }, `　${T("scSample")} ${tree.n} 次`)))));
 
       const detail = h("div", { className: "skd-sc-detail", "data-sc-detail": cur.sc },
         // 这一档的结论：切换持有期不只是换概率，结论本身也会变（实测 8 只票 6 只不一致）。
@@ -4623,6 +4625,24 @@ window.__ModuleLoader__.load({
           ? (x.close - x.down.price).toFixed(2) : "—");
         /** 持仓份额：没持仓或没填份额时给 null（不按 100 股编一个） */
         const sharesOf = (d) => (Number.isFinite(d?.position?.shares) && d.position.shares > 0 ? d.position.shares : null);
+        /** 上方还有多少元/股：算不出来给 "—" */
+        const upPerShare = (x) => (Number.isFinite(x?.up?.price) && Number.isFinite(x?.close) && x.up.price > x.close
+          ? (x.up.price - x.close).toFixed(2) : "—");
+        /**
+         * 期望折成钱：每股期望 × 股数。
+         *
+         * 没有份额就返回 null —— 那一段只说 R，不编一个「按 100 股」。
+         * 只在千位以下保留一位小数，避免「-1.76 元」这种假装精确的写法。
+         */
+        const evMoney = (x, d) => {
+          const sh = sharesOf(d);
+          if (sh === null || !Number.isFinite(x?.ev?.point)) return null;
+          const rps = Number.isFinite(x?.close) && Number.isFinite(x?.down?.price) && x.close > x.down.price
+            ? x.close - x.down.price : null;
+          if (rps === null) return null;
+          const v = x.ev.point * rps * sh;
+          return (Math.abs(v) < 10 ? v.toFixed(1) : Math.round(v).toString());
+        };
         return h("div", { className: "skd-ana-sec skd-dec", "data-dec": x.stance?.key ?? "" },
           h("div", { className: "skd-d-gt" }, T("decTitle")),
           kv(T("decAction"), stanceWord(side), tone, "d1"),
@@ -4666,8 +4686,23 @@ window.__ModuleLoader__.load({
           // 一句话解释它是什么，摆在数字下面：不同价位的票只有换成 R 才能比
           h("div", { className: "skd-meta skd-dim", "data-r-note": "1" },
             fill(T("decRiskNote"), `${rPerShare(x)} 元/股`, px(x.down.price))),
-          kv(T("decRatio"), `${x.ratio} : 1　${T("decBeWin")} ${x.ev.beWin}%`, "", "d4"),
-          kv(T("decEv"), `${r(x.ev.point)} R（${r(x.ev.low)} ~ ${r(x.ev.high)}）`, "", "d5"),
+          // 「0.97 : 1」孤零零一个比数，读者不知道分子分母是什么。写成算式：
+          // 上方还能涨多少 ÷ 下方会亏多少（都用元/股），一眼知道这个比是怎么来的
+          kv(T("decRatio"),
+            `${upPerShare(x)} ÷ ${rPerShare(x)} = ${x.ratio} : 1`
+              + `（上方空间 ÷ 下方空间，${x.ratio >= 1 ? "赚得比亏得多" : "赚得比亏得少"}）`,
+            "", "d4"),
+          // 平衡胜率单独一行：它是「这个赔率下要赢多少次才不亏」，不是预测的胜率
+          kv(T("decBeWin"),
+            `${x.ev.beWin}%（这个赔率下，赢的比例要过这条线才不亏；已扣掉「两边都没碰」那一档）`,
+            "", "d4b"),
+          // 「-0.02 R（-0.10 ~ +0.07）」两个数并排没解释：哪一个是平均、括号里是什么。
+          // 现在写清「平均」与「95% 的取法落在这里」，并把平均折成钱
+          kv(T("decEv"),
+            `平均每笔 ${r(x.ev.point)} R`
+              + `${evMoney(x, d) === null ? "" : `（约 ${evMoney(x, d)} 元）`}`
+              + `；区间 ${r(x.ev.low)} ~ ${r(x.ev.high)} R 是 95% 的可能范围，跨过 0 就说明可能白干`,
+            "", "d5"),
           // 已跌破止损时，期望是按**今天的价**重算的，不等于继续持有的结果。
           // 不写这一句，「清仓」与「期望 +0.25R」并排摆着就是自相矛盾
           x.stance?.key === "exit-stop"
@@ -4675,9 +4710,11 @@ window.__ModuleLoader__.load({
             : null,
           // 仓位上限已经含大盘折扣（事实表 DEC.size 与它是同一个数）。
           // 折扣来源放在 title 里：数值只给一个，想知道为什么把鼠标放上去
+          // 「10.1%」没说这个数是怎么来的：按「单笔最多亏总资金的 1%」倒算出来的
           kv(T("decSize"),
             Number.isFinite(x.sizing?.maxPositionPct)
-              ? `${x.sizing.maxPositionPct}%${Number.isFinite(x.sizing?.regimeScale) && x.sizing.regimeScale < 1 ? `（${T("decSizeDisc")} ${x.sizing.regimeScale}×）` : ""}`
+              ? `${x.sizing.maxPositionPct}%${Number.isFinite(x.sizing?.regimeScale) && x.sizing.regimeScale < 1 ? `（${T("decSizeDisc")} ${x.sizing.regimeScale} 倍）` : ""}`
+                + `　= 单笔只肯亏总资金的 1% ÷ 每股风险 ${Math.abs(x.down.pct).toFixed(2)}%`
               : "—", "", "d6"),
           // position 在分析结果的顶层（A.position），不在 decision 里。
           // 之前读 x.position 恒为 undefined，于是**持有的人也被告诉「你没有这只票」**
@@ -5387,7 +5424,8 @@ window.__ModuleLoader__.load({
               "data-ss-row": r.id,
               "data-ss-mult": String(r.mult),
             },
-            h("td", null, `${r.stop} 元`, h("span", { className: "skd-meta skd-dim" }, `　${r.mult}×`)),
+            // 「0.7×」是个没头没尾的倍数：说明它是「离现价几个 ATR」
+            h("td", null, `${r.stop} 元`, h("span", { className: "skd-meta skd-dim" }, `　${r.mult} 倍 ATR`)),
             h("td", { className: "skd-num" }, `${r.pUp}%`),
             h("td", { className: "skd-num" }, `${r.ratio}×`),
             h("td", { className: "skd-num " + (r.ev > 0 ? "skd-up" : "skd-down") }, `${sign(r.ev)}R`),

@@ -3557,7 +3557,7 @@ console.log('\n【价格提醒】命中判定与交易时段门禁\n');
   check('三个持有期都能切，按钮带 data-hz',
     collectEls(g).filter((x) => x.type === 'button' && x.props?.['data-hz']).map((x) => x.props['data-hz']).join(',')
     === '5,10,20');
-  check('切到 20 日就用 20 日那棵树的样本量', JSON.stringify(draw({ hz: 20 })).includes('n=38'));
+  check('切到 20 日就用 20 日那棵树的样本量', JSON.stringify(draw({ hz: 20 })).includes('样本 38 次'));
 
   // 换档不只是换概率：每一档有自己的结论（实测 8 只票 6 只不一致）。
   // 不显示的话，那排按钮看起来只是「换张图」。
@@ -3671,6 +3671,12 @@ console.log('\n【价格提醒】命中判定与交易时段门禁\n');
         body.includes('8.06 − 7.69 = 0.37 元/股'), '');
       check('风险单位下面有一句解释（1R 是什么）', body.includes('一个风险单位（1R）'), '');
       check('没填份额时不编「按 100 股」', !body.includes('100 股约'), '');
+      // 赔率与期望原来都是孤零零一个比数：现在必须是算式 + 一句解释
+      check('赔率写成算式（上方空间 ÷ 下方空间）', body.includes('0.29 ÷ 0.37 = 0.78 : 1'), '');
+      check('赔率后面说清赚得多还是少', /赚得比亏得(多|少)/.test(body), '');
+      check('平衡胜率说清是「赢的比例要过这条线」', body.includes('要过这条线才不亏'), '');
+      check('期望说清是平均，且区间有解释', body.includes('平均每笔') && body.includes('95% 的可能范围'), '');
+      check('仓位上限说清是按 1% 风险预算倒算的', body.includes('单笔只肯亏总资金的 1%'), '');
       check('决策块说清这条动作是对谁说的（空仓）', body.includes('要不要建仓'), '');
       check('分档否决时决策块里点了一句', body.includes('降了一档'), '');
       check('概率图跟着决策块一起出来（三行概率条）',
