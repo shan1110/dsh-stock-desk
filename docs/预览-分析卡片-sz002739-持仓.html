@@ -630,18 +630,15 @@ body{margin:0;padding:16px;background:var(--dsw-alias-bg-l2);font:13px/1.6 -appl
 /* 药丸：常驻在页面上，不挡内容，可拖动 */
 /* shell.overlay 整层是 click-through，目录原文是 entries opt back into pointer events。
    不显式打开的话，药丸看得见但点不动、拖不动、也关不掉 —— 整层把指针事件全漏过去了。 */
-/* 分析模态框：铺满屏幕的一层，面板自己滚。
-   为什么要模态：这一屏的图按一千像素宽设计，挤在表格右侧第三栏里每块都被压窄 */
-.skd-modal{position:fixed;inset:0;z-index:70;display:flex;align-items:flex-start;justify-content:center;
-  padding:24px 16px}
-.skd-modal-bd{position:absolute;inset:0;background:rgba(0,0,0,.42);pointer-events:auto}
-.skd-modal-panel{position:relative;z-index:1;pointer-events:auto;width:min(1080px,100%);
-  max-height:calc(100vh - 48px);overflow:auto;background:var(--dsw-alias-bg-layer-1);
-  border:1px solid var(--dsw-alias-border-l1);border-radius:10px;
-  box-shadow:0 18px 48px rgba(0,0,0,.32);padding:14px 18px 18px}
-.skd-modal-hd{display:flex;align-items:center;justify-content:space-between;gap:12px;
-  padding-bottom:8px;margin-bottom:8px;border-bottom:1px solid var(--dsw-alias-border-l1)}
-.skd-modal-t{font-size:14px;font-weight:600}
+/* 分析栏：表格下面独立一栏。整条宽度，读完还能接着点下一只 */
+.skd-ana-bar-wrap{margin-top:12px;scroll-margin-top:8px}
+.skd-ana-bar{border-top:1px solid var(--dsw-alias-border-l1);padding-top:10px}
+.skd-ana-bar-hd{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.skd-ana-bar-t{font-size:11px;letter-spacing:.16em;color:var(--skd-dim)}
+.skd-ana-sel{height:24px;font-size:12px;padding:0 6px;border-radius:4px;
+  border:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-1);
+  color:var(--dsw-alias-label-primary);max-width:220px}
+.skd-ana-bar-hint{margin-top:8px}
 .skd-pill{position:fixed;z-index:60;pointer-events:auto;right:18px;bottom:18px;
   padding:6px 11px;border:1px solid var(--dsw-alias-border-l2);border-radius:999px;
   background:var(--dsw-alias-bg-overlay);box-shadow:0 6px 20px rgba(0,0,0,.2);cursor:grab;

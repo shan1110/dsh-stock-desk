@@ -193,6 +193,10 @@ window.__ModuleLoader__.load({
       cancelEdit: "取消",
       holdingsEditing: "这一行正在编辑：改完点「保存」才生效，点「取消」全部丢弃。",
       analyzeFree: "免费分析",
+      anaBarTitle: "分析",
+      anaBarHint: "从上面选一只自选股，再选免费或付费档；结论与图都出在这一栏里",
+      anaPickPlaceholder: "选一只自选股…",
+      anaBarClose: "收起",
       analyzePaid: "付费分析",
       analyzeFreeHint: "只用本站数据（行情、K 线、形态统计、位置、大盘、量化引擎），不取今日投资，0 额度。估值、机构预期、资金、公告、财务体检、那只票相对参照的四维得分这一档没有。",
       analyzePaidHint: "加上今日投资的估值分位、机构预期、资金筹码、公告、财务体检与买卖点下限，还有只有它给得出的「个股诊断四维得分」（这只票相对参照在同行里算强还是弱），一次约 73 次额度（≈¥0.21）；当天已经取过则命中缓存，0 额度。",
@@ -873,6 +877,10 @@ window.__ModuleLoader__.load({
       cancelEdit: "Cancel",
       holdingsEditing: "Editing this row: nothing is saved until you press Save.",
       analyzeFree: "Free analysis",
+      anaBarTitle: "Analysis",
+      anaBarHint: "Pick a watchlist stock above, then choose the free or paid tier — the verdict and charts appear here",
+      anaPickPlaceholder: "Pick a stock…",
+      anaBarClose: "Collapse",
       analyzePaid: "Paid analysis",
       analyzeFreeHint: "Local data only (quotes, bars, pattern stats, levels, market, quant engine). No Investoday call, 0 credits. Valuation, consensus, flows, filings, financial checks and the relative scorecard are not in this tier.",
       analyzePaidHint: "Adds Investoday valuation percentiles, consensus, flows, filings, financial checks, the buy/sell floors, and the four-dimension scorecard (how this stock ranks against its reference) that only they provide. ~73 credits (≈¥0.21) once; 0 when today's cache is already warm.",
@@ -2031,18 +2039,15 @@ window.__ModuleLoader__.load({
 /* 药丸：常驻在页面上，不挡内容，可拖动 */
 /* shell.overlay 整层是 click-through，目录原文是 entries opt back into pointer events。
    不显式打开的话，药丸看得见但点不动、拖不动、也关不掉 —— 整层把指针事件全漏过去了。 */
-/* 分析模态框：铺满屏幕的一层，面板自己滚。
-   为什么要模态：这一屏的图按一千像素宽设计，挤在表格右侧第三栏里每块都被压窄 */
-.skd-modal{position:fixed;inset:0;z-index:70;display:flex;align-items:flex-start;justify-content:center;
-  padding:24px 16px}
-.skd-modal-bd{position:absolute;inset:0;background:rgba(0,0,0,.42);pointer-events:auto}
-.skd-modal-panel{position:relative;z-index:1;pointer-events:auto;width:min(1080px,100%);
-  max-height:calc(100vh - 48px);overflow:auto;background:var(--dsw-alias-bg-layer-1);
-  border:1px solid var(--dsw-alias-border-l1);border-radius:10px;
-  box-shadow:0 18px 48px rgba(0,0,0,.32);padding:14px 18px 18px}
-.skd-modal-hd{display:flex;align-items:center;justify-content:space-between;gap:12px;
-  padding-bottom:8px;margin-bottom:8px;border-bottom:1px solid var(--dsw-alias-border-l1)}
-.skd-modal-t{font-size:14px;font-weight:600}
+/* 分析栏：表格下面独立一栏。整条宽度，读完还能接着点下一只 */
+.skd-ana-bar-wrap{margin-top:12px;scroll-margin-top:8px}
+.skd-ana-bar{border-top:1px solid var(--dsw-alias-border-l1);padding-top:10px}
+.skd-ana-bar-hd{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.skd-ana-bar-t{font-size:11px;letter-spacing:.16em;color:var(--skd-dim)}
+.skd-ana-sel{height:24px;font-size:12px;padding:0 6px;border-radius:4px;
+  border:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-1);
+  color:var(--dsw-alias-label-primary);max-width:220px}
+.skd-ana-bar-hint{margin-top:8px}
 .skd-pill{position:fixed;z-index:60;pointer-events:auto;right:18px;bottom:18px;
   padding:6px 11px;border:1px solid var(--dsw-alias-border-l2);border-radius:999px;
   background:var(--dsw-alias-bg-overlay);box-shadow:0 6px 20px rgba(0,0,0,.2);cursor:grab;
@@ -3480,7 +3485,7 @@ window.__ModuleLoader__.load({
       });
     }
 
-    function QuoteTable({ list, watch, onRemove, onPick, onAnalyze, onClearPos, config, editingCode, draft, onChange,
+    function QuoteTable({ list, watch, onRemove, onPick, onClearPos, config, editingCode, draft, onChange,
       onEdit, onSave, onCancel, onAlertSave }) {
       /**
        * 排序与翻页都放组件内：QuoteTable 只有自选表一个调用点，
@@ -3959,18 +3964,8 @@ window.__ModuleLoader__.load({
                     }, alertCountOf(it.alert) > 0
                       ? `${T("alertCol")} ${alertCountOf(it.alert)}`
                       : T("alertCol")),
-                    // 两个分析按钮并排：免费档只用本站数据（0 额度），付费档才向今日投资取数。
-                    // 以前只有一个「分析」，它默认就走付费 —— 用户点下去才知道花钱了
-                    h("button", {
-                      className: "skd-btn", "data-xs": "1", type: "button",
-                      "data-ana": q.code, "data-paid": "0", title: T("analyzeFreeHint"),
-                      onClick: () => onAnalyze?.(q.code, false),
-                    }, T("analyzeFree")),
-                    h("button", {
-                      className: "skd-btn", "data-xs": "1", type: "button",
-                      "data-ana": q.code, "data-paid": "1", title: T("analyzePaidHint"),
-                      onClick: () => onAnalyze?.(q.code, true),
-                    }, T("analyzePaid")),
+                    // 分析按钮不在这里：分析改成表格下面独立一栏（自己选票），
+                    // 行尾留着它会让「分析哪一只」既在这里、又在那里，两处不同步
                     h("button", {
                       className: "skd-btn", "data-xs": "1", type: "button",
                       onClick: () => onEdit?.(q.code),
@@ -5915,7 +5910,7 @@ window.__ModuleLoader__.load({
           ...btns),
         body);
     }
-    function QuoteDetail({ q, onClose, onAnalyze }) {
+    function QuoteDetail({ q, onClose }) {
       if (!q) return null;
       const f = F(q);
 
@@ -5969,18 +5964,8 @@ window.__ModuleLoader__.load({
           q.kind ? h("span", { className: "skd-tag" }, q.kind) : null,
           h("span", { className: "skd-code" }, q.code),
           stamp !== null ? h("span", { className: "skd-d-stamp" }, stamp) : null,
-          // 「能不能加仓」从这张卡片里搬走了：它有自己的栏位。这里留两个入口，
-          // 和表尾那两个键一模一样（免费 / 付费）—— 在详情里看完了想深入，不必先回表格
-          h("button", {
-            className: "skd-btn", "data-xs": "1", type: "button",
-            "data-ana": q.code, "data-paid": "0", title: T("analyzeFreeHint"),
-            onClick: () => onAnalyze?.(q.code, false),
-          }, T("analyzeFree")),
-          h("button", {
-            className: "skd-btn", "data-xs": "1", type: "button",
-            "data-ana": q.code, "data-paid": "1", title: T("analyzePaidHint"),
-            onClick: () => onAnalyze?.(q.code, true),
-          }, T("analyzePaid")),
+          // 「分析」不在这张卡片上，也不在行尾：它在自选表下面独立一栏，
+          // 自己选票与档位。三处入口会让「分析的是哪一只」说不清
           h("button", { className: "skd-btn", type: "button", onClick: () => onClose?.() }, T("close"))),
         h("div", { className: "skd-d-groups" }, ...groups.map((g) => h("div", { className: "skd-d-g", key: g.title },
           h("div", { className: "skd-d-gt" }, T(g.title)),
@@ -7204,6 +7189,16 @@ window.__ModuleLoader__.load({
        */
       const [focusAna, setFocusAna] = React.useState(viewMemo.focusAna);
       /**
+       * 分析栏正在看哪只票、哪一档、第几次请求。
+       *
+       * seq 每次打开都 +1：NarrBlock 靠它决定要不要重新问模型 —— 换票或换档要重问，
+       * 同一只票同一档重开则命中它自己的缓存。
+       * 存在 viewMemo 里：从行情台切到会话再切回来，这一栏不该自己关掉。
+       */
+      const [anaPick, setAnaPick] = React.useState(viewMemo.anaPick ?? null);
+      const anaSeqRef = React.useRef(0);
+      const anaBarRef = React.useRef(null);
+      /**
        * 这次「分析」点的是免费档还是付费档。
        *
        * 两个按钮共用同一个详情面板，所以档位必须跟着代码一起记下来：
@@ -7226,12 +7221,22 @@ window.__ModuleLoader__.load({
        * 表尾那两个键与详情头上那两个键共用它：两处入口各写一遍的话，
        * 迟早有一处忘了递增 seq，表现为「点了没反应，得再点一次」。
        */
+      /**
+       * 打开某一票的分析：填进表格下面那一栏，并把它滚进视野。
+       *
+       * 为什么还要滚：栏在自选表下面，表格长了（十几行加合计）它就落在屏幕外，
+       * 点了「分析」却什么都没发生，看起来像没反应。
+       */
       const openAnalysis = (code, paid) => {
-        // 表格里点的那一行就是「我要看这只票的完整分析」：选中它，然后开模态框。
-        // 名字先在这里查好，模态框那边只认 code，不重复查一遍
+        if (!code) return;
         setSel(code);
-        const nm = (parts.watchlist?.items ?? []).find((x) => x.code === code)?.name ?? null;
-        anaModal.open(code, paid !== false, nm);
+        anaSeqRef.current += 1;
+        const next = { code, paid: paid !== false, seq: anaSeqRef.current };
+        setAnaPick(next);
+        viewMemo.anaPick = next;
+        requestAnimationFrame(() => {
+          try { anaBarRef.current?.scrollIntoView?.({ block: "start", behavior: "smooth" }); } catch { /* 老浏览器不支持就只填不滚 */ }
+        });
       };
       // 指数条里展开了哪一只。指数不写进自选，所以它跟 sel/picked 是两条独立的展开路径
       const [idxPeek, setIdxPeek] = React.useState(viewMemo.idxPeek);
@@ -7771,9 +7776,6 @@ window.__ModuleLoader__.load({
             h("div", { className: "skd-drill-body", style: { paddingTop: 0 } },
               splitView(selQ ? h(QuoteDetail, {
                 q: selQ,
-                // 详情头上那两个键和表尾的两个键走同一条路：选档位 → 开栏 → 直接让模型解读。
-                // 在详情里看完数字想深入，不必先回表格再点一次
-                onAnalyze: openAnalysis,
                 onClose: () => { setSel(null); setPicked(null); setFocusAna(null); },
               }) : null, [
                 // 编辑态 / 没填过持仓时各给一句提示，放在表格上方
@@ -7786,7 +7788,6 @@ window.__ModuleLoader__.load({
                   // 点另一只票就把分析栏收掉：留着的话它显示的还是上一只票的结论
                   onPick: (code) => { setSel(code); setFocusAna((f) => (f === code ? f : null)); },
                   onClearPos: clearPosition,
-                  onAnalyze: openAnalysis,
                   config: cur, editingCode: editCode, draft: editDraft,
                   onChange: (kind, code, field, raw) =>
                     setEditDraft((d) => applyDraftEdit(d, kind, code, field, raw)),
@@ -7794,6 +7795,19 @@ window.__ModuleLoader__.load({
                   onAlertSave: saveAlerts,
                 }),
               ]))),
+          // 分析栏：表格下面独立一栏，自己选票、自己选档位。
+          // 为什么不在行尾放按钮：一屏只有一条分析，按钮挂在每一行会让人以为
+          // 点过的那几只各有一份结论；而且那一栏本来就要能换票看
+          h("div", { className: "skd-ana-bar-wrap", ref: anaBarRef },
+            AnaBar({
+              items: (parts.watchlist?.items ?? []),
+              sel: anaPick,
+              paid: anaPick?.paid ?? false,
+              seq: anaPick?.seq ?? 0,
+              onSel: (code) => { if (code) openAnalysis(code, anaPick?.paid ?? false); },
+              onPaid: (p) => setAnaPick((v) => (v ? { ...v, paid: p } : v)),
+              onClose: () => { setAnaPick(null); viewMemo.anaPick = null; },
+            })),
           h(SourceBar, { sources: data?.sources })));
     }
 
@@ -8172,96 +8186,51 @@ window.__ModuleLoader__.load({
     }
 
     /**
-     * 分析模态框的状态。
+     * 分析栏：自选表下面独立的一栏，自己选票、自己选档位。
      *
-     * 为什么必须是模态框：这一屏有价位尺、概率条、四种做法、五问六七块图，宽度需求在
-     * 一千像素上下。原来它挤在表格右侧的第三栏里，每一块都把别的块挤窄一截 ——
-     * 用户的形容是「不断的挤压右侧的空间」。模态框拿到的是整屏宽度，表格也让出整条。
+     * 为什么从「行尾按钮 + 模态框」改成这一栏：模态框一盖住整屏，别的操作全断了
+     * （用户原话：「影响我进行其他操作」）。放在表格下面则读完还能顺手点下一只、
+     * 改持仓、看一眼 K 线；而「分析哪一只」变成这一栏自己的选择，不再挂在每一行上。
      *
-     * 为什么状态放在模块作用域：打开它的按钮在 main 槽位的 DeskPage 里，显示它的组件
-     * 在 shell.overlay 槽位里 —— 两个槽位是两个独立根，靠 props 传不过去。
-     * 宿主重挂载 DeskPage 时这里也不跟着丢（与 viewMemo 同一个理由）。
+     * 三条规矩：① 选票用原生 select —— 自选十几只时一行按钮会折成两排；
+     * ② 档位按钮就是原来那两个（免费 / 付费），只是从行尾搬到这里；
+     * ③ 没选票时给一句提示而不是空白，否则用户不知道这一栏是干什么的。
      */
-    const anaModal = (() => {
-      const s = { open: false, code: null, name: null, paid: true, seq: 0, subs: new Set() };
-      const emit = () => { for (const f of Array.from(s.subs)) f(); };
-      return {
-        state: () => s,
-        open(code, paid = true, name = null) {
-          if (!code) return;
-          s.open = true;
-          s.code = code;
-          s.name = name ?? null;
-          s.paid = paid !== false;
-          // 每次打开都换一个 seq：NarrBlock 靠它决定要不要重新请求模型解读
-          s.seq += 1;
-          emit();
-        },
-        close() {
-          if (!s.open) return;
-          s.open = false;
-          emit();
-        },
-        setPaid(paid) {
-          s.paid = paid !== false;
-          emit();
-        },
-        sub(f) {
-          s.subs.add(f);
-          return () => s.subs.delete(f);
-        },
-      };
-    })();
-
-    /** 订阅模态框状态。两个槽位的组件都用它，所以行为一致 */
-    function useAnaModal() {
-      const [st, setSt] = React.useState(() => ({ ...anaModal.state() }));
-      React.useEffect(() => anaModal.sub(() => setSt({ ...anaModal.state() })), []);
-      return st;
-    }
-
-    /**
-     * 分析模态框。
-     *
-     * 三条约束：① 注册在 shell.overlay —— 那一层在宿主所有内容之上，不会被侧边栏或
-     * 输入框压住；② 底层是铺满屏幕的点遮罩（pointer-events:auto），点空白处关闭；
-     * ③ Esc 关闭：它盖住了整个界面，没有键盘出口就只能去点右上角。
-     */
-    /** overlay 槽位的宿主：药丸 + 分析模态框，两件事各自独立，谁也不挡谁 */
-    function OverlayHost() {
-      return h(React.Fragment, null, h(Pill, null), h(AnalysisModal, null));
-    }
-
-    function AnalysisModal() {
-      const st = useAnaModal();
-      React.useEffect(() => {
-        if (!st.open) return;
-        const onKey = (e) => { if (e.key === 'Escape') anaModal.close(); };
-        window.addEventListener('keydown', onKey);
-        return () => window.removeEventListener('keydown', onKey);
-      }, [st.open]);
-      if (!st.open || !st.code) return null;
-      const q = { code: st.code, name: st.name };
-      return h('div', { className: 'skd-modal', 'data-ana-modal': st.code },
-        // 蒙层不接点击：这一屏要等你把结论读完，手一抖点到空白处就整块没了，
-        // 重开一次又要重跑一遍分析（付费档还要再花一次额度）。出口只留两个有意的动作：
-        // 右上角「关闭」与 Esc
-        h('div', { className: 'skd-modal-bd', 'data-modal-bd': '1' }),
-        h('div', { className: 'skd-modal-panel', role: 'dialog', 'aria-modal': 'true' },
-          h('div', { className: 'skd-modal-hd' },
-            h('span', { className: 'skd-modal-t' }, `${st.name ?? ''} ${st.code}`.trim()),
-            h('button', {
-              className: 'skd-btn', 'data-xs': '1', type: 'button', 'data-modal-close': '1',
-              onClick: () => anaModal.close(),
-            }, T('close'))),
-          h(AnalysisPane, {
-            q,
-            paid: st.paid,
-            narrKey: st.seq,
+    function AnaBar({ items, sel, paid, seq, onSel, onPaid, onClose }) {
+      const code = sel?.code ?? null;
+      const q = items.find((x) => x.code === code) ?? (code ? { code, name: null } : null);
+      return h("div", { className: "skd-ana-bar", "data-ana-bar": code ?? "" },
+        h("div", { className: "skd-ana-bar-hd" },
+          h("span", { className: "skd-ana-bar-t" }, T("anaBarTitle")),
+          h("select", {
+            className: "skd-ana-sel", "data-ana-select": "1", value: code ?? "",
+            title: T("anaBarHint"),
+            onChange: (e) => onSel?.(e.target.value || null),
+          },
+          h("option", { value: "" }, T("anaPickPlaceholder")),
+          ...items.map((x) => h("option", { key: x.code, value: x.code }, `${x.name ?? ""} ${x.code}`.trim()))),
+          h("button", {
+            className: "skd-btn", "data-xs": "1", type: "button",
+            "data-ana-paid": "0", "data-on": paid ? "0" : "1", title: T("analyzeFreeHint"),
+            onClick: () => onPaid?.(false),
+          }, T("analyzeFree")),
+          h("button", {
+            className: "skd-btn", "data-xs": "1", type: "button",
+            "data-ana-paid": "1", "data-on": paid ? "1" : "0", title: T("analyzePaidHint"),
+            onClick: () => onPaid?.(true),
+          }, T("analyzePaid")),
+          code ? h("button", {
+            className: "skd-btn", "data-xs": "1", type: "button", "data-ana-close": "1",
+            onClick: () => onClose?.(),
+          }, T("anaBarClose")) : null),
+        code && q
+          ? h(AnalysisPane, {
+            q, paid, narrKey: seq ?? 0,
             onNarrConsumed: () => {},
-            onSwitchFree: () => anaModal.setPaid(false),
-            onClose: () => anaModal.close(),
-          })));
+            onSwitchFree: () => onPaid?.(false),
+            onClose: () => onClose?.(),
+          })
+          : h("div", { className: "skd-meta skd-dim skd-ana-bar-hint", "data-ana-hint": "1" }, T("anaBarHint")));
     }
 
     function Pill() {
@@ -8488,7 +8457,7 @@ window.__ModuleLoader__.load({
       // 一个槽位一个 id，所以药丸与模态框合成一个宿主组件：
       // 模态框必须在 overlay 这一层，否则会被侧边栏与输入框压住
       ctx.slots.inject("shell.overlay", () => ctx.slots.register(
-        { name: "shell.overlay", id: NS, order: 30 }, OverlayHost));
+        { name: "shell.overlay", id: NS, order: 30 }, Pill));
       // 方案 §8 客户端清单第 ④ 条点名的就是 settings.plugins.tab。
       // 一开始做成了整页里的一个页签 —— 能用，但用户找插件设置时的第一反应是
       // 「设置 → 插件」，那里没有就会以为根本没做配置页。实测该槽位存在（内置占位者只有 all）。
@@ -8564,7 +8533,6 @@ window.__ModuleLoader__.load({
         // 自选一屏的列表：纯函数，喂 rows 就能断言渲染结果
         screenList,
         // 模态框：状态在模块作用域，测试直接开/关它就能拿到渲染结果
-        AnalysisModal, anaModal,
         // 配置页现在有两个入口，独立那个要能单独渲染出来才算数 ——
         // 它自己取 /state，跟整页那条路径不共享状态，整页绿了不代表它也绿。
         SettingsTab,

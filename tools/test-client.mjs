@@ -3022,10 +3022,12 @@ console.log('\n【价格提醒】命中判定与交易时段门禁\n');
 // ---- 免费分析 / 付费分析：两个入口 -----------------------------------------
 // 以前只有一个「分析」按钮，它默认就走付费数据 —— 用户点下去才知道花了钱。
 {
-  check('行尾有「免费分析」与「付费分析」两个按钮', /T\("analyzeFree"\)/.test(SRC) && /T\("analyzePaid"\)/.test(SRC)
-    && /"data-paid": "0"/.test(SRC) && /"data-paid": "1"/.test(SRC));
-  check('免费分析传 false、付费分析传 true', /onAnalyze\?\.\(q\.code, false\)/.test(SRC)
-    && /onAnalyze\?\.\(q\.code, true\)/.test(SRC));
+  // 分析入口从行尾搬到「表格下面那一栏」：一屏只有一条分析，按钮挂在每一行会让人
+  // 以为点过的那几只各有一份结论（用户要求「分析从自选股票的操作栏移除」）
+  check('行尾不再有分析按钮（只剩提醒 / 编辑 / 清仓）',
+    !/"data-ana": q\.code/.test(SRC) && /T\("alertCol"\)/.test(SRC) && /T\("edit"\)/.test(SRC));
+  check('分析栏自带两个档位键（免费 / 付费），样式与表格按钮同一套',
+    /"data-ana-paid": "0"/.test(SRC) && /"data-ana-paid": "1"/.test(SRC));
   check('分析请求按档位带 paid=0/1', /paid=\$\{paid \? 1 : 0\}/.test(SRC));
   check('免费档的解读请求带 paid=0', /if \(!paid\) qs\.push\("paid=0"\)/.test(SRC));
   // 换档位/换票时必须按 code+paid 重新取缓存：取不到就清空，绝不能把上一档的解读留着。
@@ -3471,14 +3473,13 @@ console.log('\n【价格提醒】命中判定与交易时段门禁\n');
   check('详情里不再嵌整块分析（没有分析栏、没有「看全部数据」）',
     !collectEls(detailEl, []).some((n) => String(n.props?.className ?? '').includes('skd-ana-pane'))
     && !dTxt.includes('看全部数据'), dTxt.slice(0, 120));
-  check('详情头上留了打开分析的入口（免费 / 付费两个键）',
-    dTxt.includes('免费分析') && dTxt.includes('付费分析'), dTxt.slice(0, 160));
-  const detailAnaBtns = collectEls(QuoteDetail({ q: QUOTE_STOCK, onAnalyze: () => {} }), [])
-    .filter((n) => n.props?.['data-ana'] === QUOTE_STOCK.code);
-  check('两个入口带代码与档位，和表尾那两个键一致',
-    detailAnaBtns.length === 2
-    && detailAnaBtns.map((b) => b.props?.['data-paid']).sort().join(',') === '0,1',
-    JSON.stringify(detailAnaBtns.map((b) => b.props?.['data-paid'])));
+  // 详情头也不留分析入口：三处入口会让「分析的是哪一只」说不清，
+  // 而分析栏就在表格下面，选票与档位都在那里
+  check('详情头没有分析入口（分析只在表格下面那一栏）',
+    !dTxt.includes('免费分析') && !dTxt.includes('付费分析'), dTxt.slice(0, 160));
+  const detailAnaBtns = collectEls(QuoteDetail({ q: QUOTE_STOCK }), [])
+    .filter((n) => n.props?.['data-ana'] !== undefined);
+  check('详情里没有任何 data-ana 按钮', detailAnaBtns.length === 0, String(detailAnaBtns.length));
   check('详情头不再有单独的「能不能加仓」按钮',
     !detailAnaBtns.some((b) => b.props?.['data-analyze']), '');
 
@@ -3495,49 +3496,20 @@ console.log('\n【价格提醒】命中判定与交易时段门禁\n');
     paneJson.includes('"label":"今天该做什么"') && paneJson.includes('"autoOpen":true')
     && paneJson.includes(QUOTE_STOCK.code), paneJson.slice(0, 160));
 
-  // 分析从第三栏搬到模态框：那一屏按一千像素宽设计，挤在表格右边每块都被压窄
-  check('分析块渲染在模态框里（不是表格右侧第三栏）',
-    /function AnalysisModal\(\)[\s\S]{0,2400}h\(AnalysisPane, \{/.test(SRC), '');
-  check('表格回到两栏，不再传分析列',
-    !/selQ && focusAna === selQ\.code \? h\(AnalysisPane/.test(SRC), '');
-  check('模态框挂在 overlay 槽位（那一层在侧边栏与输入框之上）',
-    /id: NS, order: 30 \}, OverlayHost\)/.test(SRC), '');
-  check('模态框能按 Esc 关掉', /e\.key === 'Escape'/.test(SRC), '');
-  // 蒙层点了不能关：这一屏要读完，手一抖点到空白就整块没了，重开还要重跑分析
-  check('点蒙层不关（蒙层上没有 onClick）',
-    /className: 'skd-modal-bd', 'data-modal-bd': '1'/.test(SRC) && !/skd-modal-bd['"], onClick/.test(SRC), '');
-  check('关闭仍有两个有意出口：右上角关闭键 + Esc',
-    /'data-modal-close': '1'/.test(SRC) && /e\.key === 'Escape'/.test(SRC), '');
-  check('点另一只票会换掉模态框里的结论（不留上一只的）',
-    /anaModal\.open\(code, paid !== false, nm\)/.test(SRC), '');
-
-  // 模态框的状态机：开、关、换票、切档。
-  // 这里不挂载 AnalysisModal —— 自检的 mountLive 每次都会重新求值一次 factory，
-  // 模块作用域里的 store 因此是两个实例，开的是一个、渲染的是另一个（试过，渲染出来是 null）。
-  // 渲染结构由上面几条静态断言覆盖，这里只验状态机本身。
-  {
-    const st = mod.__test.anaModal;
-    st.close();
-    const s0 = st.state();
-    check('初始是关着的', s0.open === false, String(s0.open));
-    st.open('sz002739', false, '儒意电影');
-    const s1 = st.state();
-    check('打开后记下票与档位', s1.open === true && s1.code === 'sz002739' && s1.paid === false && s1.name === '儒意电影',
-      JSON.stringify([s1.open, s1.code, s1.paid, s1.name]));
-    const seq1 = s1.seq;
-    st.open('sh600519', true);
-    const s2 = st.state();
-    check('换一只票会换 code，并把重读次数 +1（模型解读靠它决定要不要重问）',
-      s2.code === 'sh600519' && s2.seq === seq1 + 1 && s2.paid === true, `${s2.code} ${s2.seq - seq1}`);
-    check('换票时没给名字就不硬编一个', s2.name === null, String(s2.name));
-    st.setPaid(false);
-    check('确认条上的「改用免费」能切档位', st.state().paid === false, '');
-    st.close();
-    check('关掉后 open 归 false', st.state().open === false, '');
-    const seqAfter = st.state().seq;
-    st.close();
-    check('重复关不会把重读次数也加一遍', st.state().seq === seqAfter, '');
-  }
+  // 分析从「模态框」改成表格下面独立一栏：模态框盖住整屏，别的操作全断了
+  // （用户原话「影响我进行其他操作」）；行尾那两个分析按钮也搬进这一栏
+  check('分析是表格下面独立一栏，不是模态框',
+    /className: "skd-ana-bar"/.test(SRC) && !/function AnalysisModal/.test(SRC), '');
+  check('这一栏自带选票下拉，选的是自选股',
+    /"data-ana-select": "1"/.test(SRC) && /items\.map\(\(x\) => h\("option"/.test(SRC), '');
+  check('行尾不再挂分析按钮（分析哪一只只在这一栏决定）',
+    !/"data-ana": q\.code/.test(SRC), '');
+  check('这一栏插在表格之后、数据源之前',
+    /\]\)\)\),\n          \/\/ 分析栏：表格下面独立一栏/.test(SRC.replace(/\r\n/g, '\n')), '');
+  check('选票或换票会把这一栏滚进视野（表格长时会落在屏幕外）',
+    /scrollIntoView/.test(SRC), '');
+  check('关掉这一栏只是收起，不影响别的操作',
+    /"data-ana-close": "1"/.test(SRC), '');
 }
 
 // ---- 今日决策与三种走法 ---------------------------------------------------
