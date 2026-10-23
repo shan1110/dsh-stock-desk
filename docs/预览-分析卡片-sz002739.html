@@ -233,7 +233,7 @@ body{margin:0;padding:16px;background:var(--dsw-alias-bg-l2);font:13px/1.6 -appl
 .skd-narr-sum { font-size: 13px; line-height: 1.6; margin-top: 2px; }
 .skd-narr-g { margin-top: 6px; }
 .skd-narr-gt { font-size: 11px; color: var(--dsw-alias-label-secondary); }
-.skd-narr-li { font-size: 12px; line-height: 1.65; color: var(--dsw-alias-label-primary); padding-left: 10px; position: relative; }
+.skd-narr-li { font-size: 11.5px; line-height: 1.55; color: var(--dsw-alias-label-primary); padding-left: 10px; position: relative; }
 .skd-narr-li::before { content: "·"; position: absolute; left: 2px; color: var(--dsw-alias-label-secondary); }
 /* 结论的代价那一段：它紧跟在摘要下面，是「同一件事的另一半」，所以加一条左边线把它压成附注 */
 .skd-narr-dec { margin-top: 6px; padding-left: 6px; border-left: 2px solid var(--dsw-alias-border-l1); }
@@ -356,6 +356,29 @@ body{margin:0;padding:16px;background:var(--dsw-alias-bg-l2);font:13px/1.6 -appl
 .skd-ruler-k i.u-up{background:var(--skd-up)}
 /* 五个数：一行五格，格线分开，扫一眼是一排数字而不是一段话 */
 /* 十个小方块：一行放得下，块里只写一个字，颜色即方向 */
+/* 四种做法的双向柱：中线是 0，左亏右赚，右侧一列写期望 */
+.skd-opt-x{margin:6px 0 8px}
+.skd-opt-x-hd{display:flex;justify-content:space-between;font-size:10.5px;color:var(--skd-dim);margin-bottom:3px}
+.skd-opt-x-row{display:grid;grid-template-columns:64px 1fr 62px;align-items:center;gap:8px;
+  padding:3px 2px;border-radius:3px;cursor:pointer}
+.skd-opt-x-on{background:var(--dsw-alias-bg-layer-2)}
+.skd-opt-x-name{font-size:11.5px;color:var(--dsw-alias-label-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.skd-opt-x-track{position:relative;height:14px;background:var(--dsw-alias-bg-layer-1);
+  border:1px solid var(--dsw-alias-border-l1);border-radius:2px;overflow:hidden}
+.skd-opt-x-zero{position:absolute;left:50%;top:0;bottom:0;width:1px;background:var(--dsw-alias-border-l2)}
+.skd-opt-x-up{position:absolute;left:50%;top:0;bottom:0;background:var(--skd-up);opacity:.55}
+.skd-opt-x-down{position:absolute;right:50%;top:0;bottom:0;background:var(--skd-down);opacity:.55}
+.skd-opt-x-num{position:absolute;top:50%;transform:translateY(-50%);font-size:10px;
+  font-family:ui-monospace;text-decoration:none}
+.skd-opt-x-num-up{left:calc(50% + 4px);color:var(--skd-up)}
+.skd-opt-x-num-down{right:calc(50% + 4px);color:var(--skd-down)}
+.skd-opt-x-ev{font-size:11.5px;text-align:right}
+/* 止损对照的迷你条：同一列里比大小，不给绝对刻度 */
+.skd-ss-cell{display:inline-flex;align-items:center;gap:6px;justify-content:flex-end;width:100%}
+.skd-ss-mini{display:inline-block;height:5px;min-width:1px;border-radius:1px;background:var(--dsw-alias-brand-primary);opacity:.45}
+.skd-ss-mini-dim{background:var(--dsw-alias-label-secondary);opacity:.45}
+.skd-ss-chip{margin-left:6px;font-size:10px;padding:0 4px;border-radius:2px;
+  border:1px solid var(--dsw-alias-border-l2);color:var(--skd-dim)}
 .skd-oc-dots{display:grid;grid-template-columns:repeat(10,1fr);gap:4px;margin:6px 0 4px}
 .skd-oc-dot{display:flex;align-items:center;justify-content:center;height:24px;border-radius:2px;
   font-size:11px;border:1px solid var(--dsw-alias-border-l2);color:var(--skd-dim);background:transparent}

@@ -432,6 +432,8 @@ window.__ModuleLoader__.load({
       bbNoData: "这次没查",
       bbNote: "支持 {a} 条、反对 {b} 条 —— 条数不代表结论，分量不同：公告与财务是门，其余是参考",
       opTitle: "四种做法放在一起",
+      opXAxis: "柱向左是亏、向右是赚（元）",
+      ssNearest: "最接近现在",
       opOdds: "先碰上方的频率",
       opJourney: "中位第 {a} 天到 · 路上最深 {b}%",
       opCardP: "{n} 的概率",
@@ -1120,6 +1122,8 @@ window.__ModuleLoader__.load({
       bbNoData: "Not checked",
       bbNote: "{a} for, {b} against — counts do not decide anything: the filing and financials are gates, the rest is context",
       opTitle: "Four ways side by side",
+      opXAxis: "Left is loss, right is gain (CNY)",
+      ssNearest: "Closest to now",
       opOdds: "Odds",
       opJourney: "中位第 {a} 天到 · 路上最深 {b}%",
       opCardP: "Odds of {n}",
@@ -1652,7 +1656,7 @@ window.__ModuleLoader__.load({
 .skd-narr-sum { font-size: 13px; line-height: 1.6; margin-top: 2px; }
 .skd-narr-g { margin-top: 6px; }
 .skd-narr-gt { font-size: 11px; color: var(--dsw-alias-label-secondary); }
-.skd-narr-li { font-size: 12px; line-height: 1.65; color: var(--dsw-alias-label-primary); padding-left: 10px; position: relative; }
+.skd-narr-li { font-size: 11.5px; line-height: 1.55; color: var(--dsw-alias-label-primary); padding-left: 10px; position: relative; }
 .skd-narr-li::before { content: "·"; position: absolute; left: 2px; color: var(--dsw-alias-label-secondary); }
 /* 结论的代价那一段：它紧跟在摘要下面，是「同一件事的另一半」，所以加一条左边线把它压成附注 */
 .skd-narr-dec { margin-top: 6px; padding-left: 6px; border-left: 2px solid var(--dsw-alias-border-l1); }
@@ -1775,6 +1779,29 @@ window.__ModuleLoader__.load({
 .skd-ruler-k i.u-up{background:var(--skd-up)}
 /* 五个数：一行五格，格线分开，扫一眼是一排数字而不是一段话 */
 /* 十个小方块：一行放得下，块里只写一个字，颜色即方向 */
+/* 四种做法的双向柱：中线是 0，左亏右赚，右侧一列写期望 */
+.skd-opt-x{margin:6px 0 8px}
+.skd-opt-x-hd{display:flex;justify-content:space-between;font-size:10.5px;color:var(--skd-dim);margin-bottom:3px}
+.skd-opt-x-row{display:grid;grid-template-columns:64px 1fr 62px;align-items:center;gap:8px;
+  padding:3px 2px;border-radius:3px;cursor:pointer}
+.skd-opt-x-on{background:var(--dsw-alias-bg-layer-2)}
+.skd-opt-x-name{font-size:11.5px;color:var(--dsw-alias-label-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.skd-opt-x-track{position:relative;height:14px;background:var(--dsw-alias-bg-layer-1);
+  border:1px solid var(--dsw-alias-border-l1);border-radius:2px;overflow:hidden}
+.skd-opt-x-zero{position:absolute;left:50%;top:0;bottom:0;width:1px;background:var(--dsw-alias-border-l2)}
+.skd-opt-x-up{position:absolute;left:50%;top:0;bottom:0;background:var(--skd-up);opacity:.55}
+.skd-opt-x-down{position:absolute;right:50%;top:0;bottom:0;background:var(--skd-down);opacity:.55}
+.skd-opt-x-num{position:absolute;top:50%;transform:translateY(-50%);font-size:10px;
+  font-family:ui-monospace;text-decoration:none}
+.skd-opt-x-num-up{left:calc(50% + 4px);color:var(--skd-up)}
+.skd-opt-x-num-down{right:calc(50% + 4px);color:var(--skd-down)}
+.skd-opt-x-ev{font-size:11.5px;text-align:right}
+/* 止损对照的迷你条：同一列里比大小，不给绝对刻度 */
+.skd-ss-cell{display:inline-flex;align-items:center;gap:6px;justify-content:flex-end;width:100%}
+.skd-ss-mini{display:inline-block;height:5px;min-width:1px;border-radius:1px;background:var(--dsw-alias-brand-primary);opacity:.45}
+.skd-ss-mini-dim{background:var(--dsw-alias-label-secondary);opacity:.45}
+.skd-ss-chip{margin-left:6px;font-size:10px;padding:0 4px;border-radius:2px;
+  border:1px solid var(--dsw-alias-border-l2);color:var(--skd-dim)}
 .skd-oc-dots{display:grid;grid-template-columns:repeat(10,1fr);gap:4px;margin:6px 0 4px}
 .skd-oc-dot{display:flex;align-items:center;justify-content:center;height:24px;border-radius:2px;
   font-size:11px;border:1px solid var(--dsw-alias-border-l2);color:var(--skd-dim);background:transparent}
@@ -5727,6 +5754,15 @@ window.__ModuleLoader__.load({
         const ss = d?.stopSens;
         if (!ss?.rows?.length) return null;
         const sign = (v) => (Number.isFinite(v) ? `${v > 0 ? "+" : ""}${v}` : "—");
+        // 迷你条：四行的胜率与赔率各自相对本列最大值。没有条时，读者要拿四个百分数互相减，
+        // 才看得出「往下放松止损：胜率变高、赔率变低」这件事
+        const maxOf = (k) => Math.max(1e-6, ...ss.rows.map((r) => Math.abs(Number(r[k]) || 0)));
+        const maxUp = maxOf("pUp");
+        const maxRatio = maxOf("ratio");
+        const mini = (v, max, tone) => h("i", {
+          className: "skd-ss-mini " + (tone || ""),
+          style: { width: `${Math.min(100, (Math.abs(Number(v) || 0) / max) * 100).toFixed(1)}%` },
+        });
         return h("div", { className: "skd-ana-sec skd-ss", "data-ss": ss.rows.length },
           h("div", { className: "skd-d-gt" }, T("ssTitle"),
             h("span", { className: "skd-meta skd-dim" }, `　${T("ssUp")} ${sign(ss.upPct)}% ${T("ssFixed")}`)),
@@ -5744,9 +5780,12 @@ window.__ModuleLoader__.load({
               "data-ss-mult": String(r.mult),
             },
             // 「0.7×」是个没头没尾的倍数：说明它是「离现价几个 ATR」
-            h("td", null, `${r.stop} 元`, h("span", { className: "skd-meta skd-dim" }, `　${r.mult} 倍 ATR`)),
-            h("td", { className: "skd-num" }, `${r.pUp}%`),
-            h("td", { className: "skd-num" }, `${r.ratio}×`),
+            h("td", null, `${r.stop} 元`, h("span", { className: "skd-meta skd-dim" }, `　${r.mult} 倍 ATR`),
+              ss.best && r.id === ss.best.id ? h("span", { className: "skd-ss-chip", "data-ss-nearest": "1" }, T("ssNearest")) : null),
+            h("td", { className: "skd-num" }, h("span", { className: "skd-ss-cell" },
+              h("span", null, `${r.pUp}%`), mini(r.pUp, maxUp, ""))),
+            h("td", { className: "skd-num" }, h("span", { className: "skd-ss-cell" },
+              h("span", null, `${r.ratio}×`), mini(r.ratio, maxRatio, "skd-ss-mini-dim"))),
             h("td", { className: "skd-num " + (r.ev > 0 ? "skd-up" : "skd-down") }, `${sign(r.ev)}R`),
             h("td", { className: "skd-num skd-dim" }, String(r.n)))))),
           h("div", { className: "skd-meta skd-dim skd-ss-note" }, T("ssNote")));
@@ -6163,6 +6202,39 @@ window.__ModuleLoader__.load({
       };
       return h("div", { className: "skd-ana-sec skd-op", "data-op": t.rows.length, "data-op-sel": cur.key },
         h("div", { className: "skd-d-gt" }, T("opTitle")),
+      // 四种做法的双向柱：柱向左是亏、向右是赚，中间一条 0 线。
+      // 原来只有一张表，读者要在「+85 / −88 / −1.25」三列之间来回对着算；
+      // 画成一根柱子，谁的下注更大、谁的方向更偏一眼就看出来（金额按当前持有股数折过）
+      (() => {
+        const maxAbs = Math.max(1, ...t.rows.flatMap((r) => [Math.abs(Number(r.ifUp) || 0), Math.abs(Number(r.ifDown) || 0)]));
+        // 半幅只画到 46%：两侧各留一点空间给数字，也留出 0 线两侧的呼吸
+        const w = (v) => `${Math.min(46, (Math.abs(Number(v) || 0) / maxAbs) * 46).toFixed(2)}%`;
+        return h("div", { className: "skd-opt-x", "data-opt-x": t.rows.length },
+          h("div", { className: "skd-opt-x-hd" },
+            h("span", null, T("opXAxis")),
+            h("span", { className: "skd-opt-x-ev" }, T("opEv"))),
+          ...t.rows.map((r) => h("div", {
+            key: r.key,
+            className: "skd-opt-x-row" + (r.key === cur.key ? " skd-opt-x-on" : ""),
+            "data-opt-x-row": r.key,
+            role: "button",
+            tabIndex: 0,
+            onClick: () => onSel?.(r.key),
+            onKeyDown: (e) => { if (e.key === "Enter" || e.key === " ") onSel?.(r.key); },
+          },
+          h("span", { className: "skd-opt-x-name" }, r.label),
+          h("span", { className: "skd-opt-x-track" },
+            h("i", { className: "skd-opt-x-zero" }),
+            Number(r.ifUp) > 0
+              ? h("b", { className: "skd-opt-x-up", style: { width: w(r.ifUp) } })
+              : null,
+            Number(r.ifDown) < 0
+              ? h("b", { className: "skd-opt-x-down", style: { width: w(r.ifDown) } })
+              : null,
+            Number(r.ifUp) > 0 ? h("u", { className: "skd-opt-x-num skd-opt-x-num-up" }, `+${r.ifUp}`) : null,
+            Number(r.ifDown) < 0 ? h("u", { className: "skd-opt-x-num skd-opt-x-num-down" }, `${r.ifDown}`) : null),
+          h("span", { className: "skd-opt-x-ev skd-num " + (r.ev > 0 ? "skd-up" : r.ev < 0 ? "skd-down" : "skd-dim") }, yuan(r.ev)))));
+      })(),
         h("table", { className: "skd-op-t" },
           h("thead", null, h("tr", null,
             h("th", null, T("opWhat")),

@@ -3816,6 +3816,14 @@ console.log('\n【价格提醒】命中判定与交易时段门禁\n');
               const body5 = JSON.stringify(m5.tree);
               const n5 = m5.all((n) => n.props?.['data-oc'] !== undefined).length;
               check('十次结果块渲染出来并带 5-3-2', n5 === 1 && body5.includes('5-3-2'), String(n5));
+  // 四种做法与止损对照也照原型补了两张图（用户要求「照原型干」）
+  check('四种做法有双向柱：中线 + 左亏右赚 + 期望列',
+    /"data-opt-x": t\.rows\.length/.test(SRC) && /skd-opt-x-zero/.test(SRC)
+    && /skd-opt-x-up/.test(SRC) && /skd-opt-x-down/.test(SRC), '');
+  check('双向柱宽度按最大金额归一，且取整到两位（不长小数）',
+    /Math\.abs\(Number\(r\.ifUp\)/.test(SRC) && /\.toFixed\(2\)\}%/.test(SRC), '');
+  check('止损对照每行带迷你条，最优行标「最接近现在」',
+    /skd-ss-mini/.test(SRC) && /data-ss-nearest/.test(SRC), '');
                 // 次数不再是文字，改成十个小方块：块上的字只有「赚 / 亏 / 平」，次数在 aria-label 与合计里
   const dots5 = (function () { const hit = []; const walk = (n) => { if (!n || typeof n !== 'object') return;
     if (n.props && n.props['data-oc-dots']) hit.push(n); for (const c of n.children ?? []) walk(c);
