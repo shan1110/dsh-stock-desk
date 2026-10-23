@@ -3816,7 +3816,18 @@ console.log('\n【价格提醒】命中判定与交易时段门禁\n');
               const body5 = JSON.stringify(m5.tree);
               const n5 = m5.all((n) => n.props?.['data-oc'] !== undefined).length;
               check('十次结果块渲染出来并带 5-3-2', n5 === 1 && body5.includes('5-3-2'), String(n5));
-              check('写出十次里的次数与赔率', body5.includes('5 次赚 0.78 R') && body5.includes('3 次亏 1 R'), '');
+                // 次数不再是文字，改成十个小方块：块上的字只有「赚 / 亏 / 平」，次数在 aria-label 与合计里
+  const dots5 = (function () { const hit = []; const walk = (n) => { if (!n || typeof n !== 'object') return;
+    if (n.props && n.props['data-oc-dots']) hit.push(n); for (const c of n.children ?? []) walk(c);
+    if (n.props && n.props.children) walk(n.props.children); }; walk(m5.tree); return hit; })();
+  check('十次画成十个小方块（顺序：赚在前、亏其次、平在后）',
+    dots5.length === 1 && dots5[0].props['data-oc-dots'] === '5-3-2',
+    dots5.length ? String(dots5[0].props['data-oc-dots']) : '没找到');
+  check('块上的字只有赚 / 亏 / 平，赔率写在 title 里', (function () {
+    const kids = dots5[0]?.children ?? [];
+    const words = kids.map((k) => (typeof k === 'string' ? k : k?.children?.[0])).join(',');
+    return kids.length === 10 && words === '赚,赚,赚,赚,赚,亏,亏,亏,平,平'
+      && String(kids[0]?.props?.title ?? '').includes('0.78'); })());
               check('写出合计与连亏', body5.includes('0.3 R') && body5.includes('连亏 4 次'), '');
               check('带上「不是十只票」的假设', body5.includes('不是十只票'), '');
             } finally { globalThis.fetch = old5; }

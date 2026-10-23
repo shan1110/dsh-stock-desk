@@ -410,8 +410,13 @@ window.__ModuleLoader__.load({
       decRevision: "最新研报把目标价{a}，{b} —— 卖方在下修预期，标准仓降成试仓。",
       decFinanceBlock: "报表有 {a} 处硬伤（{b}），所以这一步先不动 —— 它说的是生意，不是价格。",
       ocCounts: "十次里约 {a} 次赚 {b} R",
-      ocLose: "{n} 次亏 1 R",
-      ocFlat: "{n} 次白跑",
+      ocDotWin: "赚",
+      ocDotLose: "亏",
+      ocDotFlat: "平",
+      bulletAct: "实际先碰上沿",
+      bulletGap: "差",
+      bulletPoint: "个百分点",
+      bulletAria: "实际先碰上沿 {a}%，不亏本要 {b}%",
       ocTotal: "合计 {n} R",
       ocMoney: "按单笔亏 {b}% 总资金算约 {a}%",
       ocStreak: "最坏要能扛住连亏 {a} 次（概率 {b}%）",
@@ -1093,8 +1098,13 @@ window.__ModuleLoader__.load({
       decRevision: "The latest note moved its target {a}, {b}: the sell side is cutting, so a standard position becomes a trial position.",
       decFinanceBlock: "The statements carry {a} hard defects ({b}), so this step waits. It is about the business, not the price.",
       ocCounts: "About {a} of 10 win {b} R",
-      ocLose: "{n} lose 1 R",
-      ocFlat: "{n} go nowhere",
+      ocDotWin: "W",
+      ocDotLose: "L",
+      ocDotFlat: "F",
+      bulletAct: "Hit upper first",
+      bulletGap: "gap",
+      bulletPoint: "pt",
+      bulletAria: "Hit upper first {a}% vs break-even {b}%",
       ocTotal: "Net {n} R",
       ocMoney: "about {a}% of capital at {b}% risk per trade",
       ocStreak: "You must survive a {a}-trade losing streak (chance {b}%)",
@@ -1764,6 +1774,27 @@ window.__ModuleLoader__.load({
 .skd-ruler-k i.u-now{background:var(--dsw-alias-label-primary);border-radius:50%}
 .skd-ruler-k i.u-up{background:var(--skd-up)}
 /* 五个数：一行五格，格线分开，扫一眼是一排数字而不是一段话 */
+/* 十个小方块：一行放得下，块里只写一个字，颜色即方向 */
+.skd-oc-dots{display:grid;grid-template-columns:repeat(10,1fr);gap:4px;margin:6px 0 4px}
+.skd-oc-dot{display:flex;align-items:center;justify-content:center;height:24px;border-radius:2px;
+  font-size:11px;border:1px solid var(--dsw-alias-border-l2);color:var(--skd-dim);background:transparent}
+.skd-oc-dot-win{color:var(--skd-up);border-color:var(--skd-up)}
+.skd-oc-dot-lose{color:var(--skd-down);border-color:var(--skd-down)}
+/* 门槛子弹图：一根轨道、一条门槛线，不画第二根轴 */
+.skd-bullet{margin:8px 0 2px}
+.skd-bullet-track{position:relative;height:14px;border-radius:2px;
+  background:var(--dsw-alias-bg-layer-2);border:1px solid var(--dsw-alias-border-l1)}
+.skd-bullet-fill{position:absolute;left:0;top:0;bottom:0;background:var(--dsw-alias-brand-primary);opacity:.35;border-radius:2px}
+.skd-bullet-need{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--dsw-alias-state-warn-primary);
+  border-radius:1px;transform:translateX(-1px)}
+.skd-bullet-lg{display:flex;gap:14px;flex-wrap:wrap;font-size:11px;color:var(--skd-dim);margin-top:5px}
+/* 两栏网格：宽的时候两张图并排，窄的时候自己落成一列 */
+.skd-ana-body{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));
+  gap:10px 14px;align-items:start}
+.skd-ana-body > *{min-width:0}
+.skd-ana-body > .skd-dec,.skd-ana-body > .skd-brief,.skd-ana-body > .skd-pv,
+.skd-ana-body > .skd-narr,.skd-ana-body > .skd-ana-why,.skd-ana-body > .skd-ana-more,
+.skd-ana-body > .skd-recalc,.skd-ana-body > .skd-ana-idx{grid-column:1/-1}
 .skd-stats{display:flex;margin:10px 0 2px;border-top:1px solid var(--dsw-alias-border-l1);border-bottom:1px solid var(--dsw-alias-border-l1)}
 .skd-stat{flex:1 1 0;min-width:0;padding:6px 8px;border-right:1px solid var(--dsw-alias-border-l1)}
 .skd-stat:last-child{border-right:none}
@@ -4875,6 +4906,28 @@ window.__ModuleLoader__.load({
             h("div", { className: "skd-stat", key: "size" },
               h("b", null, Number.isFinite(x.sizing?.maxPositionPct) ? `${x.sizing.maxPositionPct}%` : "—"),
               h("span", null, T("statSize")))),
+          // 门槛子弹图：把「实际先碰上沿」和「不亏本要的胜率」放在同一条轨道上。
+          // 原型里这两句原本是两行字，读者得自己比大小 —— 差 1 个百分点这件事，只有图上才看得出来。
+          // 只画一根轴：不画第二根，否则两个数字又变成两套刻度
+          (() => {
+            const need = Number(x.ev?.beWin);
+            const tr = d?.decision?.trees?.find((t) => t.horizon === d.decision.primaryHorizon) ?? null;
+            const act = Number(tr?.pUp);
+            if (!Number.isFinite(need) || !Number.isFinite(act)) return null;
+            const max = Math.max(need, act, 10) * 1.6;
+            const at = (v) => `${Math.max(0, Math.min(100, (v / max) * 100))}%`;
+            const gap = Math.round((act - need) * 10) / 10;
+            return h("div", { className: "skd-bullet", "data-bullet": `${act}-${need}` },
+              h("div", { className: "skd-bullet-track", role: "img",
+                "aria-label": fill(T("bulletAria"), `${act}`, `${need}`) },
+              h("i", { className: "skd-bullet-fill", style: { width: at(act) } }),
+              h("b", { className: "skd-bullet-need", style: { left: at(need) }, title: `${T("statBeWin")} ${need}%` })),
+              h("div", { className: "skd-bullet-lg" },
+                h("span", null, `${T("bulletAct")} `, h("b", null, `${act}%`)),
+                h("span", null, `${T("statBeWin")} `, h("b", null, `${need}%`)),
+                h("span", { className: gap < 0 ? "skd-down" : "skd-up" },
+                  `${T("bulletGap")} `, h("b", null, `${Math.abs(gap)}`), ` ${T("bulletPoint")}`)));
+          })(),
           // 算式、长期位置、流动性、否决一条条都在这里：想查的人点开，不想查的人看不见
           h("details", { className: "skd-ana-more", "data-ana-more": "1" },
             h("summary", null, T("decMore")),
@@ -5546,9 +5599,21 @@ window.__ModuleLoader__.load({
           : null;
         return h("div", { className: "skd-ana-sec skd-oc", "data-oc": `${o.nWin}-${o.nLose}-${o.nFlat}` },
           h("div", { className: "skd-d-gt" }, T("ocTitle")),
-          h("div", { className: "skd-meta skd-oc-line" },
-            fill(T("ocCounts"), `${o.nWin}`, `${o.winR}`),
-            `　${fill(T("ocLose"), `${o.nLose}`)}　${fill(T("ocFlat"), `${o.nFlat}`)}`),
+          // 十次换成十个小方块：原来那句「十次里约 2 次赚、2 次亏」要读者自己在脑子里摆，
+          // 摆成格子才看得出「八次没有结果」。块里只写一个字，颜色即方向；
+          // 用描边+同色字而不是实心块，深浅两套主题都不用管前景色
+          h("div", { className: "skd-oc-dots", "data-oc-dots": `${o.nWin}-${o.nLose}-${o.nFlat}`, role: "img",
+            "aria-label": fill(T("ocCounts"), `${o.nWin}`, `${o.winR}`) },
+          ...Array.from({ length: 10 }, (_, i) => {
+            const kind = i < o.nWin ? "win" : i < o.nWin + o.nLose ? "lose" : "flat";
+            return h("span", {
+              key: i,
+              className: `skd-oc-dot skd-oc-dot-${kind}`,
+              title: kind === "win"
+                ? `${T("ocDotWin")} ${o.winR}R`
+                : kind === "lose" ? `${T("ocDotLose")} 1R` : T("ocDotFlat"),
+            }, kind === "win" ? T("ocDotWin") : kind === "lose" ? T("ocDotLose") : T("ocDotFlat"));
+          })),
           h("div", { className: "skd-meta skd-oc-total" },
             fill(T("ocTotal"), `${o.totalR > 0 ? "+" : ""}${o.totalR}`),
             money ? `　${money}` : ""),
@@ -5840,7 +5905,7 @@ window.__ModuleLoader__.load({
                 : null)
             : !d
               ? h("div", { className: "skd-meta" }, T("anaShort"))
-              : h("div", null,
+              : h("div", { className: "skd-ana-body", "data-ana-body": "1" },
                 // 「正在重算」摆在最上面：下面的数还是上一档的，不说清就会被当成这一档的
                 st.loading
                   ? h("div", { className: "skd-meta skd-recalc", "data-recalc": "1" },
