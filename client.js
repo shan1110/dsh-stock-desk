@@ -4910,12 +4910,16 @@ window.__ModuleLoader__.load({
           // 原型里这两句原本是两行字，读者得自己比大小 —— 差 1 个百分点这件事，只有图上才看得出来。
           // 只画一根轴：不画第二根，否则两个数字又变成两套刻度
           (() => {
-            const need = Number(x.ev?.beWin);
+            // 两个数都取到一位小数：树上的概率是原始除法（46.75324675324675），
+            // 直接印出来就是脏文案 —— 静态预览那套自检会抓到
+            const need = Math.round(Number(x.ev?.beWin) * 10) / 10;
             const tr = d?.decision?.trees?.find((t) => t.horizon === d.decision.primaryHorizon) ?? null;
-            const act = Number(tr?.pUp);
+            const act = Math.round(Number(tr?.pUp) * 10) / 10;
             if (!Number.isFinite(need) || !Number.isFinite(act)) return null;
             const max = Math.max(need, act, 10) * 1.6;
-            const at = (v) => `${Math.max(0, Math.min(100, (v / max) * 100))}%`;
+            // 宽度必须取整到两位：不取整会写出 10.38961038961039% 这种长小数，
+            // 静态预览那套自检专门抓这个（148 节的教训：断言绿、界面上脏）
+            const at = (v) => `${Math.max(0, Math.min(100, (v / max) * 100)).toFixed(2)}%`;
             const gap = Math.round((act - need) * 10) / 10;
             return h("div", { className: "skd-bullet", "data-bullet": `${act}-${need}` },
               h("div", { className: "skd-bullet-track", role: "img",
@@ -5523,7 +5527,7 @@ window.__ModuleLoader__.load({
             "aria-label": fill(T("bbNote"), `${bb.bull}`, `${bb.bear}`) },
             ...segs.map((x) => h("span", {
               key: x.k, className: `skd-bb-seg skd-bb-seg-${x.cls}`,
-              style: { width: `${(x.n / total) * 100}%` }, title: `${x.n}`,
+              style: { width: `${((x.n / total) * 100).toFixed(2)}%` }, title: `${x.n}`,
             }))),
           ...bb.items.map((it) => h("div", { key: it.key }, line(it))),
           h("div", { className: "skd-meta skd-dim" }, fill(T("bbNote"), `${bb.bull}`, `${bb.bear}`)));
