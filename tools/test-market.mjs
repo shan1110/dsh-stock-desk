@@ -286,8 +286,12 @@ check('没有 id 的旧分组靠 name 推 id，两个都留下', real.config.gro
   JSON.stringify(real.config.groups.map((g) => g.id)));
 check('第一个可当自选的分组被定为 watch，药丸与自选面板才找得到它',
   real.config.groups.some((g) => g.id === 'watch'), real.config.groups.map((g) => g.id).join(','));
-check('名称被保留，用户还认得出来', real.config.groups.some((g) => g.name === '我的自选'),
+// 自选组的名字固定成「全部」：它是所有分组的汇总视图，改名是设计要求，
+// 但必须留一条 note 告诉用户名字被改了 —— 不吭声地改用户看得见的东西等于静默变更
+check('自选组统一命名为「全部」', real.config.groups.some((g) => g.id === 'watch' && g.name === '全部'),
   real.config.groups.map((g) => g.name).join(','));
+check('改名这件事有 note', real.notes.some((n) => n.includes('全部')), real.notes.join(' | '));
+check('「全部」排在第一组', real.config.groups[0]?.id === 'watch', real.config.groups.map((g) => g.id).join(','));
 check('带买卖目标价时明确告知目标价没迁（代码保留）',
   real.notes.some((n) => n.includes('目标价')), real.notes.join(' | '));
 check('真实旧格式里那个非法代码被点名',

@@ -3229,7 +3229,14 @@ console.log('\n【价格提醒】命中判定与交易时段门禁\n');
   check('名字过长截到 16 字',
     renamedGroups(groups, 'g2', '一二三四五六七八九十一二三四五六七八')?.[2]?.name.length === 16, '');
   check('改名走双击，不再单独给按钮',
-    /onDoubleClick: \(\) => \{ setRenaming\(g\.id\)/.test(SRC) && !/data-renamegroup/.test(SRC), '');
+    /onDoubleClick: \(\) => \{/.test(SRC) && /setRenaming\(g\.id\); setRenameDraft\(g\.name\);/.test(SRC) && !/data-renamegroup/.test(SRC), '');
+  // 「全部」是汇总视图：名字与位置由配置层固定，界面只负责锁住
+  check('「全部」双击不进编辑态，只提示不能改名',
+    /if \(g\.id === "watch"\) \{ setMsg\(T\("watchLocked"\)\); return; \}/.test(SRC), '');
+  check('「全部」标签带 data-locked 且显示汇总后的只数',
+    /"data-locked": g\.id === "watch" \? "1" : "0"/.test(SRC) && /unionCodes\(cur\?\.groups\)\.length/.test(SRC), '');
+  check('在「全部」里删一只等于从所有分组删掉',
+    /watchGroup\?\.id === "watch"/.test(SRC) && /items: \(g\.items \?\? \[\]\)\.filter\(\(x\) => x !== code\)/.test(SRC), '');
   check('回车保存、Esc 放弃写在输入框里', /e\.key === "Enter"\) renameGroup/.test(SRC)
     && /e\.key === "Escape"\) setRenaming\(null\)/.test(SRC), '');
 }

@@ -621,7 +621,8 @@ window.__ModuleLoader__.load({
       newGroup: "新建分组",
       delGroup: "删除分组",
       delGroupConfirm: "确认删除？",
-      delGroupWatch: "自选分组不能删：药丸和持仓合计都按它找",
+      delGroupWatch: "「全部」不能删：它是所有分组的汇总，药丸和持仓合计都按它找",
+      watchLocked: "「全部」不能改名：它把所有分组里出现过的票汇总在一起",
       hintNewGroup: "建一个空分组；建好后用上面的搜索框往里加股票",
       renameGroup: "改名",
       hintRename: "回车保存，Esc 放弃",
@@ -1262,7 +1263,8 @@ window.__ModuleLoader__.load({
       newGroup: "New group",
       delGroup: "Delete group",
       delGroupConfirm: "Confirm delete?",
-      delGroupWatch: "The watch group cannot be deleted: the pill and P&L totals look it up",
+      delGroupWatch: "\"All\" cannot be deleted: it aggregates every group, and the pill and P&L totals look it up",
+      watchLocked: "\"All\" cannot be renamed: it aggregates every stock that appears in any group",
       hintNewGroup: "Creates an empty group; add stocks to it with the search box above",
       renameGroup: "Rename",
       hintRename: "Enter saves, Esc discards",
@@ -6639,15 +6641,38 @@ window.__ModuleLoader__.load({
         catch (err) { setMsg(String(err?.message ?? err)); }
       };
 
-      /** 自选分组；配置被改坏时退化成第一组，不让整块自选凭空消失 */
+      /** 当前选中的分组；配置被改坏时退化成第一组，不让整块自选凭空消失 */
       const watchGroup = groupOf(cur?.groups, groupId);
+      /**
+       * 「全部」这一组的内容：所有分组里出现过的票，去重保序。
+       *
+       * 为什么算而不是存：存一份就得在每次增删时同步四个地方（本组、其他组、药丸、持仓合计），
+       * 漏一处就会出现「这票在分组 2 里、全部里却没有」。算出来的永远一致。
+       *
+       * @param {Array<{items?: string[]}>} groups 分组
+       * @returns {string[]} 去重后的代码
+       */
+      const unionCodes = (groups) => {
+        const seen = new Set();
+        const out = [];
+        for (const g of groups ?? []) {
+          for (const code of g?.items ?? []) {
+            if (seen.has(code)) continue;
+            seen.add(code);
+            out.push(code);
+          }
+        }
+        return out;
+      };
+      /** 某一组在界面上该显示哪些票：全部是汇总，其他组就是自己那份 */
+      const itemsOf = (g) => (g?.id === "watch" ? unionCodes(cur?.groups) : (g?.items ?? []));
       const withGroup = (fn) => {
         if (!cur || !watchGroup) return null;
         const groups = cur.groups.map((g) => (g.id === watchGroup.id ? { ...g, items: fn(g.items ?? []) } : g));
         return { ...cur, groups };
       };
       const addCode = async (it) => {
-        if (!watchGroup || (watchGroup.items ?? []).includes(it.code)) return;
+        if (!watchGroup || itemsOf(watchGroup).includes(it.code)) return;
         const next = withGroup((items) => [...items, it.code]);
         if (next) await save(next);
       };
@@ -6663,7 +6688,7 @@ window.__ModuleLoader__.load({
        */
       const addCodes = async (codes, heldCodes = []) => {
         if (!watchGroup) return { added: 0, held: 0 };
-        const have = new Set(watchGroup.items ?? []);
+        const have = new Set(itemsOf(watchGroup));
         const add = (codes ?? []).filter((c) => c && !have.has(c));
         const markHeld = (heldCodes ?? []).filter(Boolean);
         if (add.length === 0 && markHeld.length === 0) return { added: 0, held: 0 };
@@ -6675,7 +6700,11 @@ window.__ModuleLoader__.load({
         return { added: add.length, held: markHeld.length };
       };
       const removeCode = async (code) => {
-        const next = withGroup((items) => items.filter((x) => x !== code));
+        // 在「全部」里删一只，等于从所有分组里删掉它：汇总视图里只删「汇总」这一层，
+        // 会让用户以为删掉了、切回分组还在。其他组里删就只删那一组。
+        const next = watchGroup?.id === "watch"
+          ? { ...cur, groups: (cur?.groups ?? []).map((g) => ({ ...g, items: (g.items ?? []).filter((x) => x !== code) })) }
+          : withGroup((items) => items.filter((x) => x !== code));
         if (!next) { setMsg(`${T("remove")}：${T("unavailable")}`); return; }
         try {
           await save(next);
@@ -6772,10 +6801,10 @@ window.__ModuleLoader__.load({
        * 依赖写成两个字符串而不是数组本身：parts 每 10 秒换一个新对象，
        * 用对象当依赖会变成每轮都请求一次。
        */
-      const shownCodes = (watchGroup?.items ?? []).join(",");
+      const shownCodes = itemsOf(watchGroup).join(",");
       const listedCodes = (parts.watchlist?.items ?? []).map((q) => q.code).join(",");
       React.useEffect(() => {
-        const need = (watchGroup?.items ?? []).filter((c) => !listedCodes.split(",").includes(c));
+        const need = itemsOf(watchGroup).filter((c) => !listedCodes.split(",").includes(c));
         if (need.length === 0) return undefined;
         let alive = true;
         api(`/quote?codes=${encodeURIComponent(need.join(","))}`)
@@ -6789,7 +6818,7 @@ window.__ModuleLoader__.load({
         return () => { alive = false; };
       }, [shownCodes, listedCodes]);
       for (const [code, q] of Object.entries(extraQ)) if (!quoteOf.has(code)) quoteOf.set(code, q);
-      const watchRows = (watchGroup?.items ?? []).map((code) => quoteOf.get(code) ?? { code, name: code });
+      const watchRows = itemsOf(watchGroup).map((code) => quoteOf.get(code) ?? { code, name: code });
       // 当前选中的那条报价。优先用刚拉回来的临时报价（点了不在自选里的股票），
       // 否则在 watchRows 里找 —— 注意不是 parts.watchlist，刚移除的那只在快照里还在。
       // 必须放在 watchRows 之后：放在前面会踩 TDZ（Cannot access before initialization），
@@ -6838,7 +6867,7 @@ window.__ModuleLoader__.load({
        */
       React.useEffect(() => {
         if (!sel || picked) return undefined;
-        const codes = watchGroup?.items ?? [];
+        const codes = itemsOf(watchGroup);
         if (!codes.length) return undefined;      // 自选还没回来，此刻判断不了在不在里面
         if (codes.includes(sel)) return undefined; // 在自选里，watchRows 自己会找到它
         let alive = true;
@@ -6846,7 +6875,7 @@ window.__ModuleLoader__.load({
           .then((r) => { if (alive) setPicked((r?.items ?? [])[0] ?? null); })
           .catch(() => { /* 拉不到就留空详情，与 pickAny 的失败处理保持一致，不弹错 */ });
         return () => { alive = false; };
-      }, [sel, picked, watchGroup?.items?.length]);
+      }, [sel, picked, itemsOf(watchGroup).length]);
 
       // 电脑通知的权限状态。浏览器不支持时同步降级成 unsupported，按钮据此禁用并说明原因。
       /**
@@ -7060,11 +7089,18 @@ window.__ModuleLoader__.load({
                 : h("button", {
                   key: g.id, className: "skd-gtab", type: "button",
                   "data-on": g.id === watchGroup?.id ? "1" : "0", "data-group": g.id,
-                  title: `${g.name} · ${(g.items ?? []).length} ${T("pillUnit")}（${T("hintDblRename")}）`,
+                  "data-locked": g.id === "watch" ? "1" : "0",
+                  title: g.id === "watch"
+                    ? `${g.name} · ${unionCodes(cur?.groups).length} ${T("pillUnit")}（${T("watchLocked")}）`
+                    : `${g.name} · ${(g.items ?? []).length} ${T("pillUnit")}（${T("hintDblRename")}）`,
                   onClick: () => { setGroupId(g.id); setDelAsk(null); },
-                  // 双击标签就改名：和文件夹重命名一个习惯，比先选中再找按钮快
-                  onDoubleClick: () => { setRenaming(g.id); setRenameDraft(g.name); },
-                }, `${g.name} ${(g.items ?? []).length}`))),
+                  // 双击标签就改名：和文件夹重命名一个习惯，比先选中再找按钮快。
+                  // 「全部」是汇总视图，名字由配置层固定，双击不进入编辑态。
+                  onDoubleClick: () => {
+                    if (g.id === "watch") { setMsg(T("watchLocked")); return; }
+                    setRenaming(g.id); setRenameDraft(g.name);
+                  },
+                }, `${g.name} ${g.id === "watch" ? unionCodes(cur?.groups).length : (g.items ?? []).length}`))),
               h("button", {
                 className: "skd-btn", "data-xs": "1", type: "button", "data-newgroup": "1",
                 title: T("hintNewGroup"), onClick: addGroup,
