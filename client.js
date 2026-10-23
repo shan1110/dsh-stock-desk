@@ -2024,6 +2024,18 @@ window.__ModuleLoader__.load({
 /* 药丸：常驻在页面上，不挡内容，可拖动 */
 /* shell.overlay 整层是 click-through，目录原文是 entries opt back into pointer events。
    不显式打开的话，药丸看得见但点不动、拖不动、也关不掉 —— 整层把指针事件全漏过去了。 */
+/* 分析模态框：铺满屏幕的一层，面板自己滚。
+   为什么要模态：这一屏的图按一千像素宽设计，挤在表格右侧第三栏里每块都被压窄 */
+.skd-modal{position:fixed;inset:0;z-index:70;display:flex;align-items:flex-start;justify-content:center;
+  padding:24px 16px}
+.skd-modal-bd{position:absolute;inset:0;background:rgba(0,0,0,.42);pointer-events:auto}
+.skd-modal-panel{position:relative;z-index:1;pointer-events:auto;width:min(1080px,100%);
+  max-height:calc(100vh - 48px);overflow:auto;background:var(--dsw-alias-bg-layer-1);
+  border:1px solid var(--dsw-alias-border-l1);border-radius:10px;
+  box-shadow:0 18px 48px rgba(0,0,0,.32);padding:14px 18px 18px}
+.skd-modal-hd{display:flex;align-items:center;justify-content:space-between;gap:12px;
+  padding-bottom:8px;margin-bottom:8px;border-bottom:1px solid var(--dsw-alias-border-l1)}
+.skd-modal-t{font-size:14px;font-weight:600}
 .skd-pill{position:fixed;z-index:60;pointer-events:auto;right:18px;bottom:18px;
   padding:6px 11px;border:1px solid var(--dsw-alias-border-l2);border-radius:999px;
   background:var(--dsw-alias-bg-overlay);box-shadow:0 6px 20px rgba(0,0,0,.2);cursor:grab;
@@ -7193,11 +7205,11 @@ window.__ModuleLoader__.load({
        * 迟早有一处忘了递增 seq，表现为「点了没反应，得再点一次」。
        */
       const openAnalysis = (code, paid) => {
+        // 表格里点的那一行就是「我要看这只票的完整分析」：选中它，然后开模态框。
+        // 名字先在这里查好，模态框那边只认 code，不重复查一遍
         setSel(code);
-        setFocusAna(code);
-        setAnaPaid(paid !== false);
-        narrSeqRef.current += 1;
-        setNarrReq({ code, seq: narrSeqRef.current });
+        const nm = (parts.watchlist?.items ?? []).find((x) => x.code === code)?.name ?? null;
+        anaModal.open(code, paid !== false, nm);
       };
       // 指数条里展开了哪一只。指数不写进自选，所以它跟 sel/picked 是两条独立的展开路径
       const [idxPeek, setIdxPeek] = React.useState(viewMemo.idxPeek);
@@ -7759,16 +7771,7 @@ window.__ModuleLoader__.load({
                   onEdit: beginEdit, onSave: saveEdit, onCancel: cancelEdit,
                   onAlertSave: saveAlerts,
                 }),
-              ], selQ && focusAna === selQ.code ? h(AnalysisPane, {
-                q: selQ,
-                paid: anaPaid,
-                narrKey: narrReq && narrReq.code === selQ.code ? narrReq.seq : 0,
-                onNarrConsumed: () => setNarrReq(null),
-                // 确认条上的「改用免费分析」：只切档位，不关面板
-                onSwitchFree: () => setAnaPaid(false),
-                // 关分析栏不动详情：用户可能只是想「先只看数字」
-                onClose: () => setFocusAna(null),
-              }) : null))),
+              ]))),
           h(SourceBar, { sources: data?.sources })));
     }
 
@@ -8146,6 +8149,96 @@ window.__ModuleLoader__.load({
       };
     }
 
+    /**
+     * 分析模态框的状态。
+     *
+     * 为什么必须是模态框：这一屏有价位尺、概率条、四种做法、五问六七块图，宽度需求在
+     * 一千像素上下。原来它挤在表格右侧的第三栏里，每一块都把别的块挤窄一截 ——
+     * 用户的形容是「不断的挤压右侧的空间」。模态框拿到的是整屏宽度，表格也让出整条。
+     *
+     * 为什么状态放在模块作用域：打开它的按钮在 main 槽位的 DeskPage 里，显示它的组件
+     * 在 shell.overlay 槽位里 —— 两个槽位是两个独立根，靠 props 传不过去。
+     * 宿主重挂载 DeskPage 时这里也不跟着丢（与 viewMemo 同一个理由）。
+     */
+    const anaModal = (() => {
+      const s = { open: false, code: null, name: null, paid: true, seq: 0, subs: new Set() };
+      const emit = () => { for (const f of Array.from(s.subs)) f(); };
+      return {
+        state: () => s,
+        open(code, paid = true, name = null) {
+          if (!code) return;
+          s.open = true;
+          s.code = code;
+          s.name = name ?? null;
+          s.paid = paid !== false;
+          // 每次打开都换一个 seq：NarrBlock 靠它决定要不要重新请求模型解读
+          s.seq += 1;
+          emit();
+        },
+        close() {
+          if (!s.open) return;
+          s.open = false;
+          emit();
+        },
+        setPaid(paid) {
+          s.paid = paid !== false;
+          emit();
+        },
+        sub(f) {
+          s.subs.add(f);
+          return () => s.subs.delete(f);
+        },
+      };
+    })();
+
+    /** 订阅模态框状态。两个槽位的组件都用它，所以行为一致 */
+    function useAnaModal() {
+      const [st, setSt] = React.useState(() => ({ ...anaModal.state() }));
+      React.useEffect(() => anaModal.sub(() => setSt({ ...anaModal.state() })), []);
+      return st;
+    }
+
+    /**
+     * 分析模态框。
+     *
+     * 三条约束：① 注册在 shell.overlay —— 那一层在宿主所有内容之上，不会被侧边栏或
+     * 输入框压住；② 底层是铺满屏幕的点遮罩（pointer-events:auto），点空白处关闭；
+     * ③ Esc 关闭：它盖住了整个界面，没有键盘出口就只能去点右上角。
+     */
+    /** overlay 槽位的宿主：药丸 + 分析模态框，两件事各自独立，谁也不挡谁 */
+    function OverlayHost() {
+      return h(React.Fragment, null, h(Pill, null), h(AnalysisModal, null));
+    }
+
+    function AnalysisModal() {
+      const st = useAnaModal();
+      React.useEffect(() => {
+        if (!st.open) return;
+        const onKey = (e) => { if (e.key === 'Escape') anaModal.close(); };
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+      }, [st.open]);
+      if (!st.open || !st.code) return null;
+      const q = { code: st.code, name: st.name };
+      return h('div', { className: 'skd-modal', 'data-ana-modal': st.code },
+        h('div', { className: 'skd-modal-bd', onClick: () => anaModal.close() }),
+        h('div', { className: 'skd-modal-panel', role: 'dialog', 'aria-modal': 'true' },
+          h('div', { className: 'skd-modal-hd' },
+            h('span', { className: 'skd-modal-t' }, `${st.name ?? ''} ${st.code}`.trim()),
+            h('button', {
+              className: 'skd-btn', 'data-xs': '1', type: 'button', 'data-modal-close': '1',
+              onClick: () => anaModal.close(),
+            }, T('close'))),
+          h(AnalysisPane, {
+            q,
+            paid: st.paid,
+            narrKey: st.seq,
+            onNarrConsumed: () => {},
+            onSwitchFree: () => anaModal.setPaid(false),
+            onClose: () => anaModal.close(),
+          })));
+    }
+
     function Pill() {
       const { data } = useDesk();
       /**
@@ -8367,8 +8460,10 @@ window.__ModuleLoader__.load({
       // shell.overlay 也是 list 槽位，目录里把 id 标成 required。
       // 这条一开始漏了 id —— 本地桩件不做 schema 校验所以从没报错，
       // 真实运行时槽位注册会失败，表现就是药丸永远不出现，而且没有任何提示。
+      // 一个槽位一个 id，所以药丸与模态框合成一个宿主组件：
+      // 模态框必须在 overlay 这一层，否则会被侧边栏与输入框压住
       ctx.slots.inject("shell.overlay", () => ctx.slots.register(
-        { name: "shell.overlay", id: NS, order: 30 }, Pill));
+        { name: "shell.overlay", id: NS, order: 30 }, OverlayHost));
       // 方案 §8 客户端清单第 ④ 条点名的就是 settings.plugins.tab。
       // 一开始做成了整页里的一个页签 —— 能用，但用户找插件设置时的第一反应是
       // 「设置 → 插件」，那里没有就会以为根本没做配置页。实测该槽位存在（内置占位者只有 all）。
@@ -8443,6 +8538,8 @@ window.__ModuleLoader__.load({
         optTable,
         // 自选一屏的列表：纯函数，喂 rows 就能断言渲染结果
         screenList,
+        // 模态框：状态在模块作用域，测试直接开/关它就能拿到渲染结果
+        AnalysisModal, anaModal,
         // 配置页现在有两个入口，独立那个要能单独渲染出来才算数 ——
         // 它自己取 /state，跟整页那条路径不共享状态，整页绿了不代表它也绿。
         SettingsTab,

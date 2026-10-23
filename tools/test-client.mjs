@@ -3495,10 +3495,45 @@ console.log('\n【价格提醒】命中判定与交易时段门禁\n');
     paneJson.includes('"label":"今天该做什么"') && paneJson.includes('"autoOpen":true')
     && paneJson.includes(QUOTE_STOCK.code), paneJson.slice(0, 160));
 
-  check('DeskPage 用三栏：分析只在 focusAna 命中当前票时出现',
-    /splitView\(selQ \? h\(QuoteDetail[\s\S]{0,4000}selQ && focusAna === selQ\.code \? h\(AnalysisPane/
-      .test(SRC), /splitView\(selQ \? h\(QuoteDetail/.test(SRC) ? '找到了前半段，后半段没接上' : '连 splitView 调用都没找到');  check('点另一只票会收起分析栏（不留上一只的结论）',
-    /onPick: \(code\) => \{ setSel\(code\); setFocusAna\(\(f\) => \(f === code \? f : null\)\); \}/.test(SRC), '');
+  // 分析从第三栏搬到模态框：那一屏按一千像素宽设计，挤在表格右边每块都被压窄
+  check('分析块渲染在模态框里（不是表格右侧第三栏）',
+    /function AnalysisModal\(\)[\s\S]{0,2400}h\(AnalysisPane, \{/.test(SRC), '');
+  check('表格回到两栏，不再传分析列',
+    !/selQ && focusAna === selQ\.code \? h\(AnalysisPane/.test(SRC), '');
+  check('模态框挂在 overlay 槽位（那一层在侧边栏与输入框之上）',
+    /id: NS, order: 30 \}, OverlayHost\)/.test(SRC), '');
+  check('模态框能按 Esc 关掉，也能点空白遮罩关',
+    /e\.key === 'Escape'/.test(SRC) && /skd-modal-bd['"], onClick/.test(SRC), '');
+  check('点另一只票会换掉模态框里的结论（不留上一只的）',
+    /anaModal\.open\(code, paid !== false, nm\)/.test(SRC), '');
+
+  // 模态框的状态机：开、关、换票、切档。
+  // 这里不挂载 AnalysisModal —— 自检的 mountLive 每次都会重新求值一次 factory，
+  // 模块作用域里的 store 因此是两个实例，开的是一个、渲染的是另一个（试过，渲染出来是 null）。
+  // 渲染结构由上面几条静态断言覆盖，这里只验状态机本身。
+  {
+    const st = mod.__test.anaModal;
+    st.close();
+    const s0 = st.state();
+    check('初始是关着的', s0.open === false, String(s0.open));
+    st.open('sz002739', false, '儒意电影');
+    const s1 = st.state();
+    check('打开后记下票与档位', s1.open === true && s1.code === 'sz002739' && s1.paid === false && s1.name === '儒意电影',
+      JSON.stringify([s1.open, s1.code, s1.paid, s1.name]));
+    const seq1 = s1.seq;
+    st.open('sh600519', true);
+    const s2 = st.state();
+    check('换一只票会换 code，并把重读次数 +1（模型解读靠它决定要不要重问）',
+      s2.code === 'sh600519' && s2.seq === seq1 + 1 && s2.paid === true, `${s2.code} ${s2.seq - seq1}`);
+    check('换票时没给名字就不硬编一个', s2.name === null, String(s2.name));
+    st.setPaid(false);
+    check('确认条上的「改用免费」能切档位', st.state().paid === false, '');
+    st.close();
+    check('关掉后 open 归 false', st.state().open === false, '');
+    const seqAfter = st.state().seq;
+    st.close();
+    check('重复关不会把重读次数也加一遍', st.state().seq === seqAfter, '');
+  }
 }
 
 // ---- 今日决策与三种走法 ---------------------------------------------------
