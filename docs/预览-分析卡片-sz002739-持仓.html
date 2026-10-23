@@ -533,11 +533,10 @@ body{margin:0;padding:16px;background:var(--dsw-alias-bg-l2);font:13px/1.6 -appl
 .skd-alerts{display:inline-flex;align-items:center;gap:4px}
     /* 提醒：只读时是标签，编辑时是一个面板。宽度封顶 —— 这一列原来两个空框，
        现在要放得下五个项 + 一个「AI 填」，但不能把价格列挤到屏幕外 */
-    .skd-alert-chips{display:inline-flex;flex-wrap:wrap;gap:3px}
-    .skd-chip{padding:1px 5px;border-radius:5px;font-size:11px;white-space:nowrap;
-      background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary)}
-    .skd-alert-none{color:var(--skd-dim)}
-    .skd-alertform{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;max-width:340px;text-align:left}
+    /* 提醒面板展开在数据行下面：一条整行，底色比数据行浅一档，看就知道它属于上面那只票 */
+    .skd-alertrow td{background:var(--dsw-alias-bg-layer-2);padding:7px 10px;text-align:left}
+    .skd-alertform{display:flex;flex-wrap:wrap;align-items:center;gap:5px 12px;text-align:left}
+    .skd-af-in{width:74px;text-align:right}
     .skd-af{display:inline-flex;align-items:center;gap:3px;font-size:11px;color:var(--skd-dim);white-space:nowrap}
     .skd-af input{width:58px;text-align:right}
     .skd-ai-note{flex-basis:100%;font-size:11px;color:var(--skd-dim);white-space:normal;line-height:1.35}

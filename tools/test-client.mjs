@@ -284,7 +284,6 @@ const { quoteDate, todayKey, nextRefreshSec, RefreshMeter, applyDraftEdit, Quote
   pnlOf, sortQuotes, PAGE_SIZE, dir,
   alertHit, alertsAllowed,
   alertWatch,
-  AlertCell,
   BreadthBar, LimitGrid, BoardGrid, BoardDrill, Kline, klineChart, minuteChart, chartPick, chartYTicks, CH,
   DEFAULT_BARS, MIN_BARS, ZOOM_STEP, zoomWindow, panWindow,
   desk, DeskPage, DeskButton, Pill, SettingsTab, Settings, pillFlag, clampPillPos, sectorHint,
@@ -1440,53 +1439,16 @@ check('明细 q 为空时不渲染', QuoteDetail({ q: null }) === null);
   const ed = QuoteTable({ ...base, editingCode: 'sh600519', draft: DRAFT, onChange: () => {} });
   const allIns = collectEls(ed, []).filter((n) => n.type === 'input');
   const ins = allIns.filter((n) => n.props?.type === 'number');
-  check('编辑态出现六个数字输入框（成本 / 份额 / 低价 / 跌幅 / 高价 / 涨幅）', ins.length === 6, String(ins.length));
-  // 提醒合成一格之后，输入框顺序变成 低价 → 高价 → 跌幅 → 涨幅（回本是勾选框）
-  check('输入框带出草稿的值（成本,份额,低价,高价,跌幅,涨幅）',
-    ins.map((x) => x.props?.value).join(',') === '1200,100,1200,1400,,',
+  // 提醒从表格列挪进了行尾操作栏：编辑态这一行只剩成本 / 份额两个输入框，
+  // 提醒的五个项在「提醒」按钮展开的面板里（下面用 mountLive 验）
+  check('编辑态只剩两个数字输入框（成本 / 份额），提醒不在这一行里', ins.length === 2, String(ins.length));
+  check('输入框带出草稿的值（成本,份额）',
+    ins.map((x) => x.props?.value).join(',') === '1200,100',
     ins.map((x) => x.props?.value).join(','));
 
-  // ---- 提醒：两列合成一列，读态是标签、编辑态是面板 + 「AI 填」 ----
-  // 用户的原话：「低价提醒 / 高价提醒 能不能给我整合为一个操作：提醒，然后可以配置一些提醒项，
-  // 最好可以介入 AI，让 AI 填写提醒项的值，我再进行微调」。
-  check("表头只有一列「提醒」", /T\("alertCol"\)/.test(SRC)
-    && !/h\("th", null, T\("alertLow"\)\)/.test(SRC) && !/h\("th", null, T\("alertHigh"\)\)/.test(SRC), "");
-
-  // 读态：设过的项都以标签出现，不点编辑也看得出设了什么
-  const acRead = AlertCell({
-    row: { q: { code: "sh600519" }, alert: { low: 1200, high: 1400, pctDown: 3, back: true } },
-    editing: false, fieldCell: () => null, onField: () => {}, onSuggest: () => {},
-  });
-  const acText = collectEls(acRead, []).map((n) => (typeof n === "string" ? n : "")).join("") || texts(acRead).join("");
-  check("读态把低价提醒显示成标签（与价格列同一个取整口径）", acText.includes("1200.00"), acText.slice(0, 80));
-  check("读态把高价提醒显示成标签", acText.includes("1400.00"), acText.slice(0, 80));
-  check("读态把跌幅显示成 -3.00%（两位小数，和表里别处的百分比一致）", acText.includes("-3.00%"), acText.slice(0, 80));
-  check("读态把回本勾选显示出来", acText.includes("回本提醒"), acText.slice(0, 80));
-  const acEmpty = AlertCell({
-    row: { q: { code: "sh600519" }, alert: {} },
-    editing: false, fieldCell: () => null, onField: () => {}, onSuggest: () => {},
-  });
-  check("一项都没设时给「—」，让没设和坏了能区分", texts(acEmpty).join("").includes("—"), texts(acEmpty).join(""));
-
-  // 编辑态：五个项 + 「AI 填」都在同一个单元格里
-  const fields = [];
-  const acEdit = AlertCell({
-    row: { q: { code: "sh600519" }, alert: { low: 1200 } },
-    editing: true,
-    fieldCell: (k) => { fields.push(k); return null; },
-    onField: () => {}, onSuggest: () => {},
-  });
-  check("编辑态五个项一次填完（低价/高价/跌幅/涨幅/回本）",
-    fields.join(",") === "low,high,pctDown,pctUp", fields.join(","));
-  const aiBtn = collectEls(acEdit, []).find((n) => n.props?.["data-ai-fill"] === "1");
-  check("编辑态有「AI 填」按钮", Boolean(aiBtn) && texts(aiBtn).join("").includes("AI 填"),
-    String(texts(aiBtn ?? {}).join("")));
-  check("「AI 填」请求的是 /alerts/suggest（0 额度，只用本站行情与 K 线）",
-    /api\(`\/alerts\/suggest\?code=\$\{encodeURIComponent\(code\)\}`\)/.test(SRC), "");
-  check("AI 填只写进草稿、不直接保存", /onSuggest\?\.\(r \?\? \{\}\)/.test(SRC)
-    && !/onSave\?\.\(q\.code\)/.test(String(acEdit.props?.onClick ?? "")), "");
-  check('另有三个勾选框：今买 + 持有 + 回本', allIns.filter((n) => n.props?.type === 'checkbox').length === 3,
-    String(allIns.filter((n) => n.props?.type === 'checkbox').length));
+  // 提醒已从表格列挪到行尾操作栏：表头不该再有提醒这一列，
+  // 它的行为（按钮 / 面板 / 保存）在下面用 mountLive 验。
+  check("表头不再有提醒列", !/h\("th", null, T\("alertCol"\)\)/.test(SRC), "");
 
   // ---- 旧行情不能冒充今天的盈亏 ----
   // 用户实测：2026-10-20 早 9:09 未开盘时，腾讯仍返回 10-19 的快照，
@@ -1720,9 +1682,10 @@ check('明细 q 为空时不渲染', QuoteDetail({ q: null }) === null);
       editingCode: 'sz000001', draft: rowEditDraft(CFG3, 'sz000001'), onChange: () => {},
       onEdit: () => {}, onSave: () => {}, onCancel: () => {} });
     const numIns = collectEls(oneEditing, []).filter((n) => n.type === 'input' && n.props?.type === 'number');
-    check('逐行编辑：只有当前行变成输入框（成本/份额/低价/跌幅/高价/涨幅 6 个）', numIns.length === 6, String(numIns.length));
+    // 提醒挪到操作栏后，这一行只剩成本 / 份额两个输入框（提醒的五个项在展开的面板里）
+    check('逐行编辑：只有当前行变成输入框（成本/份额 2 个）', numIns.length === 2, String(numIns.length));
     check('逐行编辑：输入框带的是当前这一行的值',
-      numIns.map((x) => x.props?.value).join(',') === '10,500,,,,',
+      numIns.map((x) => x.props?.value).join(',') === '10,500',
       numIns.map((x) => x.props?.value).join(','));
     const editTxt = texts(oneEditing).join('|');
     check('逐行编辑：当前行显示「保存 / 取消」',
@@ -2219,7 +2182,55 @@ check('详情面板与卡片边框之间留了横向间距（.skd-card-b 横向 
       m2.all((n) => n.props?.type === 'button'
         && ['上一页', '下一页'].includes(texts(n).join(''))).length === 0, '');
     check('编辑态下「保存 / 取消」就在视野里', p2().includes('保存') && p2().includes('取消'), '');
+    // ---- 提醒：行尾操作栏里的按钮 + 行下方展开的面板 --------------------------
+    // 用户的要求：「提醒放到操作栏」。所以它不再是表格里的一列，
+    // 而是一个动作：点开在那一行下面展开五项面板，填完保存。
+    const saved = [];
+    const m3 = await globalThis.__mountLive(entry, "QuoteTable", {
+      list: twelve, watch: true, onPick: () => {},
+      config: { positions: {}, alerts: { sz000001: { low: 9, high: 12, pctDown: 3 } } },
+      editingCode: null, draft: null, onChange: () => {},
+      onAlertSave: (code, a) => { saved.push({ code, a }); },
+    });
+    const alertBtn = m3.all((n) => n.props?.["data-alerts"] === "sz000001")[0];
+    check("行尾操作栏有「提醒」按钮", Boolean(alertBtn), String(alertBtn?.props?.["data-alerts"]));
+    check("设过提醒的行，按钮上带个数（3 项）", texts(alertBtn ?? {}).join("").includes("3"),
+      texts(alertBtn ?? {}).join(""));
+    check("没设提醒的行按钮上不带数",
+      !texts(m3.all((n) => n.props?.["data-alerts"] === "sz000002")[0] ?? {}).join("").match(/\d/),
+      texts(m3.all((n) => n.props?.["data-alerts"] === "sz000002")[0] ?? {}).join(""));
+    check("提醒面板默认不展开（不点不占地方）",
+      m3.all((n) => n.props?.["data-alert-save"] === "1").length === 0, "");
+
+    await m3.click(alertBtn);
+    const panelInputs = m3.all((n) => n.props?.["data-af"] && n.props?.type !== "checkbox");
+    check("点开后行下方展开五个项（低价/跌幅/高价/涨幅/回本）",
+      panelInputs.map((n) => n.props["data-af"]).join(",") === "low,pctDown,high,pctUp"
+      && m3.all((n) => n.props?.["data-af"] === "back").length === 1,
+      panelInputs.map((n) => n.props["data-af"]).join(","));
+    check("面板带出已存的值",
+      panelInputs[0]?.props?.value === 9 && panelInputs[2]?.props?.value === 12,
+      `${panelInputs[0]?.props?.value}/${panelInputs[2]?.props?.value}`);
+    check("面板里有「AI 填」", m3.all((n) => n.props?.["data-ai-fill"] === "1").length === 1, "");
+    check("面板里有「保存 / 取消」",
+      m3.all((n) => n.props?.["data-alert-save"] === "1").length === 1
+      && m3.all((n) => n.props?.["data-alert-cancel"] === "1").length === 1, "");
+
+    // 清空一个输入框再保存：空串不能原样写进配置（那会变成「设了但永远不响」）
+    panelInputs[0].props.onChange({ target: { value: "" } });
+    await m3.flush();
+    const afterClear = m3.all((n) => n.props?.["data-af"] === "low")[0];
+    await m3.click(m3.all((n) => n.props?.["data-alert-save"] === "1")[0]);
+    check("保存只写这一个 code 的提醒", saved.length === 1 && saved[0].code === "sz000001",
+      JSON.stringify(saved.map((x) => x.code)));
+    check("清空的项不会被写成空串（只留 high 与 pctDown）",
+      JSON.stringify(saved[0]?.a) === JSON.stringify({ high: 12, pctDown: 3 }),
+      JSON.stringify(saved[0]?.a));
+    check("保存后面板收起", m3.all((n) => n.props?.["data-alert-save"] === "1").length === 0,
+      String(Boolean(afterClear)));
+
   } else {
+
     console.log('  SKIP  排序与翻页的交互用例（没有 mountLive 运行时）');
   }
 }
