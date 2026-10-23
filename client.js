@@ -149,6 +149,14 @@ window.__ModuleLoader__.load({
       holdPnl: "持仓盈亏",
       alertLow: "低价提醒",
       alertHigh: "高价提醒",
+      // 两个提醒列合成一列之后，这一列叫「提醒」；编辑态里是一次配完的五个项
+      alertCol: "提醒",
+      aiFill: "AI 填",
+      aiFilling: "AI 填…",
+      hintAiFill: "按这只票的支撑位与压力位自动填一套提醒值，填进编辑框后你可以再改；不会直接保存",
+      aiPickAi: "AI 从支撑/压力里挑的",
+      aiPickCode: "按离现价最近的位置自动填的（没连上模型）",
+      aiFillFailed: "AI 没填成",
       todayBuyShort: "今买",
       held: "持有",
       heldTag: "持",
@@ -794,6 +802,13 @@ window.__ModuleLoader__.load({
       holdPnl: "Total P/L",
       alertLow: "Low alert",
       alertHigh: "High alert",
+      alertCol: "Alerts",
+      aiFill: "AI fill",
+      aiFilling: "AI filling…",
+      hintAiFill: "Fill alert levels from this stock's support and resistance; values land in the edit fields for you to adjust, not saved directly",
+      aiPickAi: "Picked by AI from support/resistance",
+      aiPickCode: "Filled from the nearest level (no model available)",
+      aiFillFailed: "AI fill failed",
       todayBuyShort: "bought today",
       held: "Held",
       heldTag: "held",
@@ -1862,6 +1877,17 @@ window.__ModuleLoader__.load({
 /* 提醒单元格：阈值下面挂涨跌幅/回本的小字，编辑时把输入框摞起来 */
 .skd-alertcell{display:inline-flex;flex-direction:column;align-items:flex-end;gap:2px}
 .skd-alerts{display:inline-flex;align-items:center;gap:4px}
+    /* 提醒：只读时是标签，编辑时是一个面板。宽度封顶 —— 这一列原来两个空框，
+       现在要放得下五个项 + 一个「AI 填」，但不能把价格列挤到屏幕外 */
+    .skd-alert-chips{display:inline-flex;flex-wrap:wrap;gap:3px}
+    .skd-chip{padding:1px 5px;border-radius:5px;font-size:11px;white-space:nowrap;
+      background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary)}
+    .skd-alert-none{color:var(--skd-dim)}
+    .skd-alertform{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;max-width:340px;text-align:left}
+    .skd-af{display:inline-flex;align-items:center;gap:3px;font-size:11px;color:var(--skd-dim);white-space:nowrap}
+    .skd-af input{width:58px;text-align:right}
+    .skd-ai-note{flex-basis:100%;font-size:11px;color:var(--skd-dim);white-space:normal;line-height:1.35}
+    .skd-ai-note[data-ai-note="failed"]{color:var(--dsw-alias-state-error-primary)}
 .skd-alert-k{font-size:10.5px;color:var(--skd-dim)}
 .skd-alert-pct{font-size:10px;color:var(--skd-dim)}
 /* 已触发的提醒：用警示色描边，和「持有」那种中性标签区分开 */
@@ -3294,6 +3320,90 @@ window.__ModuleLoader__.load({
       });
     }
 
+    /**
+     * 提醒单元格。
+     *
+     * 用户的要求：「低价提醒 / 高价提醒 能不能给我整合为一个操作：提醒，然后可以配置一些提醒项，
+     * 最好可以介入 AI，让 AI 填写提醒项的值，我再进行微调」。
+     *
+     * 所以两种形态：
+     * ① 只读：几枚小标签（低 8.66 / 高 9.20 / -3% / +5% / 回本）。不点编辑也看得出设过什么，
+     *    原来两个空输入框等于什么都没告诉你。
+     * ② 编辑：一个面板，五个项一次填完，旁边一个「AI 填」。
+     *
+     * 「AI 填」只把值写进草稿（onSuggest → onChange），不直接落盘：提醒是会真的弹的东西，
+     * 让人先看一眼再保存 —— 这正是「我再进行微调」的字面意思。
+     *
+     * @param {object} props
+     * @param {object} props.row 表格行（含 q / alert / hit）
+     * @param {boolean} props.editing 这一行是否在编辑态
+     * @param {(k: string, step: string) => any} props.fieldCell 渲染某个阈值输入框
+     * @param {(k: string, v: any) => void} props.onField 单项改动
+     * @param {(vals: object) => void} props.onSuggest 把建议的整组值写进草稿
+     */
+    function AlertCell({ row, editing, fieldCell, onField, onSuggest }) {
+      const [ai, setAi] = React.useState({ phase: "idle", note: "" });
+      const a = row?.alert ?? {};
+      const code = row?.q?.code ?? "";
+      const n = (v) => (typeof v === "number" && Number.isFinite(v) ? num(v) : null);
+
+      /**
+       * 问一次建议。失败不弹窗、不抛错：单元格里留一行小字，草稿保持原样 ——
+       * 建议失败不该让用户丢掉已经填了一半的值。
+       */
+      const fill = async () => {
+        if (ai.phase === "loading") return;
+        setAi({ phase: "loading", note: "" });
+        try {
+          const r = await api(`/alerts/suggest?code=${encodeURIComponent(code)}`);
+          onSuggest?.(r ?? {});
+          // source 由代码给出：ai = 模型在候选里挑的，code = 退回按位置算的。界面照实说
+          setAi({
+            phase: "done",
+            note: r?.source === "ai"
+              ? (r.reason ? `${T("aiPickAi")}：${r.reason}` : T("aiPickAi"))
+              : T("aiPickCode"),
+          });
+        } catch (err) {
+          setAi({ phase: "failed", note: `${T("aiFillFailed")}：${String(err?.message ?? err)}` });
+        }
+      };
+
+      if (editing) {
+        return h("div", { className: "skd-alertform", "data-ai": ai.phase },
+          h("label", { className: "skd-af" }, h("span", null, T("alertLow")), fieldCell("low", "0.001")),
+          h("label", { className: "skd-af" }, h("span", null, T("alertHigh")), fieldCell("high", "0.001")),
+          h("label", { className: "skd-af", title: T("hintAlertPct") }, h("span", null, T("alertPctDown")), fieldCell("pctDown", "0.5")),
+          h("label", { className: "skd-af", title: T("hintAlertPct") }, h("span", null, T("alertPctUp")), fieldCell("pctUp", "0.5")),
+          h("label", { className: "skd-todaybuy", title: T("hintAlertBack") },
+            h("input", {
+              type: "checkbox",
+              checked: a.back === true,
+              onChange: (e) => onField?.("back", e.target.checked),
+            }),
+            T("alertBack")),
+          h("button", {
+            className: "skd-btn", "data-xs": "1", type: "button",
+            "data-ai-fill": "1", title: T("hintAiFill"),
+            disabled: ai.phase === "loading",
+            onClick: fill,
+          }, ai.phase === "loading" ? T("aiFilling") : T("aiFill")),
+          ai.note ? h("span", { className: "skd-ai-note", "data-ai-note": ai.phase }, ai.note) : null);
+      }
+
+      // 只读：设过的项才出现；一个都没设就给「—」，让「没设」和「设置坏了」能区分
+      const chips = [
+        n(a.low) !== null ? `${T("alertLow")} ${n(a.low)}` : null,
+        n(a.high) !== null ? `${T("alertHigh")} ${n(a.high)}` : null,
+        n(a.pctDown) !== null ? `-${n(a.pctDown)}%` : null,
+        n(a.pctUp) !== null ? `+${n(a.pctUp)}%` : null,
+        a.back === true ? T("alertBack") : null,
+      ].filter(Boolean);
+      if (chips.length === 0) return h("span", { className: "skd-alert-none" }, "—");
+      return h("span", { className: "skd-alert-chips" },
+        ...chips.map((t) => h("span", { className: "skd-chip", key: t }, t)));
+    }
+
     function QuoteTable({ list, watch, onRemove, onPick, onAnalyze, onClearPos, config, editingCode, draft, onChange,
       onEdit, onSave, onCancel }) {
       /**
@@ -3537,9 +3647,11 @@ window.__ModuleLoader__.load({
             watch ? th("weight", T("weight"), null, T("hintWeight")) : null,
             watch ? th("todayPnl", T("todayPnl")) : null,
             watch ? th("holdPnl", T("holdPnl")) : null,
-            // 提醒两列不参与排序：按「低价提醒」排出来的顺序对你没有任何用处
-            watch ? h("th", null, T("alertLow")) : null,
-            watch ? h("th", null, T("alertHigh")) : null,
+            // 提醒合成一列：原来「低价提醒 / 高价提醒」各占一列，两个都是空着的输入框，
+            // 用户点编辑才知道它们能填。合成一列后读的时候是几枚小标签，
+            // 编辑的时候是一个能一次填完的面板（含「AI 填」）。
+            // 不参与排序：按提醒阈值排出来的顺序对盯盘没有任何用处
+            watch ? h("th", null, T("alertCol")) : null,
             watch ? h("th", { className: "skd-actcol" }, "") : null)),
           h("tbody", null, ...view.map((it) => {
             const { q, f, one } = it;
@@ -3622,39 +3734,21 @@ window.__ModuleLoader__.load({
               h("td", { key: "w", className: "skd-num skd-dim" }, ratioPct(it.weight)),
               h("td", { key: "tp", className: cls(todayPnl) }, money(todayPnl)),
               h("td", { key: "hp", className: cls(holdPnl) }, money(holdPnl)),
-              // 提醒两列：编辑时在阈值输入框下面补「跌幅 / 涨幅 / 回本」三个开关，
-              // 不另开新列 —— 一张表已经十六列，再加两列会把价格挤到需要横向滚动
-              h("td", { key: "lo" },
-                h("span", { className: "skd-alertcell" },
-                  editingCode === q.code
-                    ? h("span", { className: "skd-alerts" },
-                      h("span", { className: "skd-alert-k" }, T("alertLow")),
-                      cell(q.code, "alert", "low", "0.001"),
-                      h("span", { className: "skd-alert-k" }, T("alertPctDown")),
-                      cell(q.code, "alert", "pctDown", "0.5"))
-                    : cell(q.code, "alert", "low", "0.001"),
-                  it.alert?.pctDown !== undefined
-                    ? h("span", { className: "skd-alert-pct", title: T("hintAlertPct") }, `-${it.alert.pctDown}%`) : null)),
-              h("td", { key: "hi" },
-                h("span", { className: "skd-alertcell" },
-                  editingCode === q.code
-                    ? h("span", { className: "skd-alerts" },
-                      h("span", { className: "skd-alert-k" }, T("alertHigh")),
-                      cell(q.code, "alert", "high", "0.001"),
-                      h("span", { className: "skd-alert-k" }, T("alertPctUp")),
-                      cell(q.code, "alert", "pctUp", "0.5"),
-                      h("label", { className: "skd-todaybuy", title: T("hintAlertBack") },
-                        h("input", {
-                          type: "checkbox",
-                          checked: it.alert?.back === true,
-                          onChange: (e) => onChange?.("alert", q.code, "back", e.target.checked),
-                        }),
-                        T("alertBack")))
-                    : cell(q.code, "alert", "high", "0.001"),
-                  it.alert?.pctUp !== undefined
-                    ? h("span", { className: "skd-alert-pct", title: T("hintAlertPct") }, `+${it.alert.pctUp}%`) : null,
-                  it.alert?.back === true
-                    ? h("span", { className: "skd-alert-pct", title: T("hintAlertBack") }, T("alertBack")) : null)),
+              // 提醒合成一格：读的时候是几枚标签，编辑时是一个面板 + 「AI 填」。
+              // 原来分两列各放一个空输入框，用户不点编辑根本不知道那里能填东西。
+              h("td", { key: "alerts" }, h(AlertCell, {
+                row: it, editing: editingCode === q.code, watch,
+                fieldCell: (k, step) => cell(q.code, "alert", k, step),
+                onField: (k, v) => onChange?.("alert", q.code, k, v),
+                onSuggest: (vals) => {
+                  // AI 填是把「建议值」写进草稿，用户还能接着改 —— 不是直接落盘。
+                  // 这一点很重要：提醒会真的弹，模型挑的档位得让人先看一眼
+                  for (const k of ["low", "high", "pctDown", "pctUp", "back"]) {
+                    if (vals[k] === null || vals[k] === undefined) continue;
+                    onChange?.("alert", q.code, k, vals[k]);
+                  }
+                },
+              })),
               // 行尾操作：只读时是「编辑 / 移除」，编辑这一行时换成「保存 / 取消」。
               // 编辑入口放行尾而不是卡片头，是为了让人一眼看出「我在改哪一只」——
               // 卡片头的按钮离具体的行太远，编辑态又整表生效，很容易改错行。
@@ -3716,7 +3810,7 @@ window.__ModuleLoader__.load({
             h("td", { className: "skd-num skd-dim" }, tot.mv === null || tot.mv <= 0 ? "—" : ratioPct(1)),
             h("td", { className: pnlCls(tot.todayPnl) }, money(tot.todayPnl)),
             h("td", { className: pnlCls(tot.holdPnl) }, money(tot.holdPnl)),
-            h("td", null), h("td", null), h("td", null)))
+            h("td", null), h("td", null)))
           : null),
         // 不再有分页器：窗口固定高度、表格自己在里面上下滚（见 .skd-htblwrap）
       );
@@ -7877,6 +7971,9 @@ window.__ModuleLoader__.load({
         // 价格提醒的两个纯函数：命中判定与「这个交易阶段要不要弹」。
         // 后者是为了让「收盘后不再提醒」能机器判定 —— 它埋在 effect 里时只能靠等收盘去点。
         alertHit, alertsAllowed,
+        // 提醒单元格：读态是标签、编辑态是面板 + 「AI 填」。两态要靠渲染验，
+        // 只写源码断言的话，「填进去的值没显示出来」这种错测不到
+        AlertCell,
         // 提醒判定器本身：喂一份假快照就能验「面板没打开时也判定」，
         // 挂在组件里的话只能靠人开着两个界面去等
         alertWatch,

@@ -45,6 +45,7 @@ const SUITES = [
   ['test-ocr', '截图识别'],
   ['test-tools', '工具'],
   ['test-levels', '关键价位'],
+  ['test-alertplan', '提醒阈值建议'],
   ['test-baserates', '基准率'],
   ['test-indicators', '技术指标'],
   ['test-market', '组合层'],

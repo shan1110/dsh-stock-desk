@@ -531,6 +531,17 @@ body{margin:0;padding:16px;background:var(--dsw-alias-bg-l2);font:13px/1.6 -appl
 /* 提醒单元格：阈值下面挂涨跌幅/回本的小字，编辑时把输入框摞起来 */
 .skd-alertcell{display:inline-flex;flex-direction:column;align-items:flex-end;gap:2px}
 .skd-alerts{display:inline-flex;align-items:center;gap:4px}
+    /* 提醒：只读时是标签，编辑时是一个面板。宽度封顶 —— 这一列原来两个空框，
+       现在要放得下五个项 + 一个「AI 填」，但不能把价格列挤到屏幕外 */
+    .skd-alert-chips{display:inline-flex;flex-wrap:wrap;gap:3px}
+    .skd-chip{padding:1px 5px;border-radius:5px;font-size:11px;white-space:nowrap;
+      background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary)}
+    .skd-alert-none{color:var(--skd-dim)}
+    .skd-alertform{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;max-width:340px;text-align:left}
+    .skd-af{display:inline-flex;align-items:center;gap:3px;font-size:11px;color:var(--skd-dim);white-space:nowrap}
+    .skd-af input{width:58px;text-align:right}
+    .skd-ai-note{flex-basis:100%;font-size:11px;color:var(--skd-dim);white-space:normal;line-height:1.35}
+    .skd-ai-note[data-ai-note="failed"]{color:var(--dsw-alias-state-error-primary)}
 .skd-alert-k{font-size:10.5px;color:var(--skd-dim)}
 .skd-alert-pct{font-size:10px;color:var(--skd-dim)}
 /* 已触发的提醒：用警示色描边，和「持有」那种中性标签区分开 */

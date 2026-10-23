@@ -284,6 +284,7 @@ const { quoteDate, todayKey, nextRefreshSec, RefreshMeter, applyDraftEdit, Quote
   pnlOf, sortQuotes, PAGE_SIZE, dir,
   alertHit, alertsAllowed,
   alertWatch,
+  AlertCell,
   BreadthBar, LimitGrid, BoardGrid, BoardDrill, Kline, klineChart, minuteChart, chartPick, chartYTicks, CH,
   DEFAULT_BARS, MIN_BARS, ZOOM_STEP, zoomWindow, panWindow,
   desk, DeskPage, DeskButton, Pill, SettingsTab, Settings, pillFlag, clampPillPos, sectorHint,
@@ -1440,9 +1441,50 @@ check('明细 q 为空时不渲染', QuoteDetail({ q: null }) === null);
   const allIns = collectEls(ed, []).filter((n) => n.type === 'input');
   const ins = allIns.filter((n) => n.props?.type === 'number');
   check('编辑态出现六个数字输入框（成本 / 份额 / 低价 / 跌幅 / 高价 / 涨幅）', ins.length === 6, String(ins.length));
-  check('输入框带出草稿的值（成本,份额,低价,跌幅,高价,涨幅）',
-    ins.map((x) => x.props?.value).join(',') === '1200,100,1200,,1400,',
+  // 提醒合成一格之后，输入框顺序变成 低价 → 高价 → 跌幅 → 涨幅（回本是勾选框）
+  check('输入框带出草稿的值（成本,份额,低价,高价,跌幅,涨幅）',
+    ins.map((x) => x.props?.value).join(',') === '1200,100,1200,1400,,',
     ins.map((x) => x.props?.value).join(','));
+
+  // ---- 提醒：两列合成一列，读态是标签、编辑态是面板 + 「AI 填」 ----
+  // 用户的原话：「低价提醒 / 高价提醒 能不能给我整合为一个操作：提醒，然后可以配置一些提醒项，
+  // 最好可以介入 AI，让 AI 填写提醒项的值，我再进行微调」。
+  check("表头只有一列「提醒」", /T\("alertCol"\)/.test(SRC)
+    && !/h\("th", null, T\("alertLow"\)\)/.test(SRC) && !/h\("th", null, T\("alertHigh"\)\)/.test(SRC), "");
+
+  // 读态：设过的项都以标签出现，不点编辑也看得出设了什么
+  const acRead = AlertCell({
+    row: { q: { code: "sh600519" }, alert: { low: 1200, high: 1400, pctDown: 3, back: true } },
+    editing: false, fieldCell: () => null, onField: () => {}, onSuggest: () => {},
+  });
+  const acText = collectEls(acRead, []).map((n) => (typeof n === "string" ? n : "")).join("") || texts(acRead).join("");
+  check("读态把低价提醒显示成标签（与价格列同一个取整口径）", acText.includes("1200.00"), acText.slice(0, 80));
+  check("读态把高价提醒显示成标签", acText.includes("1400.00"), acText.slice(0, 80));
+  check("读态把跌幅显示成 -3.00%（两位小数，和表里别处的百分比一致）", acText.includes("-3.00%"), acText.slice(0, 80));
+  check("读态把回本勾选显示出来", acText.includes("回本提醒"), acText.slice(0, 80));
+  const acEmpty = AlertCell({
+    row: { q: { code: "sh600519" }, alert: {} },
+    editing: false, fieldCell: () => null, onField: () => {}, onSuggest: () => {},
+  });
+  check("一项都没设时给「—」，让没设和坏了能区分", texts(acEmpty).join("").includes("—"), texts(acEmpty).join(""));
+
+  // 编辑态：五个项 + 「AI 填」都在同一个单元格里
+  const fields = [];
+  const acEdit = AlertCell({
+    row: { q: { code: "sh600519" }, alert: { low: 1200 } },
+    editing: true,
+    fieldCell: (k) => { fields.push(k); return null; },
+    onField: () => {}, onSuggest: () => {},
+  });
+  check("编辑态五个项一次填完（低价/高价/跌幅/涨幅/回本）",
+    fields.join(",") === "low,high,pctDown,pctUp", fields.join(","));
+  const aiBtn = collectEls(acEdit, []).find((n) => n.props?.["data-ai-fill"] === "1");
+  check("编辑态有「AI 填」按钮", Boolean(aiBtn) && texts(aiBtn).join("").includes("AI 填"),
+    String(texts(aiBtn ?? {}).join("")));
+  check("「AI 填」请求的是 /alerts/suggest（0 额度，只用本站行情与 K 线）",
+    /api\(`\/alerts\/suggest\?code=\$\{encodeURIComponent\(code\)\}`\)/.test(SRC), "");
+  check("AI 填只写进草稿、不直接保存", /onSuggest\?\.\(r \?\? \{\}\)/.test(SRC)
+    && !/onSave\?\.\(q\.code\)/.test(String(acEdit.props?.onClick ?? "")), "");
   check('另有三个勾选框：今买 + 持有 + 回本', allIns.filter((n) => n.props?.type === 'checkbox').length === 3,
     String(allIns.filter((n) => n.props?.type === 'checkbox').length));
 
