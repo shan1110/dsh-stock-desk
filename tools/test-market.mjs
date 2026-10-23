@@ -199,11 +199,16 @@ if (rankGot) {
       && dash.parts.breadth?.counted > 5000);
 }
 // 涨停维度的每个格子都要能点下去：drillCode 是 block_top 的 885xxx 映射到
-// 成分股页认的 30xxxx/881xxx 之后的产物。映射不到就画成不可点，
-// 所以这里断言的是「10 个全都映射到了」，而不是「字段存在」。
-expectData('涨停板块榜 10 个，且全部能下钻到成分股',
-  (rank?.limit?.length ?? 0) === 10 && rank.limit.every((x) => /^\d{6}$/.test(x.drillCode)),
+// 成分股页认的 30xxxx/881xxx 之后的产物。映射不到就画成不可点。
+// 2026-10-29 起不再断言「10 个全部可下钻」：涨停板块榜里会出现地域板块（如「西部大开发」），
+// 而名称到代码的映射只来自 gn（概念）与 thshy（行业）两个列表页，地域板块本来就没有对应代码。
+// 换成两条能长期成立的断言：绝大多数可下钻 + 不可下钻的必须留空（不许瞎给一个代码）。
+expectData('涨停板块榜 10 个，至少 8 个能下钻到成分股',
+  (rank?.limit?.length ?? 0) === 10 && rank.limit.filter((x) => /^\d{6}$/.test(x.drillCode)).length >= 8,
   (rank?.limit ?? []).map((x) => x.name + (x.drillCode || '(不可下钻)')).join(','));
+expectData('不可下钻的格子留空，不瞎给代码',
+  (rank?.limit ?? []).every((x) => x.drillCode === '' || /^\d{6}$/.test(x.drillCode)),
+  (rank?.limit ?? []).filter((x) => !x.drillCode).map((x) => x.name).join(',') || '（全部可下钻）');
 expectData('整页拿到板块涨停分布', (dash.parts.sectorHeat?.length ?? 0) > 0, dash.parts.sectorHeat?.[0]?.name);
 check('轮询间隔 > 0', dash.pollMs > 0, `${dash.pollMs}ms`);
 // 五个源：腾讯行情（报价）、腾讯 K 线（与报价分属不同域名，故分开计）、
