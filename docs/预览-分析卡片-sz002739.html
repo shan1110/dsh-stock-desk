@@ -339,6 +339,9 @@ body{margin:0;padding:16px;background:var(--dsw-alias-bg-l2);font:13px/1.6 -appl
    统一用「悬停变底色 + 选中描边」这一套，与 .skd-sc-row 的选中态一致。 */
 /* 筛选结果行同理：能点、但没有可点的样子 */
 .skd-scr-row { cursor: pointer; border-radius: 3px; padding: 2px 4px; }
+/* 一行两段：上面是数，下面是「凭什么」。理由折行时缩进对齐，不顶到代码列下面 */
+.skd-scr-main { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; }
+.skd-scr-why { font-size: 11px; line-height: 1.5; padding-left: 2px; margin-top: 1px; }
 .skd-scr-row:hover { background: var(--dsw-alias-bg-layer-2); }
 .skd-pb-row, .skd-op-bar-row { border-radius: 3px; transition: background .12s; }
 .skd-pb-click { cursor: pointer; }

@@ -4461,7 +4461,9 @@ process.exitCode = fail === 0 ? 0 : 1;
   check("扫一眼：按钮带 data-screen 便于自检定位", /"data-screen": "1"/.test(SRC), "", "");
   check("扫一眼：走 /screen 接口且默认免费档", /await api\(`\/screen\?limit=12`\)/.test(SRC), "", "");
   check("扫一眼：结果块带 data-scr-row", /"data-scr-row": r\.code/.test(SRC), "", "");
-  check("扫一眼：点击逻辑只在 screenList 里，卡片只传 onPick", /onPick: \(code\) => openAnalysis\(code\)/.test(SRC), "", "");
+  check("扫一眼：点一行按免费档打开（扫描本身 0 额度）", /onPick: \(code\) => openAnalysis\(code, false\)/.test(SRC), "", "");
+  check("扫一眼：每行带「为什么」（理由来自 stance.note，不是模型现编）",
+    /data-scr-why/.test(SRC) && /why: d\.stance\.note/.test(readFileSync(new URL("../lib/screen.js", import.meta.url), "utf8")), "", "");
   check("扫一眼：边缘的票有标记", /r\.edge \? h\("span", \{ className: "skd-scr-edge" \}/.test(SRC), "", "");
   check("扫一眼：动作词用已有的 stanceWord（不是临时造词条）", /stanceWord\(r\.side\)/.test(SRC), "", "");
   check("扫一眼：失败时说清没扫成", /scrFailed/.test(SRC) && dict.scrFailed === "这次没扫成：", dict.scrFailed);

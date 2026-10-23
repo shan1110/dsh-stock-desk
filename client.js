@@ -1712,6 +1712,9 @@ window.__ModuleLoader__.load({
    统一用「悬停变底色 + 选中描边」这一套，与 .skd-sc-row 的选中态一致。 */
 /* 筛选结果行同理：能点、但没有可点的样子 */
 .skd-scr-row { cursor: pointer; border-radius: 3px; padding: 2px 4px; }
+/* 一行两段：上面是数，下面是「凭什么」。理由折行时缩进对齐，不顶到代码列下面 */
+.skd-scr-main { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; }
+.skd-scr-why { font-size: 11px; line-height: 1.5; padding-left: 2px; margin-top: 1px; }
 .skd-scr-row:hover { background: var(--dsw-alias-bg-layer-2); }
 .skd-pb-row, .skd-op-bar-row { border-radius: 3px; transition: background .12s; }
 .skd-pb-click { cursor: pointer; }
@@ -5803,12 +5806,21 @@ window.__ModuleLoader__.load({
           onClick: () => { if (r.ok) onPick(r.code); },
           onKeyDown: (e) => { if (r.ok && (e.key === "Enter" || e.key === " ")) onPick(r.code); },
         },
-        h("span", { className: "skd-code" }, r.code),
-        h("span", { className: "skd-scr-name" }, r.name ?? ""),
-        h("span", { className: "skd-scr-act" }, r.ok ? stanceWord(r.side) : T("scrNoResult")),
-        r.ok ? h("span", { className: "skd-num" }, `${r.pUp ?? "—"}%`) : null,
-        r.ok ? h("span", { className: "skd-num " + ((r.ev ?? 0) > 0 ? "skd-up" : "skd-down") }, `${r.ev ?? "—"}R`) : null,
-        r.edge ? h("span", { className: "skd-scr-edge" }, T("scrEdge")) : null)));
+        // 第一行：代码 / 名字 / 动作 / 概率 / 期望 / 边缘标记
+        h("div", { className: "skd-scr-main" },
+          h("span", { className: "skd-code" }, r.code),
+          h("span", { className: "skd-scr-name" }, r.name ?? ""),
+          h("span", { className: "skd-scr-act" }, r.ok ? stanceWord(r.side) : T("scrNoResult")),
+          r.ok ? h("span", { className: "skd-num" }, `${r.pUp ?? "—"}%`) : null,
+          r.ok ? h("span", { className: "skd-num " + ((r.ev ?? 0) > 0 ? "skd-up" : "skd-down") }, `${r.ev ?? "—"}R`) : null,
+          r.edge ? h("span", { className: "skd-scr-edge" }, T("scrEdge")) : null),
+        // 第二行：凭什么。用户要的就是这一句 —— 只给动作不给理由，等于让他信一个黑箱。
+        // 理由来自 decision.stance.note（程序写的），不是模型现编
+        r.ok && r.why
+          ? h("div", { className: "skd-scr-why skd-dim", "data-scr-why": "1" },
+            r.why,
+            r.edge && r.edgeWhy ? `　（${T("edgeNote")}${r.edgeWhy}）` : null)
+          : null)));
     }
 
     function optTable({ d, sel, onSel, selPath = "up", onSelPath = () => {}, paths }) {
@@ -7511,7 +7523,10 @@ window.__ModuleLoader__.load({
             // 列表本身是模块级的纯函数（screenList），取数与状态留在这里
             scr ? screenList({
               rows: scr.rows, text: scr.text, error: scr.error, loading: scr.loading,
-              onPick: (code) => openAnalysis(code),
+              // 扫一眼是 0 额度的免费扫描：从它钻进去也先看免费档。
+              // 原来这里传的是默认值（付费档），点一行先撞一张「扣 N 次额度」的确认条，
+              // 用户看到的就是「点了只有明细、没有分析」
+              onPick: (code) => openAnalysis(code, false),
             }) : null,
             // 自选表与详情也改成左右分栏：以前点一行，详情在表格下方长出来，
             // 看完 K 线还要滚回来点下一只。这里和板块/涨停下钻用的是同一个 SplitView。

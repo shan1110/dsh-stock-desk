@@ -82,5 +82,27 @@ console.log('\n── 汇总句：不夸大也不隐瞒');
   check('有算不出来的要报数量', /1 只没算出来/.test(withBad), withBad);
 }
 
+console.log('\n【每行带理由】只说结论不说凭什么，读者只能当黑箱');
+{
+  const A = {
+    code: 'sz002041', name: '登海种业',
+    position: { held: true, shares: 100 },
+    decision: {
+      ok: true, close: 8.85, primaryHorizon: 10,
+      up: { id: 'R.ma20', price: 9.7, pct: 9.6 },
+      down: { id: 'K.stop', price: 7.97, pct: -9.94 },
+      ev: { point: -0.02, low: -0.1, high: 0.07 },
+      trees: [{ horizon: 10, pUp: 22.3, pDown: 18.2, n: 264, ok: true }],
+      stance: { side: 'trim', key: 'trim-trail', note: '这笔是浮盈，但收盘跌破了十天平均成本，按移动止盈先减一半' },
+      edge: { edge: true, why: '期望 -0.02 R，区间从 -0.1 到 0.07' },
+    },
+  };
+  const one = screenOne(A, { code: 'sz002041', name: '登海种业' });
+  check('行上带「为什么」', typeof one.why === 'string' && one.why.length > 10, one.why);
+  check('理由就是决策层写的那一句，不另写一句', one.why === A.decision.stance.note, '');
+  check('边缘的票连边缘原因一起带', typeof one.edgeWhy === 'string' && /区间/.test(one.edgeWhy), one.edgeWhy);
+  const failed = screenOne({ decision: null }, { code: 'x', error: '这次没算出结论' });
+  check('算不出来的行没有理由（不编一句）', failed.why === undefined, String(failed.why));
+}
 console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);
 if (fail > 0) process.exit(1);
