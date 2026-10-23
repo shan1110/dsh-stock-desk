@@ -223,6 +223,29 @@ check('标签带方向、价位与改成的动作', /改做「/.test(lb) && /元
   const pr = buildPrompt('【事实表】占位', { ids: new Set(['MKT.chg', 'MKT.rs20']) });
   check('五问的风险那一问要求引大盘的数', /写「趋势面」时必须引 MKT\.chg/.test(pr));
   check('理由里要求分档与今天的数都要有', /分档（MS 组）与今天的数/.test(pr));
+  {
+    // 真跑宿主抓到的：模型写「上证当天 MKT.chg 是跌的」，而标签是「上证指数当天 -1.20%」，
+    // 替换后主语重复成「上证当天 上证指数当天 -1.20% 是跌的」。
+    // 处置：这三个标签只给纯数值，主语由模型自己写。
+    const A13 = {
+      ...A4,
+      mkt: { chgPct: -1.2, pos60: 9.5, rs20: 7.79 },
+    };
+    const lb13 = idLabels(A13);
+    const chg = String(lb13.get('MKT.chg') ?? '');
+    const pos = String(lb13.get('MKT.pos60') ?? '');
+    const rs = String(lb13.get('MKT.rs20') ?? '');
+    check('大盘三个数是纯数值，不带主语', chg === '-1.20%' && pos === '9.5%' && rs === '跑赢 7.79 个百分点', `${chg} / ${pos} / ${rs}`);
+    const out13 = humanize('上证当天 MKT.chg 是跌的，指数只剩 MKT.pos60 的位置', lb13);
+    check('嵌进句子不再重复主语', /上证当天 -1\.20% 是跌的/.test(out13) && !out13.includes('上证指数当天'), out13);
+  }
+  // 161 节记下的事:模型引用了编号之后又用自己的话把同一件事说一遍(「没有触发价 —— 这次就是没优势,不用盯」)。
+  // 替换层修不了,只能在提示词里禁:允许追加信息,不允许复述。
+  // ID_RULE 只在「有编号可引」时附加，所以要拿拼好的提示词断言
+  const pr2 = buildPrompt('【事实表】占位', { ids: new Set(['K.entry']) });
+  check('提示词禁止引用后再复述',
+    pr2.includes('不许再用白话说同一件事') && pr2.includes('不允许复述'),
+    'ID_RULE 里那两条');
   check('标签里嵌着别的编号时也能换干净', !/\b[A-Z][A-Z0-9]*\.[A-Za-z0-9]+\b/.test(out) && /128\.88 元/.test(out) && !out.includes('（'), out);
   }
   check('humanize 能把它换掉', !/INV\.line/.test(humanize('看 INV.line', idLabels(A10))));
