@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="paper">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>登海种业 sz002041 · 图表版原型</title>
+<style>
+  /* ── 设计方向：行情报纸（market newspaper）
+     暖白纸、墨黑正文、一个朱红强调色；数字全部等宽、右对齐；
+     分隔用发丝线而不是卡片阴影；每张图只留一句「读法」。 ── */
+  :root{
+    --paper:#f5f2ea; --paper-2:#efeae0; --ink:#14120f; --ink-2:#4a453b; --ink-3:#8a8377;
+    --rule:#d9d2c4; --rule-2:#e6e0d4;
+    --up:#b4362a; --down:#2f6b4f; --flat:#a8a094; --warn:#9a6a17; --accent:#b4362a;
+    --tint-up:rgba(180,54,42,.15); --tint-down:rgba(47,107,79,.15); --tint-flat:rgba(168,160,148,.14);
+    --font-display:"Songti SC","SimSun","Noto Serif CJK SC",serif;
+    --font-body:"Microsoft YaHei UI","PingFang SC","Hiragino Sans GB",sans-serif;
+    --font-mono:"Cascadia Mono","Consolas","SF Mono","Roboto Mono",monospace;
+    --shadow:none;
+  }
+  html[data-theme="night"]{
+    --paper:#14130f; --paper-2:#1b1a15; --ink:#f2ede2; --ink-2:#c3bcae; --ink-3:#8b8578;
+    --rule:#332f27; --rule-2:#282520;
+    --up:#e0705f; --down:#6fae8b; --flat:#6b655a; --warn:#d8a244; --accent:#e0705f;
+    --tint-up:rgba(224,112,95,.16); --tint-down:rgba(111,174,139,.16); --tint-flat:rgba(107,101,90,.18);
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    background:var(--paper); color:var(--ink); font-family:var(--font-body);
+    font-size:14px; line-height:1.6; -webkit-font-smoothing:antialiased;
+    background-image:
+      radial-gradient(rgba(20,18,15,.045) 1px, transparent 1px),
+      radial-gradient(rgba(20,18,15,.03) 1px, transparent 1px);
+    background-size:26px 26px, 26px 26px;
+    background-position:0 0, 13px 13px;
+  }
+  html[data-theme="night"] body{background-image:
+      radial-gradient(rgba(242,237,226,.05) 1px, transparent 1px),
+      radial-gradient(rgba(242,237,226,.03) 1px, transparent 1px);}
+  .sheet{max-width:1180px;margin:0 auto;padding:26px 30px 70px}
+
+  /* ── 报头 ── */
+  .masthead{display:flex;align-items:flex-end;justify-content:space-between;gap:18px;
+    border-bottom:3px double var(--ink);padding-bottom:10px}
+  .mast-left{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+  .name{font-family:var(--font-display);font-size:30px;letter-spacing:.04em;font-weight:600;margin:0}
+  .code{font-family:var(--font-mono);font-size:12px;color:var(--ink-3);letter-spacing:.08em}
+  .price{font-family:var(--font-mono);font-size:26px;font-weight:600;letter-spacing:-.02em}
+  .chg{font-family:var(--font-mono);font-size:13px;color:var(--up)}
+  .mast-right{display:flex;align-items:center;gap:10px}
+  .stamp{font-family:var(--font-mono);font-size:11px;color:var(--ink-3);text-align:right;line-height:1.5}
+  .toggle{font-family:var(--font-body);font-size:11px;color:var(--ink-2);background:transparent;
+    border:1px solid var(--rule);border-radius:2px;padding:4px 9px;cursor:pointer}
+  .toggle:hover{border-color:var(--ink-2);color:var(--ink)}
+
+  /* ── 头条：今天做什么 ── */
+  .lede{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1.35fr);gap:0;
+    border-bottom:1px solid var(--rule);margin-top:18px}
+  .lede-l{padding:6px 26px 18px 0;border-right:1px solid var(--rule)}
+  .lede-r{padding:6px 0 12px 26px;min-width:0}
+  .kicker{font-family:var(--font-body);font-size:11px;letter-spacing:.22em;color:var(--accent);
+    text-transform:uppercase;margin:0 0 8px}
+  .act{font-family:var(--font-display);font-size:64px;line-height:1.02;letter-spacing:.02em;margin:0 0 6px;
+    display:flex;align-items:baseline;gap:12px}
+  .act small{font-family:var(--font-mono);font-size:15px;letter-spacing:0;color:var(--ink-2)}
+  .act-sub{color:var(--ink-2);font-size:13.5px;margin:0}
+  .t1{display:inline-flex;align-items:center;gap:6px;margin-top:12px;padding:4px 9px;
+    border:1px solid var(--warn);color:var(--warn);font-size:12px;border-radius:2px}
+  .t1 b{font-weight:600}
+  .quote-facts{display:flex;gap:22px;flex-wrap:wrap;margin-top:16px;font-family:var(--font-mono);font-size:12px;color:var(--ink-2)}
+  .quote-facts b{display:block;font-family:var(--font-body);font-size:10.5px;letter-spacing:.14em;color:var(--ink-3);font-weight:400}
+  .ruler{width:100%;height:auto;display:block}
+  .caption{font-size:12px;color:var(--ink-3);margin:2px 0 0;font-family:var(--font-body)}
+
+  /* ── 图表栅格 ── */
+  .grid{display:grid;grid-template-columns:repeat(12,1fr);gap:0;border-bottom:1px solid var(--rule)}
+  .cell{padding:18px 0;position:relative}
+  .cell::before{content:"";position:absolute;left:0;top:0;bottom:0;width:1px;background:var(--rule-2)}
+  .cell:first-child::before{display:none}
+  .c6{grid-column:span 6;padding-right:24px}
+  .c6 + .c6{padding-left:24px}
+  .c4{grid-column:span 4;padding-right:22px}
+  .c4 + .c4{padding-left:22px}
+  .c12{grid-column:span 12}
+  h2.chart{font-family:var(--font-display);font-size:16px;letter-spacing:.06em;margin:0 0 2px;font-weight:600}
+  .h-sub{font-family:var(--font-mono);font-size:11px;color:var(--ink-3);margin:0 0 12px}
+  .read{font-size:12px;color:var(--ink-2);margin:10px 0 0;border-left:2px solid var(--rule);padding-left:8px}
+  .read b{font-weight:600;color:var(--ink)}
+
+  /* 堆叠条 */
+  .stack{display:flex;height:46px;border:1px solid var(--rule);overflow:hidden}
+  .seg{display:flex;align-items:center;justify-content:center;font-family:var(--font-mono);
+    font-size:12px;color:#fff;white-space:nowrap;transition:filter .18s}
+  .seg:hover{filter:brightness(1.08)}
+  .seg.up{background:var(--up)} .seg.flat{background:var(--flat)} .seg.down{background:var(--down)}
+  .stack-legend{display:flex;justify-content:space-between;margin-top:8px;font-family:var(--font-mono);font-size:11.5px}
+  .stack-legend span{color:var(--ink-2)}
+  .stack-legend b{font-weight:600;color:var(--ink)}
+
+  /* 十次小方块 */
+  .dots{display:grid;grid-template-columns:repeat(10,1fr);gap:7px;margin-top:4px}
+  .dot{aspect-ratio:1;border:1px solid var(--rule);border-radius:2px;display:flex;align-items:center;
+    justify-content:center;font-family:var(--font-body);font-size:14px;font-weight:600;color:var(--ink-3);
+    transition:transform .15s}
+  .dot.win{background:var(--tint-up);border-color:var(--up);color:var(--up)}
+  .dot.lose{background:var(--tint-down);border-color:var(--down);color:var(--down)}
+  .dot:hover{transform:translateY(-2px)}
+
+  /* 空心表：止损对照 */
+  .gtable{width:100%;border-collapse:collapse;font-family:var(--font-mono);font-size:12px}
+  .gtable caption{text-align:left;font-family:var(--font-body);font-size:11.5px;color:var(--ink-3);padding-bottom:6px}
+  .gtable th{font-family:var(--font-body);font-size:10.5px;letter-spacing:.12em;color:var(--ink-3);
+    font-weight:400;text-align:right;padding:0 0 6px;border-bottom:1px solid var(--rule)}
+  .gtable th:first-child{text-align:left}
+  .gtable td{padding:7px 0;border-bottom:1px solid var(--rule-2);text-align:right;vertical-align:middle}
+  .gtable td:first-child{text-align:left;color:var(--ink)}
+  .gtable tr.best td{background:var(--tint-flat)}
+  .mcell{display:flex;align-items:center;justify-content:flex-end;gap:8px}
+  .mcell .minibar{flex:0 0 56px;width:56px}
+  .minibar{height:7px;background:var(--rule-2);border-radius:1px;position:relative;overflow:hidden;min-width:54px;display:block}
+  .minibar i{position:absolute;inset:0 auto 0 0;background:var(--ink-2);border-radius:1px}
+  .minibar.pos i{background:var(--up)}
+  .minibar.neg i{background:var(--down)}
+  .chip{display:inline-flex;align-items:center;gap:5px;font-family:var(--font-mono);font-size:11.5px;
+    border:1px solid var(--rule);border-radius:2px;padding:1px 6px}
+  .chip.up{color:var(--up);border-color:var(--up)}
+  .chip.down{color:var(--down);border-color:var(--down)}
+  .chip.flat{color:var(--ink-2)}
+
+  /* 赔率子弹图：不画第二根轴，只把「门槛」与「实际」放在同一条轨道上 */
+  .bullet{margin-top:6px}
+  .track{position:relative;height:34px;border:1px solid var(--rule);background:var(--paper-2)}
+  .track .fill{position:absolute;inset:0 auto 0 0;background:var(--tint-up);border-right:1px solid var(--up)}
+  .track .weak{position:absolute;top:0;bottom:0;width:0;border-left:1px dashed var(--warn)}
+  .track .need{position:absolute;top:-1px;bottom:-1px;width:0;border-left:2px solid var(--ink)}
+  .track .need em{position:absolute;top:-19px;left:-2px;transform:translateX(-50%);
+    font-family:var(--font-mono);font-size:11px;font-style:normal;color:var(--ink);
+    white-space:nowrap;background:var(--paper);padding:0 3px}
+  .scale{display:flex;justify-content:space-between;font-family:var(--font-mono);font-size:10.5px;
+    color:var(--ink-3);margin-top:5px}
+  .glegend{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:14px;font-size:12px;color:var(--ink-2)}
+  .glegend span{display:inline-flex;align-items:center;gap:6px}
+  .glegend b{font-family:var(--font-mono);color:var(--ink)}
+  .glegend .gap{margin-left:auto;color:var(--accent)}
+  .sw{width:14px;height:2px;display:inline-block;background:var(--ink)}
+  .sw.fill{background:var(--up);height:9px;width:9px;border-radius:1px}
+  .sw.weak{border-left:1px dashed var(--warn);background:none;height:12px;width:0}
+  .sw.need{background:var(--ink);height:12px;width:2px}
+
+  /* 支持反对 */
+  .verdictbar{display:flex;height:14px;border:1px solid var(--rule);overflow:hidden;margin-bottom:12px}
+  .vb{transition:filter .18s}
+  .vb:hover{filter:brightness(1.1)}
+  .tokens{display:flex;flex-wrap:wrap;gap:7px}
+  .tok{display:inline-flex;align-items:center;gap:6px;font-size:12px;border:1px solid var(--rule);
+    border-radius:2px;padding:3px 8px;color:var(--ink-2);cursor:default}
+  .tok i{width:7px;height:7px;border-radius:50%;display:inline-block}
+  .tok.bull i{background:var(--up)} .tok.bear i{background:var(--down)}
+  .tok.flat i{background:var(--flat)} .tok.unk i{background:transparent;border:1px solid var(--ink-3)}
+  .tok b{font-weight:600;color:var(--ink)}
+
+  /* 五问 */
+  .five{display:grid;grid-template-columns:repeat(5,1fr);gap:1px;background:var(--rule);border:1px solid var(--rule)}
+  .five > div{background:var(--paper);padding:12px 12px 14px}
+  .five .q{font-size:11px;letter-spacing:.1em;color:var(--ink-3);margin-bottom:6px}
+  .five .v{font-family:var(--font-display);font-size:20px;line-height:1.2;margin:0}
+  .five .v.no{color:var(--ink-3)} .five .v.act{color:var(--accent)} .five .v.warn{color:var(--warn)}
+  .five details{margin-top:7px}
+  .five summary{font-size:11.5px;color:var(--ink-3);cursor:pointer;list-style:none;display:flex;gap:4px;align-items:center}
+  .five summary::-webkit-details-marker{display:none}
+  .five summary::after{content:"＋";font-family:var(--font-mono);font-size:10px}
+  .five details[open] summary::after{content:"－"}
+  .five p{margin:6px 0 0;font-size:12px;color:var(--ink-2)}
+
+  /* 页脚 */
+  .footer{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:0;margin-top:0}
+  .footer > div{padding:18px 0}
+  .footer > div:first-child{padding-right:26px;border-right:1px solid var(--rule)}
+  .footer > div:last-child{padding-left:26px}
+  .flip{font-family:var(--font-display);font-size:20px;line-height:1.45;margin:6px 0 0}
+  .flip b{color:var(--accent)}
+  .notes{margin:0;padding-left:16px;color:var(--ink-2);font-size:12.5px}
+  .notes li{margin-bottom:5px}
+  .oldtext{margin-top:10px;font-size:12px;color:var(--ink-3)}
+  .oldtext summary{cursor:pointer}
+  .oldtext pre{white-space:pre-wrap;font-family:var(--font-body);font-size:12px;color:var(--ink-2);
+    max-height:190px;overflow:auto;border:1px solid var(--rule);padding:10px;background:var(--paper-2);margin-top:8px}
+
+  /* 入场动画：只做一次，克制 */
+  @keyframes rise{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+  .masthead,.lede,.grid,.footer{animation:rise .5s cubic-bezier(.2,.7,.3,1) both}
+  .lede{animation-delay:.05s} .grid{animation-delay:.12s} .footer{animation-delay:.2s}
+  @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+  @media (max-width:900px){
+    .lede{grid-template-columns:1fr} .lede-l{border-right:none;padding-right:0;border-bottom:1px solid var(--rule)}
+    .lede-r{padding-left:0;padding-top:16px}
+    .c6,.c4{grid-column:span 12;padding-left:0!important;padding-right:0!important}
+    .cell::before{display:none}
+    .five{grid-template-columns:repeat(2,1fr)}
+    .footer{grid-template-columns:1fr}
+  }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+  <!-- ── 报头 ─────────────────────────────────────────────── -->
+  <header class="masthead">
+    <div class="mast-left">
+      <h1 class="name">登海种业</h1>
+      <span class="code">sz002041</span>
+      <span class="price">8.85</span>
+      <span class="chg">+1.03%</span>
+    </div>
+    <div class="mast-right">
+      <div class="stamp">2026-10-23 · 免费档<br>数据：本站行情与历史统计</div>
+      <button class="toggle" id="themeBtn" type="button">夜读</button>
+    </div>
+  </header>
+
+  <!-- ── 头条：今天做什么 ─────────────────────────────────── -->
+  <section class="lede">
+    <div class="lede-l">
+      <p class="kicker">今天做什么</p>
+      <h2 class="act">减一半<small>先卖 1/2 · 剩 50 股</small></h2>
+      <p class="act-sub">浮盈，但收盘跌破十天平均成本 —— 移动止盈的第一条兑现了。</p>
+      <div class="t1"><b>T+1</b> 这笔今天买的<br>卖不了，明天开盘照做</div>
+      <div class="quote-facts">
+        <span><b>你的成本</b>8.661</span>
+        <span><b>现价</b>8.85</span>
+        <span><b>浮盈</b>+18.90 元 · +2.18%</span>
+        <span><b>持有</b>100 股</span>
+        <span><b>1R</b>0.88 元/股 ≈ 88 元</span>
+      </div>
+    </div>
+    <div class="lede-r">
+      <h2 class="chart" style="font-size:13px;letter-spacing:.16em;color:var(--ink-3)">价位尺</h2>
+      <!-- 价位尺：domain 7.9–9.8 → x 50..670 -->
+      <svg class="ruler" viewBox="0 0 720 168" role="img" aria-label="止损 7.97，成本 8.661，现价 8.85，上沿 9.70">
+        <!-- 亏 / 赚 两段底色 -->
+        <rect x="75" y="86" width="285" height="26" fill="var(--tint-down)"/>
+        <rect x="360" y="86" width="277" height="26" fill="var(--tint-up)"/>
+        <!-- 轴 -->
+        <line x1="50" y1="99" x2="670" y2="99" stroke="var(--rule)" stroke-width="1"/>
+        <!-- 刻度 -->
+        <g font-family="var(--font-mono)" font-size="10" fill="var(--ink-3)">
+          <line x1="82.6" y1="99" x2="82.6" y2="105" stroke="var(--ink-3)"/><text x="82.6" y="120" text-anchor="middle">8.00</text>
+          <line x1="245.8" y1="99" x2="245.8" y2="105" stroke="var(--ink-3)"/><text x="245.8" y="120" text-anchor="middle">8.50</text>
+          <line x1="429" y1="99" x2="429" y2="105" stroke="var(--ink-3)"/><text x="429" y="120" text-anchor="middle">9.00</text>
+          <line x1="571" y1="99" x2="571" y2="105" stroke="var(--ink-3)"/><text x="571" y="120" text-anchor="middle">9.50</text>
+        </g>
+        <!-- 止损 -->
+        <line x1="75" y1="56" x2="75" y2="130" stroke="var(--down)" stroke-width="1.2"/>
+        <text x="75" y="48" text-anchor="middle" font-family="var(--font-mono)" font-size="12" fill="var(--down)" font-weight="600">7.97</text>
+        <text x="75" y="145" text-anchor="middle" font-size="10.5" fill="var(--down)">止损 · 跌破就走</text>
+        <!-- 成本 -->
+        <line x1="298.4" y1="70" x2="298.4" y2="126" stroke="var(--ink-3)" stroke-width="1" stroke-dasharray="3 3"/>
+        <text x="298.4" y="63" text-anchor="middle" font-family="var(--font-mono)" font-size="11" fill="var(--ink-2)">8.661</text>
+        <text x="298.4" y="141" text-anchor="middle" font-size="10.5" fill="var(--ink-3)">你的成本</text>
+        <!-- 现价 -->
+        <circle cx="360" cy="99" r="6" fill="var(--ink)"/>
+        <circle cx="360" cy="99" r="11" fill="none" stroke="var(--ink)" stroke-opacity=".25"/>
+        <text x="360" y="44" text-anchor="middle" font-family="var(--font-mono)" font-size="13" fill="var(--ink)" font-weight="700">8.85</text>
+        <text x="368" y="63" text-anchor="middle" font-size="10.5" fill="var(--ink-2)">现价</text>
+        <!-- 上沿 -->
+        <line x1="637.4" y1="56" x2="637.4" y2="130" stroke="var(--up)" stroke-width="1.2"/>
+        <text x="637.4" y="48" text-anchor="middle" font-family="var(--font-mono)" font-size="12" fill="var(--up)" font-weight="600">9.70</text>
+        <text x="637.4" y="145" text-anchor="middle" font-size="10.5" fill="var(--up)">上沿 · 碰到先止盈</text>
+        <!-- 两个空间直接写在色带里：括号线会跟刻度标签抢同一行 -->
+        <g font-family="var(--font-mono)" font-size="11" font-weight="600" paint-order="stroke"
+           stroke="var(--paper)" stroke-width="3.5" stroke-linejoin="round">
+          <text x="217" y="103" text-anchor="middle" fill="var(--down)">1R · −0.88 元</text>
+          <text x="503" y="103" text-anchor="middle" fill="var(--up)">+0.85 元</text>
+        </g>
+      </svg>
+      <p class="caption">三个价位之间的关系：往下跌 0.88 元是你能承受的一单位风险，往上涨 0.85 元是这一档的上方空间。</p>
+    </div>
+  </section>
+
+  <!-- ── 图 1 / 图 2 ─────────────────────────────────────── -->
+  <section class="grid">
+    <div class="cell c6">
+      <h2 class="chart">三种走法</h2>
+      <p class="h-sub">10 日档 · 264 次非重叠样本 · 先碰到哪一边</p>
+      <div class="stack">
+        <div class="seg up" style="width:22.3%" title="先到上方 22.3% · +85 元">22.3%</div>
+        <div class="seg flat" style="width:59.5%" title="两边都没碰 59.5% · −7 元">59.5%</div>
+        <div class="seg down" style="width:18.2%" title="先到下方 18.2% · −88 元">18.2%</div>
+      </div>
+      <div class="stack-legend">
+        <span>先到上方 <b style="color:var(--up)">+85 元</b></span>
+        <span>两边都没碰 <b>−7 元</b></span>
+        <span>先到下方 <b style="color:var(--down)">−88 元</b></span>
+      </div>
+      <p class="read">六成时间是<b>白等</b>——两边都没碰不是「什么都没发生」，到期时钱照样在变（中位 −0.81%）。</p>
+    </div>
+
+    <div class="cell c6">
+      <h2 class="chart">照这么办十次</h2>
+      <p class="h-sub">同一套条件的重复抽样 · 不是十只票</p>
+      <div class="dots" aria-label="2 次赚、2 次亏、6 次白跑">
+        <div class="dot win" title="赚 0.97R ≈ +85 元">赚</div>
+        <div class="dot win" title="赚 0.97R ≈ +85 元">赚</div>
+        <div class="dot lose" title="亏 1R = −88 元">亏</div>
+        <div class="dot lose" title="亏 1R = −88 元">亏</div>
+        <div class="dot" title="两边都没碰">平</div><div class="dot" title="两边都没碰">平</div>
+        <div class="dot" title="两边都没碰">平</div><div class="dot" title="两边都没碰">平</div>
+        <div class="dot" title="两边都没碰">平</div><div class="dot" title="两边都没碰">平</div>
+      </div>
+      <div class="stack-legend">
+        <span>合计 <b>−0.2R</b> ≈ −18 元</span>
+        <span>连亏 2 次的概率 <b>23.3%</b></span>
+      </div>
+      <p class="read">十次里八次没有结果，靠的是那两次的方向对——<b>不是每次都能赚</b>。</p>
+    </div>
+  </section>
+
+  <!-- ── 图 3 / 图 4 ─────────────────────────────────────── -->
+  <section class="grid">
+    <div class="cell c6">
+      <h2 class="chart">四种做法</h2>
+      <p class="h-sub">金额按你现在这 100 股算 · 柱向左是亏、向右是赚</p>
+      <!-- 中线 x=250；1 元 ≈ 0.85px（176 元 → 150px）；右侧留一列写期望 -->
+      <svg viewBox="0 0 760 176" role="img" aria-label="不动、加一半、清仓三种做法的盈亏对比" style="width:100%;height:auto">
+        <line x1="250" y1="16" x2="250" y2="156" stroke="var(--rule)"/>
+        <g font-family="var(--font-mono)" font-size="10.5" fill="var(--ink-3)">
+          <text x="250" y="172" text-anchor="middle">0</text>
+          <text x="400" y="172" text-anchor="middle">+176</text>
+          <text x="100" y="172" text-anchor="middle">−176</text>
+          <text x="560" y="20" font-family="var(--font-body)" font-size="10.5" letter-spacing="1.4">期望（元）</text>
+        </g>
+
+        <!-- 不动 -->
+        <text x="0" y="47" font-size="12" fill="var(--ink)">不动</text>
+        <rect x="250" y="30" width="72" height="14" fill="var(--tint-up)"/>
+        <rect x="175" y="30" width="75" height="14" fill="var(--tint-down)"/>
+        <text x="328" y="41" font-family="var(--font-mono)" font-size="11.5" fill="var(--up)">+85</text>
+        <text x="169" y="41" text-anchor="end" font-family="var(--font-mono)" font-size="11.5" fill="var(--down)">−88</text>
+        <text x="560" y="41" font-family="var(--font-mono)" font-size="13" fill="var(--down)">−1.25</text>
+
+        <!-- 加一半 -->
+        <text x="0" y="91" font-size="12" fill="var(--ink)">加一半</text>
+        <rect x="250" y="74" width="145" height="14" fill="var(--tint-up)"/>
+        <rect x="100" y="74" width="150" height="14" fill="var(--tint-down)"/>
+        <text x="401" y="85" font-family="var(--font-mono)" font-size="11.5" fill="var(--up)">+170</text>
+        <text x="94" y="85" text-anchor="end" font-family="var(--font-mono)" font-size="11.5" fill="var(--down)">−176</text>
+        <text x="560" y="85" font-family="var(--font-mono)" font-size="13" fill="var(--down)">−2.5</text>
+
+        <!-- 清仓 -->
+        <text x="0" y="135" font-size="12" fill="var(--ink)">清仓</text>
+        <circle cx="250" cy="128" r="3.5" fill="var(--ink-3)"/>
+        <text x="262" y="132" font-family="var(--font-mono)" font-size="11.5" fill="var(--ink-3)">0</text>
+        <text x="560" y="132" font-family="var(--font-mono)" font-size="13" fill="var(--ink-3)">0</text>
+      </svg>
+      <p class="read">三种做法<b>期望全不为正</b>，但「不动」亏得最少——加一半只是把下注加倍，赚和亏都翻倍。</p>
+    </div>
+
+    <div class="cell c6">
+      <h2 class="chart">这个赔率要多少胜率才不亏</h2>
+      <p class="h-sub">赔率 0.97 : 1（赚 0.85 ÷ 亏 0.88）· 横轴是胜率</p>
+      <div class="bullet" role="img" aria-label="实际先碰上沿 22.3%，比不亏本要的 23.3% 低 1 个百分点">
+        <div class="track">
+          <i class="fill" style="width:55.75%"></i>
+          <u class="weak" style="left:53%"></u>
+          <b class="need" style="left:58.25%"><em>门槛 23.3%</em></b>
+        </div>
+        <div class="scale"><span>0</span><span>10%</span><span>20%</span><span>30%</span><span>40%</span></div>
+        <div class="glegend">
+          <span><i class="sw fill"></i>实际先碰上沿 <b>22.3%</b></span>
+          <span><i class="sw weak"></i>大盘弱档 <b>21.2%</b></span>
+          <span><i class="sw need"></i>不亏本要的胜率 <b>23.3%</b></span>
+          <span class="gap">差 <b>1.0</b> 个百分点</span>
+        </div>
+      </div>
+      <p class="read">历史频率比这条线<b>低 1 个百分点</b>——所以它是负期望：不是差很多，是差在门槛上。</p>
+    </div>
+  </section>
+
+  <!-- ── 图 5：止损对照（图形化表格） ─────────────────────── -->
+  <section class="grid">
+    <div class="cell c6">
+      <h2 class="chart">止损放多远更划算</h2>
+      <p class="h-sub">上方目标 +9.6% 不动，只挪下方止损 · 每档 264 次样本</p>
+      <table class="gtable">
+        <caption>第一列后面的「倍 ATR」＝离现价几个 ATR（一天的平均波动幅度）</caption>
+        <thead>
+          <tr><th>止损位</th><th>先到上方</th><th>赔率</th><th>期望</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>8.47 <span style="color:var(--ink-3)">0.7 倍</span></td>
+            <td><div class="mcell"><span>15.9%</span><span class="minibar"><i style="width:63.6%"></i></span></div></td>
+            <td><div class="mcell"><span>2.26×</span><span class="minibar"><i style="width:90.4%"></i></span></div></td>
+            <td><span class="chip down">−0.12R</span></td></tr>
+          <tr><td>8.31 <span style="color:var(--ink-3)">1 倍</span></td>
+            <td><div class="mcell"><span>18.9%</span><span class="minibar"><i style="width:75.6%"></i></span></div></td>
+            <td><div class="mcell"><span>1.58×</span><span class="minibar"><i style="width:63.2%"></i></span></div></td>
+            <td><span class="chip down">−0.07R</span></td></tr>
+          <tr><td>8.15 <span style="color:var(--ink-3)">1.3 倍</span></td>
+            <td><div class="mcell"><span>21.6%</span><span class="minibar"><i style="width:86.4%"></i></span></div></td>
+            <td><div class="mcell"><span>1.22×</span><span class="minibar"><i style="width:48.8%"></i></span></div></td>
+            <td><span class="chip flat">0R</span></td></tr>
+          <tr class="best"><td>7.99 <span style="color:var(--ink-3)">1.6 倍</span> <span class="chip" style="margin-left:4px">现在</span></td>
+            <td><div class="mcell"><span>22.3%</span><span class="minibar"><i style="width:89.2%"></i></span></div></td>
+            <td><div class="mcell"><span>0.99×</span><span class="minibar"><i style="width:39.6%"></i></span></div></td>
+            <td><span class="chip down">−0.02R</span></td></tr>
+        </tbody>
+      </table>
+      <p class="read">往下放松止损：<b>胜率变高、赔率变低</b>，期望几乎不动——挪止损不是解药，是换一副牌。</p>
+    </div>
+
+    <div class="cell c6">
+      <h2 class="chart">支持与反对</h2>
+      <p class="h-sub">七条判据 · 成不成立的都列 · 条数不代表结论</p>
+      <div class="verdictbar" aria-label="支持 1、反对 2、中性 1、样本不够 1、没查 2">
+        <div class="vb" style="width:14.3%;background:var(--up)" title="支持 1 条"></div>
+        <div class="vb" style="width:28.6%;background:var(--down)" title="反对 2 条"></div>
+        <div class="vb" style="width:14.3%;background:var(--flat)" title="中性 1 条"></div>
+        <div class="vb" style="width:14.3%;background:repeating-linear-gradient(45deg,var(--ink-3),var(--ink-3) 2px,transparent 2px,transparent 5px)" title="样本不够 1 条"></div>
+        <div class="vb" style="width:28.5%;background:var(--rule)" title="这次没查 2 条"></div>
+      </div>
+      <div class="tokens">
+        <span class="tok bull" title="上方目标 9.70 元还差 9.60%，下方 7.97 元是止损位"><i></i>位置 <b>不追高</b></span>
+        <span class="tok bear" title="赔率 0.97 : 1，赚得比亏得少，得靠胜率补"><i></i>赔率 <b>0.97 倍</b></span>
+        <span class="tok bear" title="期望 −0.02R，区间 −0.10 ~ +0.07R"><i></i>期望 <b>负</b></span>
+        <span class="tok flat" title="大盘弱档，同一档下期望 −0.06R：不否决，也不算支持"><i></i>大盘 <b>不否决</b></span>
+        <span class="tok unk" title="历史上这种情况太少，算不出方向"><i></i>形态 <b>样本不够</b></span>
+        <span class="tok unk" title="免费档不含公告：查了才知道有没有"><i></i>公告 <b>没查</b></span>
+        <span class="tok unk" title="这次没取到财报：这条不参与判断"><i></i>财务 <b>没查</b></span>
+      </div>
+      <p class="read">真正挡住它的是<b>赔率与期望</b>；位置是唯一帮它说话的。公告与财务是门，但这扇门这次没查。</p>
+    </div>
+  </section>
+
+  <!-- ── 五问 ─────────────────────────────────────────────── -->
+  <section class="grid">
+    <div class="cell c12">
+      <h2 class="chart">五问</h2>
+      <p class="h-sub">结论由程序给上下限，模型只负责措辞 · 点开看一句话理由</p>
+      <div class="five">
+        <div>
+          <div class="q">能不能买</div>
+          <p class="v no">不行</p>
+          <details><summary>理由</summary><p>换过 5 个入场价，没有一个能让期望的下沿转正——问题不在等更低的价，在它还没选方向。</p></details>
+        </div>
+        <div>
+          <div class="q">要不要补仓</div>
+          <p class="v no">不行</p>
+          <details><summary>理由</summary><p>四条门槛只成立两条；而且你的成本在现价下方，补进去只会抬高成本，所以不给钱数。</p></details>
+        </div>
+        <div>
+          <div class="q">该不该卖</div>
+          <p class="v act">先减一半</p>
+          <details><summary>理由</summary><p>收盘跌破十天平均成本，移动止盈兑现；剩下的一半用 7.97 托底，跌破全出。T+1，放到明天开盘。</p></details>
+        </div>
+        <div>
+          <div class="q">拿多久</div>
+          <p class="v warn">数据不够</p>
+          <details><summary>理由</summary><p>缺【持有期研究】（只在低位或高位档印）；三档结论的区间下沿全在零以下，换档救不了。</p></details>
+        </div>
+        <div>
+          <div class="q">注意什么</div>
+          <p class="v warn">趋势面</p>
+          <details><summary>理由</summary><p>几条均价全压在头上，二十天跑输指数 10.21 个百分点；指数自己也在六十日线下面。</p></details>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── 页脚：唯一需要背下来的一句 ────────────────────────── -->
+  <footer class="footer">
+    <div>
+      <p class="kicker">只有这一种情况会改主意</p>
+      <p class="flip">收盘站上 <b>9.70 元</b> 且放量 → 由「减半」改为「可以再买回来」。<br>
+        <span style="font-size:13px;color:var(--ink-2);font-family:var(--font-body)">在这之前，反弹只是反弹。</span></p>
+    </div>
+    <div>
+      <h2 class="chart" style="font-size:13px;letter-spacing:.14em">这一版删掉了什么</h2>
+      <ul class="notes">
+        <li>「照做十次」「止损对照」「三种走法」原来各说三遍，现在各一张图。</li>
+        <li>长解释改成一句「读法」＋悬停看细节。</li>
+        <li>可以合并的数字合成一条价位尺：止损、成本、现价、上沿。</li>
+      </ul>
+      <details class="oldtext">
+        <summary>对照：旧版同屏有多少字</summary>
+        <pre>约 2,300 字（含表格与重复段落）；这一版正文约 420 字，其余都在图上。</pre>
+      </details>
+    </div>
+  </footer>
+</div>
+
+<script>
+  // 主题切换：默认「纸面」，可切「夜读」。存 localStorage，刷新后保留。
+  const btn = document.getElementById('themeBtn');
+  const KEY = 'desk-proto-theme';
+  const apply = (t) => {
+    document.documentElement.dataset.theme = t;
+    btn.textContent = t === 'night' ? '纸面' : '夜读';
+  };
+  // 允许 ?theme=night 直接打开夜读版：给别人看原型时不用先点一下
+  const forced = new URLSearchParams(location.search).get('theme');
+  apply(forced === 'night' || forced === 'paper' ? forced : (localStorage.getItem(KEY) || 'paper'));
+  btn.addEventListener('click', () => {
+    const next = document.documentElement.dataset.theme === 'night' ? 'paper' : 'night';
+    localStorage.setItem(KEY, next);
+    apply(next);
+  });
+</script>
+</body>
+</html>
