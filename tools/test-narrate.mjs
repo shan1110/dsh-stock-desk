@@ -10,7 +10,7 @@ import { join } from 'node:path';
  */
 import {
   SYSTEM_PROMPT, buildPrompt, allowedIds, checkText, validateNarration, narrate, idMenu,
-  explainTerms, idLabels, humanize, plainWords, maxReasoningEffort, ADVICE_VERDICT, fixParens } from '../lib/narrate.js';
+  explainTerms, idLabels, humanize, plainWords, maxReasoningEffort, ADVICE_VERDICT, fixParens, flattenParens } from '../lib/narrate.js';
 import { outcomeStats } from '../lib/outcome.js';
 import { compareOptions } from '../lib/options.js';
 import { briefing } from '../lib/briefing.js';
@@ -253,6 +253,23 @@ check('标签带方向、价位与改成的动作', /改做「/.test(lb) && /元
     const L5 = new Map([['MKT.rs20', '跑赢 7.79 个百分点']]);
     const out5 = humanize('本票近二十日反而是跑赢的，MKT.rs20', L5);
     check('「跑赢的，」也要去重', !/跑赢的，\s*跑赢/.test(out5), out5);
+  }
+  {
+    // 有些标签自带括号（样本太少，给不出方向（判不了）），模型又放进自己的括注里，
+    // 于是「（…（判不了））」套了两层。真跑宿主 54 段里 3 处。
+    const L6 = new Map([['CL.edge', '样本太少，给不出方向（判不了）']]);
+    const out6 = humanize('形态那一格没方向（CL.edge）', L6);
+    const flat6 = flattenParens(out6);
+    const fixed6 = fixParens(flat6);
+    {
+    // 真跑 hold 那档抓到的：模型写「收盘不破 INV.line」，标签是「跌破 …」,
+    // 替换完成了「收盘不破 跌破 76.28 元」—— 意思还反了。
+    const L7 = new Map([['INV.line', '跌破 76.28 元 → 改做「离场」']]);
+    const out7 = humanize('收盘不破 INV.line 就不用动', L7);
+    check('否定式不再把动词塞回去', !/不破\s*跌破/.test(out7), out7);
+  }
+  check('括号套两层要压平', !/[（(][^）)]*[（(]/.test(fixed6) && (fixed6.match(/（/g) ?? []).length === (fixed6.match(/）/g) ?? []).length, fixed6);
+    check('只有一层括号时不动', flattenParens('跌到 76 元（ATR 兜底）') === '跌到 76 元（ATR 兜底）');
   }
   check('动词后面有空格也要去重', !/跌破\s+跌破/.test(out4), out4);
   }
