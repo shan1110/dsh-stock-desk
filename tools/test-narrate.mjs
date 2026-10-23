@@ -10,8 +10,7 @@ import { join } from 'node:path';
  */
 import {
   SYSTEM_PROMPT, buildPrompt, allowedIds, checkText, validateNarration, narrate, idMenu,
-  explainTerms, idLabels, humanize, plainWords, maxReasoningEffort, ADVICE_VERDICT,
-} from '../lib/narrate.js';
+  explainTerms, idLabels, humanize, plainWords, maxReasoningEffort, ADVICE_VERDICT, fixParens } from '../lib/narrate.js';
 import { outcomeStats } from '../lib/outcome.js';
 import { compareOptions } from '../lib/options.js';
 import { briefing } from '../lib/briefing.js';
@@ -188,7 +187,18 @@ check('标签带方向、价位与改成的动作', /改做「/.test(lb) && /元
   {
     const L = new Map([['K.stop', '128.88 元 · 止损位（S.lo20 再减一个 ATR 缓冲）'], ['S.lo20', '135.9 元 · 近二十日最低价']]);
     const out = humanize('跌破 K.stop 就作废', L);
-    check('标签里嵌着别的编号时也能换干净', !/\b[A-Z][A-Z0-9]*\.[A-Za-z0-9]+\b/.test(out) && /135\.9 元/.test(out), out);
+    {
+    // 真跑宿主时 30% 的段落带一个没关上的「（」，模型一路写下去忘了关。
+    // 修法是删掉那个没关上的，而不是往段尾补一个「）」。
+    const L2 = new Map([['S.lo20', '135.9 元 · 近二十日最低价']]);
+    const bad = '先到上方的机会 21.2%（区间 16% 到 27% 是历史上同一距离被先碰到的频率。';
+    const fixed = fixParens(bad);
+    check('括号不配对时去掉没关上的那个', !/[（(]/.test(fixed) && fixed.includes('21.2%'), fixed);
+    const stray = '这一档没有（样本够）多出来的）括号';
+    check('多出来的右括号也去掉', fixParens(stray) === '这一档没有（样本够）多出来的括号', fixParens(stray));
+    check('本来就配平的不动', fixParens('好（样本 5 次）') === '好（样本 5 次）');
+  }
+  check('标签里嵌着别的编号时也能换干净', !/\b[A-Z][A-Z0-9]*\.[A-Za-z0-9]+\b/.test(out) && /135\.9 元/.test(out), out);
   }
   check('humanize 能把它换掉', !/INV\.line/.test(humanize('看 INV.line', idLabels(A10))));
     check('没有改口条件时不放行', !allowedIds(A4).has('INV.line'));
