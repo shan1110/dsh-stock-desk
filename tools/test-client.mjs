@@ -3739,6 +3739,19 @@ console.log('\n【价格提醒】命中判定与交易时段门禁\n');
       {
         const stack = m.all((n) => n.props?.['data-sc-stack'] !== undefined)[0];
         check('概率图有一根合计条', Boolean(stack), '');
+  // 支持与反对：七条判据的比例要画出来，不能只有一句「支持 1 条、反对 2 条」。
+  // 这一块是 CanAdd 里的内联 IIFE，没导出成组件，所以按源码结构断言；
+  // 比例之和 100% 由 style 的宽度算式保证（count ÷ 条数）
+  {
+    check('支持与反对有一根彩条，条数上限取自 items',
+      /"data-bb-bar": bb\.items\.length/.test(SRC), '');
+    check('彩条按成立/反对/中性/判不了四段，宽度是 count ÷ 总数',
+      /n: bb\.bull/.test(SRC) && /n: bb\.bear/.test(SRC) && /n: bb\.unknown/.test(SRC)
+      && new RegExp('x\\.n / total').test(SRC), '');
+    check('彩条段里不写字（实心色块上写字会白底白字）',
+      !/skd-bb-seg[\s\S]{0,220}#fff/.test(SRC), '');
+  }
+
         const segs = m.all((n) => n.props?.['data-seg'] !== undefined);
         check('合计条分三段（上方 / 都没碰 / 下方）', segs.length === 3, String(segs.length));
         const sum = segs.reduce((a, n) => a + parseFloat(String(n.props.style?.width ?? '0')), 0);

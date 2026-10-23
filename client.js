@@ -1678,6 +1678,13 @@ window.__ModuleLoader__.load({
 .skd-brief-l[data-br="BR.t1"] { color: var(--dsw-alias-state-warn-primary); font-weight: 600; }
 .skd-brief-l[data-br="BR.t1"]::before { background: var(--dsw-alias-state-warn-primary); }
 /* 动作徽标：减 / 清仓用红，可买可加用绿，持有等用默认色 */
+/* 支持与反对的彩条：四段比例，段里不写字（与概率图同一套规矩） */
+.skd-bb-bar{display:flex;height:10px;margin:2px 0 8px;border-radius:2px;overflow:hidden;
+  border:1px solid var(--dsw-alias-border-l1)}
+.skd-bb-seg-u{background:var(--skd-up)}
+.skd-bb-seg-d{background:var(--skd-down)}
+.skd-bb-seg-f{background:var(--dsw-alias-state-idle-primary)}
+.skd-bb-seg-u-unk{background:var(--dsw-alias-border-l2)}
 .skd-ana-bear { color: var(--dsw-alias-state-error-primary); border-color: var(--dsw-alias-state-error-primary); }
 .skd-ana-t1 { margin-left: 6px; font-size: 10px; font-weight: 400; padding: 0 4px; border-radius: 3px;
   border: 1px solid var(--dsw-alias-state-warn-primary); color: var(--dsw-alias-state-warn-primary); }
@@ -5453,8 +5460,23 @@ window.__ModuleLoader__.load({
               ? (it.side === "bull" ? T("bbBull") : it.side === "flat" ? T("bbFlat") : T("bbBear"))
               : (it.unk === "data" ? T("bbNoData") : T("bbUnk"))),
           h("span", { className: "skd-bb-txt" }, it.text));
+        // 彩条：条数与文字都在下面，这根条只回答「七条里几条在帮它、几条在挡它」。
+        // 原来那句话要先数一遍字数，看不出比例
+        const total = bb.items.length || 1;
+        const segs = [
+          { k: "bull", n: bb.bull, cls: "u" },
+          { k: "bear", n: bb.bear, cls: "d" },
+          { k: "flat", n: bb.flat, cls: "f" },
+          { k: "unk", n: bb.unknown, cls: "u-unk" },
+        ].filter((x) => x.n > 0);
         return h("div", { className: "skd-ana-sec skd-bb", "data-bb-n": `${bb.bull}-${bb.bear}` },
           h("div", { className: "skd-d-gt" }, T("bbTitle")),
+          h("div", { className: "skd-bb-bar", "data-bb-bar": bb.items.length, role: "img",
+            "aria-label": fill(T("bbNote"), `${bb.bull}`, `${bb.bear}`) },
+            ...segs.map((x) => h("span", {
+              key: x.k, className: `skd-bb-seg skd-bb-seg-${x.cls}`,
+              style: { width: `${(x.n / total) * 100}%` }, title: `${x.n}`,
+            }))),
           ...bb.items.map((it) => h("div", { key: it.key }, line(it))),
           h("div", { className: "skd-meta skd-dim" }, fill(T("bbNote"), `${bb.bull}`, `${bb.bear}`)));
       })();
