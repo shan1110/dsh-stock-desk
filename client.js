@@ -1801,6 +1801,14 @@ window.__ModuleLoader__.load({
 .skd-sc-tabs { display: flex; gap: 4px; margin-left: auto; }
 .skd-sc-tabs .skd-btn[data-on="1"] { border-color: var(--dsw-alias-brand-primary); color: var(--dsw-alias-brand-primary); }
 .skd-sc-rows { margin-top: 6px; display: flex; flex-direction: column; gap: 2px; }
+/* 堆叠条：三档概率合成一根 100% 的条，段内写字，段外靠悬停 */
+.skd-sc-stack{display:flex;height:22px;margin:8px 0 10px;border-radius:2px;overflow:hidden;
+  border:1px solid var(--dsw-alias-border-l1)}
+.skd-sc-seg{cursor:pointer;transition:filter .16s}
+.skd-sc-seg:hover{filter:brightness(1.1)}
+.skd-sc-seg-up{background:var(--skd-up)}
+.skd-sc-seg-flat{background:var(--dsw-alias-state-idle-primary)}
+.skd-sc-seg-down{background:var(--skd-down)}
 .skd-sc-row { display: grid; grid-template-columns: 62px 1fr 96px; align-items: center; gap: 6px;
   padding: 3px 4px; border-radius: 3px; cursor: pointer; }
 .skd-sc-row:hover { background: var(--dsw-alias-bg-layer-2); }
@@ -4614,6 +4622,26 @@ window.__ModuleLoader__.load({
             onClick: () => onHz?.(t.horizon),
           }, `${t.horizon}${T("unitD")}`))));
 
+      /**
+       * 三档概率合成一根 100% 的条。
+       *
+       * 为什么还要在三条可点的条上面再加一根：那三条各自从 0 起画，读者要自己把
+       * 22.3 / 59.5 / 18.2 加起来才看得出「六成时间是白等」。一根条把比例关系直接画出来，
+       * 下面那三条仍然负责「点开看怎么办」—— 一个回答占比，一个回答处置，不重复。
+       */
+      const stack = h("div", { className: "skd-sc-stack", "data-sc-stack": "1", role: "img",
+        "aria-label": ROWS.map((r) => `${r.name} ${pct(r.p)}`).join("，") },
+        ...ROWS.map((r) => h("div", {
+          key: `seg${r.sc}`,
+          className: `skd-sc-seg skd-sc-seg-${r.sc}`,
+          style: { width: `${Math.max(0, Math.min(100, r.p ?? 0)).toFixed(1)}%` },
+          "data-seg": r.sc,
+          title: `${r.name} ${pct(r.p)}`,
+          onClick: () => onSel?.(r.sc),
+          // 段里不写字：实心色块上的文字要么靠 on-brand 令牌（仓库里没有），要么硬编码白色
+          // （某个主题下必然白底白字）。占比数字下面那三行本来就有，这里只画比例
+        })));
+
       const rowsEl = h("div", { className: "skd-sc-rows" },
         ...ROWS.map((r) => h("div", {
           key: r.sc, className: "skd-sc-row", "data-sc": r.sc,
@@ -4699,7 +4727,7 @@ window.__ModuleLoader__.load({
         h(Hint, { text: T("scRegimeHint") })) : null;
 
       return h("div", { className: "skd-ana-sec skd-sc", "data-sc-hz": String(tree.horizon) },
-        hd, rowsEl, detail, foot, regimeEl);
+        hd, stack, rowsEl, detail, foot, regimeEl);
     }
 
       /**

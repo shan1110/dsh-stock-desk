@@ -3700,6 +3700,17 @@ console.log('\n【价格提醒】命中判定与交易时段门禁\n');
       check('仓位上限说清是按 1% 风险预算倒算的', body.includes('单笔只肯亏总资金的 1%'), '');
       check('决策块说清这条动作是对谁说的（空仓）', body.includes('要不要建仓'), '');
       check('分档否决时决策块里点了一句', body.includes('降了一档'), '');
+      // 概率图上面多一根 100% 的堆叠条：三条各自从 0 起画，读者要自己相加才看出六成是白等
+      {
+        const stack = m.all((n) => n.props?.['data-sc-stack'] !== undefined)[0];
+        check('概率图有一根合计条', Boolean(stack), '');
+        const segs = m.all((n) => n.props?.['data-seg'] !== undefined);
+        check('合计条分三段（上方 / 都没碰 / 下方）', segs.length === 3, String(segs.length));
+        const sum = segs.reduce((a, n) => a + parseFloat(String(n.props.style?.width ?? '0')), 0);
+        check('三段加起来是 100%', Math.abs(sum - 100) < 0.5, sum.toFixed(1));
+        check('堆叠条是纯比例条，段里不写字（实心色块上写字会白底白字）',
+          JSON.stringify(segs).indexOf('#fff') === -1, '');
+      }
       check('概率图跟着决策块一起出来（三行概率条）',
         m.all((n) => n.props?.className === 'skd-sc-row').length === 3,
         String(m.all((n) => n.props?.className === 'skd-sc-row').length));
