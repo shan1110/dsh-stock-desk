@@ -377,6 +377,7 @@ window.__ModuleLoader__.load({
       wcChanged: "改口：{a} → {b}，原因见右",
       wcSame: "没改口：仍是 {a}（{b} 也是这样）",
       decRisk: "一个风险单位",
+      decRiskNote: "这 {a} 就是「一个风险单位（1R）」：跌破 {b} 元按纪律离场，每股亏的就是它。下面「赚 0.97R / 期望 -0.02R」都以它为单位 —— 不同价位的票只有换成 R 才比得了",
       decRatio: "赔率",
       decBeWin: "盈亏平衡胜率（已扣掉两边都没碰那一档）",
       decEv: "期望值",
@@ -1039,6 +1040,7 @@ window.__ModuleLoader__.load({
       wcChanged: "Changed: {a} → {b}",
       wcSame: "Unchanged: still {a} (also {b})",
       decRisk: "Risk unit",
+      decRiskNote: "This {a} is one risk unit (1R): if the stop at {b} is hit, that is the per-share loss. Every “0.97R / -0.02R” below is measured in it",
       decRatio: "Reward / risk",
       decBeWin: "Break-even win rate (net of the neither-barrier branch)",
       decEv: "Expected value",
@@ -4611,6 +4613,16 @@ window.__ModuleLoader__.load({
         const tone = side === "build" || side === "add" ? "skd-ana-yes"
           : side === "trim" || side === "exit" ? "skd-ana-no" : "skd-ana-warn";
         const r = (v) => (Number.isFinite(v) ? `${v > 0 ? "+" : ""}${v.toFixed(2)}` : "—");
+        /**
+         * 一个风险单位是多少元/股：现价 − 止损位。
+         *
+         * 这就是 1R 的实体。跌破止损时每股亏这么多，所以它同时是「一个风险单位」的价格。
+         * 算不出来时返回 "—"，不编 0。
+         */
+        const rPerShare = (x) => (Number.isFinite(x?.close) && Number.isFinite(x?.down?.price) && x.close > x.down.price
+          ? (x.close - x.down.price).toFixed(2) : "—");
+        /** 持仓份额：没持仓或没填份额时给 null（不按 100 股编一个） */
+        const sharesOf = (d) => (Number.isFinite(d?.position?.shares) && d.position.shares > 0 ? d.position.shares : null);
         return h("div", { className: "skd-ana-sec skd-dec", "data-dec": x.stance?.key ?? "" },
           h("div", { className: "skd-d-gt" }, T("decTitle")),
           kv(T("decAction"), stanceWord(side), tone, "d1"),
@@ -4644,7 +4656,16 @@ window.__ModuleLoader__.load({
                 ? fill(T("liqLine"), `${Math.round(d.liq.avgLots).toLocaleString("zh-CN")} 手`, `${d.liq.ratioPct.toFixed(2)}%`)
                 : fill(T("liqLineNoPos"), `${Math.round(d.liq.avgLots).toLocaleString("zh-CN")} 手`))
             : null,
-          kv(T("decRisk"), `${px(x.down.price)} → ${px(x.close)}（${Math.abs(x.down.pct).toFixed(2)}%）`, "", "d3"),
+          // 「7.97 → 8.85（9.94%）」用户问过这是什么意思：一个箭头什么都没解释。
+          // 改成算式（现价 − 止损），有份额时直接折成钱 —— 这一格是后面 R 的口径来源，
+          // 看不懂它，下面「赚 0.97R / 期望 -0.02R」就全是天书
+          kv(T("decRisk"),
+            `${px(x.close)} − ${px(x.down.price)} = ${rPerShare(x)} 元/股（${Math.abs(x.down.pct).toFixed(2)}%）`
+              + `${sharesOf(d) === null ? '' : `，${sharesOf(d)} 股约 ${Math.round(rPerShare(x) * sharesOf(d))} 元`}`,
+            "", "d3"),
+          // 一句话解释它是什么，摆在数字下面：不同价位的票只有换成 R 才能比
+          h("div", { className: "skd-meta skd-dim", "data-r-note": "1" },
+            fill(T("decRiskNote"), `${rPerShare(x)} 元/股`, px(x.down.price))),
           kv(T("decRatio"), `${x.ratio} : 1　${T("decBeWin")} ${x.ev.beWin}%`, "", "d4"),
           kv(T("decEv"), `${r(x.ev.point)} R（${r(x.ev.low)} ~ ${r(x.ev.high)}）`, "", "d5"),
           // 已跌破止损时，期望是按**今天的价**重算的，不等于继续持有的结果。
