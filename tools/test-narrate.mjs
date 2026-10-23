@@ -183,7 +183,14 @@ check('提示词要求线与触发条件必须带数', SYSTEM_PROMPT.includes('K
     // 标签改成「方向 + 价 + 改成什么动作」之后，那句理由留在事实表里（INV.line 那一行）；
 // 这里断言的是它在正文里能独立成句：有方向、有价、有动作
 check('标签带方向、价位与改成的动作', /改做「/.test(lb) && /元/.test(lb), lb);
-    check('humanize 能把它换掉', !/INV\.line/.test(humanize('看 INV.line', idLabels(A10))));
+    // 真跑宿主时发现的：标签自己会嵌编号（K.stop 的标签里写着「S.lo20 再减一个 ATR 缓冲」），
+  // 单轮替换只换外层，里层那个编号会原样出现在正文里 —— 286 段里有 15 段这样。
+  {
+    const L = new Map([['K.stop', '128.88 元 · 止损位（S.lo20 再减一个 ATR 缓冲）'], ['S.lo20', '135.9 元 · 近二十日最低价']]);
+    const out = humanize('跌破 K.stop 就作废', L);
+    check('标签里嵌着别的编号时也能换干净', !/\b[A-Z][A-Z0-9]*\.[A-Za-z0-9]+\b/.test(out) && /135\.9 元/.test(out), out);
+  }
+  check('humanize 能把它换掉', !/INV\.line/.test(humanize('看 INV.line', idLabels(A10))));
     check('没有改口条件时不放行', !allowedIds(A4).has('INV.line'));
     check('提示词要求只说一条、不许当观察项', SYSTEM_PROMPT.includes('INV.line') && SYSTEM_PROMPT.includes('不许再加第二个条件'));
   }

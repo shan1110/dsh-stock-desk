@@ -14,8 +14,9 @@
  * ③ 从没被用过的编号 —— 下一轮该动的地方（补规则，或者删掉这条结论）。
  */
 
-import { readFileSync } from 'node:fs';
-import { existsSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { homedir } from 'node:os';
 import { readNarrations, summarizeNarrations, narrLogPath } from '../lib/narrlog.js';
 import { allowedIds } from '../lib/narrate.js';
 import { collectAnalysis, INDEX_CODE } from '../lib/analysis.js';
@@ -27,10 +28,55 @@ const arg = (n, d) => {
 };
 const limit = Number(arg('limit', '50')) || 50;
 
-const path = narrLogPath();
-const rows = readNarrations({ limit });
+/**
+ * 把「本工具默认目录」与「各 profile 目录」的记录合起来读。
+ *
+ * 为什么必须合：记录落在哪个目录取决于**谁调的**。
+ * 宿主进程里跑的解读走 resolveDataDir()，落到 ~/.dsh/stock-desk/；
+ * 而 tools/narrate-once.mjs 带 dir 参数，落到 ~/.dsh/profiles/<名>/stock-desk/。
+ * 只看一个目录，就会把另一边的样本漏掉 —— 实测 80 条在 profile、宿主新跑的落在默认目录，
+ * 两边分开数，利用率就永远算不准。
+ *
+ * @returns {{rows: object[], files: string[]}} 按 at 倒序去重后的记录与来源文件
+ */
+function mergedRows() {
+  const files = new Set();
+  const def = narrLogPath();
+  if (existsSync(def)) files.add(def);
+  // 宿主进程里的 resolveDataDir() 不认 DSH_PROFILE_DIR，会落到这里；不显式加就漏掉真跑的那几行
+  const hostDefault = join(homedir(), '.dsh', 'stock-desk', 'narrations.jsonl');
+  if (existsSync(hostDefault)) files.add(hostDefault);
+  const prof = join(homedir(), '.dsh', 'profiles');
+  try {
+    for (const name of readdirSync(prof)) {
+      const f = join(prof, name, 'stock-desk', 'narrations.jsonl');
+      if (existsSync(f)) files.add(f);
+    }
+  } catch { /* 没有 profiles 目录就只读默认那个 */ }
+  const seen = new Set();
+  const rows = [];
+  for (const f of files) {
+    let text = '';
+    try { text = readFileSync(f, 'utf8'); } catch { continue; }
+    for (const line of text.split(/\r?\n/)) {
+      if (!line.trim()) continue;
+      let row = null;
+      try { row = JSON.parse(line); } catch { continue; }
+      const key = `${row.at ?? 0}|${row.code ?? ''}|${row.used ?? ''}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      rows.push(row);
+    }
+  }
+  rows.sort((a, b) => (b.at ?? 0) - (a.at ?? 0));
+  return { rows, files: [...files] };
+}
+
+const merged = mergedRows();
+const rows = merged.rows.slice(0, limit);
+const path = merged.files.join('  +  ') || narrLogPath();
 console.log(`\n记录文件：${path}`);
-if (!existsSync(path) || !rows.length) {
+if (!rows.length) {
   console.log('还没有记录。跑一次真实解读（点「分析」）之后，这里就会有数据。');
   console.log('为什么不在测试里造样本：造出来的样本只能证明工具会算，证明不了模型会写。\n');
   process.exit(0);
