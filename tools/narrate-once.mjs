@@ -113,6 +113,8 @@ if (!COMMIT) {
 
 // ---- 提交：校验 + 统计 + 记账 -------------------------------------------
 const rawText = readFileSync(COMMIT, 'utf8');
+// 原始 JSON：统计字段级覆盖要用「模型写的」那一份，不是校验后的
+const before = JSON.parse(rawText);
 // 先跑一遍自洽检查：事实表本身有矛盾时，不该拿它去评模型
 const bad = auditAnalysis(A);
 if (bad.length) {
@@ -135,6 +137,24 @@ const nar = v.narration;
 const usedIds = [...ids].filter((id) => rawText.includes(id));
 const shownJson = JSON.stringify(Object.fromEntries(Object.entries(nar).map(([k, v]) => [k, (function deep(v2){ return typeof v2 === 'string' ? humanize(v2, labels) : Array.isArray(v2) ? v2.map(deep) : v2 && typeof v2 === 'object' ? Object.fromEntries(Object.entries(v2).map(([k2,x])=>[k2,deep(x)])) : v2; })(v)])));
 const leftIds = idsInText(shownJson).filter((id) => ids.has(id));
+
+// 字段级覆盖：结构级要求落地之后，看每一段到底挂了几个编号。
+// 「总用量」会被一两段拉高，掩盖「有一半段落一个数都没有」这件事
+{
+  const cited = (t) => (typeof t === "string" ? [...ids].filter((id) => t.includes(id)).length : 0);
+  const rows = [
+    ["summary", cited(before.summary)],
+    ["decision.text", cited(before.decision?.text)],
+    ...(Array.isArray(before.paths) ? before.paths.map((x) => [`paths.${x?.sc ?? "?"}`, cited(x?.text)]) : []),
+    ...(Array.isArray(before.advice) ? before.advice.map((x) => [`advice.${x?.q ?? "?"}`, cited(x?.text)]) : []),
+    ...(Array.isArray(before.why) ? before.why.map((t, i) => [`why[${i}]`, cited(t)]) : []),
+    ...(Array.isArray(before.observations) ? before.observations.map((t, i) => [`obs[${i}]`, cited(t)]) : []),
+  ];
+  const empty = rows.filter(([, n]) => n === 0);
+  console.log("\n字段级编号覆盖（每一段引了几个编号）：");
+  for (const [k, n] of rows) console.log(`  ${n === 0 ? "空" : "有"}  ${k.padEnd(14)} ${n}`);
+  console.log(`  段落 ${rows.length} 段，其中 ${empty.length} 段一个编号都没有`);
+}
 
 console.log(`\n校验通过：丢弃 ${v.dropped} 处、降级 ${v.downgraded ?? 0} 处、数字未核对=${v.uncheckedNumbers}`);
 console.log(`菜单 ${ids.size} 个，用了 ${usedIds.length} 个（${(usedIds.length / ids.size * 100).toFixed(1)}%）`);

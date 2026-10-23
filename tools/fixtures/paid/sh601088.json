@@ -1,0 +1,476 @@
+{
+  "date": "2026-10-22",
+  "valuation": {
+    "date": "2026-10-22",
+    "name": "中国神华",
+    "pe": 20.0658,
+    "pePct": 99.33333333333333,
+    "pb": 2.4021,
+    "pbPct": 99.66666666666667,
+    "ps": 3.5073,
+    "peDeducted": 21.1672,
+    "divYield": 0.0402,
+    "mcap": 1083170349141.76,
+    "span": {
+      "from": "2020-08-12",
+      "to": "2026-10-22",
+      "n": 1500,
+      "all": 4627
+    }
+  },
+  "flow": {
+    "date": "2026-10-22",
+    "main1": 28888.8221,
+    "main5": 63086.3976,
+    "main20": 122328.73879999998,
+    "control": 0.4357,
+    "bidAsk": 63082.47,
+    "days": 20
+  },
+  "holders": {
+    "count": 233355,
+    "endDate": "2026-06-30",
+    "publishDate": "2026-08-29",
+    "source": "半年报",
+    "prevCount": 188153,
+    "prevEndDate": "2026-03-31",
+    "chgPct": 24.024065521145026
+  },
+  "reports": {
+    "n": 30,
+    "total": 99,
+    "institutions": 21,
+    "latest": {
+      "date": "2026-10-07",
+      "institution": "长江证券",
+      "title": "中国神华：集团资产注入落地筑牢一体化龙头地位 高股息配置价值突出",
+      "rating": "买入",
+      "ratingPrev": "买入",
+      "target": 62.14,
+      "targetPrev": 57.3583,
+      "epsT1": 2.8639,
+      "epsT1Prev": 2.5,
+      "epsCutPct": 14.556000000000004,
+      "netProfitT1": 62116000000,
+      "peFwdT1": 16.6905,
+      "peFwdT2": 16.1754,
+      "peFwdT3": 15.9647
+    },
+    "targetMedian": 59.3239,
+    "targetMedianRecent": 61.763,
+    "targetLow": 48,
+    "targetHigh": 63.414,
+    "targetN": 30,
+    "ratings": {
+      "买入": 16,
+      "BUY": 1,
+      "增持": 4,
+      "NEUTRAL": 2,
+      "Buy": 1,
+      "推荐": 4,
+      "跑赢行业": 1,
+      "强烈推荐": 1
+    },
+    "bear": []
+  },
+  "announcements": {
+    "n": 20,
+    "total": 468,
+    "risks": [
+      {
+        "date": "2026-09-24",
+        "risk": "限售解禁",
+        "title": "中国神华:中信证券股份有限公司关于中国神华能源股份有限公司发行股份及支付现金购买…"
+      }
+    ],
+    "recent": [
+      {
+        "date": "2026-10-23",
+        "title": "中国神华:中国神华关于举办2026年第三季度业绩说明会的公告"
+      },
+      {
+        "date": "2026-10-16",
+        "title": "中国神华:中国神华2026年半年度权益分派实施公告"
+      },
+      {
+        "date": "2026-10-15",
+        "title": "中国神华:中国神华2026年9月份主要运营数据公告"
+      },
+      {
+        "date": "2026-10-10",
+        "title": "中国神华:中国神华关于总会计师、董事会秘书离任的公告"
+      }
+    ],
+    "riskCount": 1,
+    "supply": [
+      {
+        "date": "2026-09-24",
+        "title": "中国神华:中国神华关于发行股份及支付现金购买资产并募集配套资金暨关联交易之部分限…"
+      },
+      {
+        "date": "2026-09-24",
+        "title": "中国神华:中信证券股份有限公司关于中国神华能源股份有限公司发行股份及支付现金购买…"
+      }
+    ],
+    "support": []
+  },
+  "margin": {
+    "date": "2026-10-22",
+    "balance": 432068357,
+    "net": -42871080,
+    "net5": 389333,
+    "net20": -6591410,
+    "chg1": -9.026641432600174,
+    "chg5": 0.09019039109020965,
+    "chg20": -1.4856246374839834,
+    "shortVol": 2708667,
+    "days": 21,
+    "from": "2026-09-16"
+  },
+  "dtBoard": {
+    "n": 2,
+    "days": 1,
+    "latest": {
+      "date": "2011-03-07",
+      "type": "日涨幅偏离值达7%的前三只证券|前五只证券",
+      "dev": 8.17,
+      "amount": 2640932200
+    },
+    "recent": [
+      {
+        "date": "2011-03-07",
+        "type": "日涨幅偏离值达7%的前三只证券|前五只证券",
+        "dev": 8.17
+      },
+      {
+        "date": "2011-03-07",
+        "type": "日涨幅偏离值达7%",
+        "dev": 8.17
+      }
+    ]
+  },
+  "sentiment": {
+    "n": 5,
+    "latest": {
+      "date": "2026-10-20",
+      "title": "煤炭供应偏紧格局延续 煤价同比大涨41% 四季度价格有望维持高位",
+      "score": 3.2,
+      "sentiment": 5,
+      "keyReason": "原煤产量下滑,煤价同比上涨41%,供需缺口扩大,央国企增持计划,冬储补库开启",
+      "opportunity": "供需缺口扩大，价格上行：9月供给同比-6.7%小于需求降幅-2.3%，港口煤价同比大涨41%，关注煤价维持高位带来的业绩弹性。 央国企增持，价值重估：国家能源集…",
+      "risk": "经济增速不及预期：若宏观经济复苏乏力，下游电力、建材等行业需求可能进一步萎缩，拖累煤炭消费。 政策调控超预期：若政府加大保供力度或限制价格过快上涨，可能导致煤价…",
+      "relevance": 4
+    },
+    "avgScore": 2.2399999999999998,
+    "pos": 4,
+    "neg": 1,
+    "scored": 5,
+    "from": "2026-10-19"
+  },
+  "diagnosis": {
+    "total": 82.1728,
+    "totalRef": 64.247,
+    "items": [
+      {
+        "key": "fin",
+        "label": "财务面",
+        "score": 74.2029,
+        "ref": 59.8681,
+        "delta": 14.334800000000001
+      },
+      {
+        "key": "tech",
+        "label": "技术面",
+        "score": 89.9401,
+        "ref": 71.1687,
+        "delta": 18.7714
+      },
+      {
+        "key": "emotion",
+        "label": "情绪面",
+        "score": 90.5479,
+        "ref": 63.5403,
+        "delta": 27.007599999999996
+      },
+      {
+        "key": "ind",
+        "label": "赛道",
+        "score": 88.7922,
+        "ref": 53.1033,
+        "delta": 35.6889
+      }
+    ],
+    "best": {
+      "label": "赛道",
+      "delta": 35.6889
+    },
+    "worst": {
+      "label": "财务面",
+      "delta": 14.334800000000001
+    },
+    "industry": {
+      "lv1": "煤炭",
+      "lv2": "煤炭开采",
+      "lv3": "动力煤"
+    }
+  },
+  "basic": {
+    "name": "中国神华",
+    "board": "主板",
+    "listDate": "2007-10-09",
+    "sizeType": "大盘股",
+    "style": "混合型",
+    "growthStage": 3,
+    "sharesTotal": 21689434304,
+    "sharesFloat": 20326185858,
+    "marketCap": 1083170349141.76,
+    "marketCapFloat": 846418270668.52,
+    "business": "煤炭开采;煤炭销售(不在北京地区开展实物煤的交易、储运活动);矿物洗选加工;矿产资源勘查;采矿行业高效节能技术研发;矿山机械制造;矿山机械销售;发电业务、输电业务、供(配)电业务;",
+    "listStatus": "1"
+  },
+  "notices": {
+    "n": 2,
+    "hit": false,
+    "st": 1,
+    "listStatus": 1,
+    "lastChange": "2007-10-09",
+    "reason": "新上市",
+    "cancelDate": null
+  },
+  "fin": {
+    "valuation": {
+      "pe": 20.0658,
+      "peRk": 44,
+      "peForecast": 16.9922,
+      "peForecastRk": 4,
+      "peg": 0.9733,
+      "pegRk": 0,
+      "ps": 3.5073,
+      "psRk": 4,
+      "pb": 2.4021,
+      "pbRk": 88,
+      "peDeducted": 21.1672,
+      "peDeductedRk": 36,
+      "pcf": 119.0984,
+      "pcfRk": 0,
+      "evEbitda": 13.7135,
+      "evEbitdaRk": 24,
+      "evSales": 4.2692,
+      "evSalesRk": 16,
+      "evEbit": 18.2958,
+      "evEbitRk": 48,
+      "ptbv": 3.3736,
+      "ptbvRk": 16,
+      "graham": 7.29208,
+      "grahamRk": 36,
+      "ncav": -6.7579,
+      "ncavRk": 92,
+      "score": 28.5217
+    },
+    "profit": {
+      "gross": 35.27,
+      "grossRk": 76,
+      "opMargin": 29.2,
+      "opMarginRk": 76,
+      "netMargin": 20.9,
+      "netMarginRk": 96,
+      "roe": 12.66,
+      "roeRk": 88,
+      "roa": 5.86,
+      "roaRk": 92,
+      "roic": 8.97,
+      "roicRk": 92,
+      "grahamCap": 17.44,
+      "icRoic": 7.95,
+      "score": 84
+    },
+    "growth": {
+      "rev3y": -8.79,
+      "rev3yRk": 76,
+      "epsGrowth": 3.25,
+      "epsGrowthRk": 100,
+      "revGrowth": 2.26,
+      "revGrowthRk": 94.7368,
+      "dps3y": -4.3,
+      "epsDed3y": -11.61,
+      "epsDed3yRk": 80,
+      "fcf3y": -41.52,
+      "fcf3yRk": 76,
+      "bvps3y": 6.82,
+      "bvps3yRk": 84,
+      "score": 78
+    },
+    "strength": {
+      "cashDebt": -15.2,
+      "cashDebtRk": 0,
+      "equityRatio": 48.97,
+      "equityRatioRk": 80,
+      "intCover": 32.9717,
+      "intCoverRk": 92,
+      "fScore": 3,
+      "zScore": 2.047,
+      "mScore": -2.2691,
+      "score": 66
+    },
+    "tables": {
+      "income": {
+        "period": "2026-06-30",
+        "type": "I",
+        "fiscalPeriod": 6,
+        "revenue": 189338000000,
+        "costOfRevenue": 145361000000,
+        "operatingProfit": 45881000000,
+        "profitBeforeTax": 45494000000,
+        "netProfit": 35520000000,
+        "netProfitParent": 28715000000,
+        "netProfitMinority": 6805000000,
+        "epsBasic": 1.339
+      },
+      "prev": {
+        "period": "2026-03-31",
+        "type": "Q1",
+        "revenue": 70397000000,
+        "netProfit": 13312000000
+      },
+      "singleQuarter": {
+        "period": "2026-06-30",
+        "revenue": 118941000000,
+        "netProfit": 22208000000,
+        "from": "2026-03-31"
+      },
+      "cash": {
+        "period": "2026-06-30",
+        "type": "I",
+        "cfo": 54664000000,
+        "cfi": -36007000000,
+        "cff": -17296000000,
+        "cashBegin": 50487000000,
+        "cashEnd": 51673000000,
+        "netIncrease": 1186000000,
+        "cashPaidDividendInterest": 3280000000
+      },
+      "balance": {
+        "period": "2026-06-30",
+        "type": "I",
+        "totalAssets": 920905000000,
+        "totalLiabilities": 370874000000,
+        "totalEquity": 550031000000,
+        "equityParent": 450933000000,
+        "cash": 135592000000,
+        "inventory": 17810000000,
+        "accountsReceivable": 18756000000,
+        "notesPayable": 1316000000,
+        "goodwill": null,
+        "retainedEarnings": 226181000000,
+        "shortTermBorrowing": 67549000000,
+        "longTermBorrowing": 74923000000
+      }
+    },
+    "peers": {
+      "f2030": {
+        "n": 26,
+        "value": 35.27,
+        "pos": 7,
+        "better": 6,
+        "worse": 19,
+        "ties": 0,
+        "dir": "越大越好",
+        "key": "f2030",
+        "label": "毛利率",
+        "industry": "煤炭开采",
+        "industryCode": "740100"
+      }
+    }
+  },
+  "verdicts": [
+    {
+      "key": "roe",
+      "label": "净资产收益率",
+      "tone": "good",
+      "text": "12.7%，行业排名 88 分位（100 分是同行最好）"
+    },
+    {
+      "key": "netMargin",
+      "label": "净利率",
+      "tone": "good",
+      "text": "20.9%，行业 96 分位（每 100 元收入最后留下几元净利润）"
+    },
+    {
+      "key": "gross",
+      "label": "毛利率",
+      "tone": "neutral",
+      "text": "毛利率 35.3%，同行 26 家里排第 7"
+    },
+    {
+      "key": "growth",
+      "label": "增长",
+      "tone": "mid",
+      "text": "营收 2.3%、每股收益 3.3%"
+    },
+    {
+      "key": "cfo",
+      "label": "现金",
+      "tone": "good",
+      "text": "经营现金流 546.64 亿"
+    },
+    {
+      "key": "intCover",
+      "label": "利息保障",
+      "tone": "good",
+      "text": "利息保障倍数 32.97（利润是利息的几倍；小于 2 说明还利息都吃力）"
+    },
+    {
+      "key": "z",
+      "label": "破产风险",
+      "tone": "mid",
+      "text": "Z 分数 2.05（低于 1.81 属高风险区，高于 2.99 属安全区）"
+    },
+    {
+      "key": "debt",
+      "label": "负债率",
+      "tone": "mid",
+      "text": "40.3%（总负债 ÷ 总资产；高于 70% 算杠杆偏高）"
+    }
+  ],
+  "financial": false,
+  "buyGate": {
+    "verdict": "等一下",
+    "tone": "warn",
+    "codes": [
+      "expensive"
+    ],
+    "hits": [
+      {
+        "code": "expensive",
+        "id": "BUY.expensive",
+        "text": "市盈率处在历史 99% 分位、市净率 100% 分位，两个都偏贵"
+      }
+    ],
+    "hard": 0,
+    "note": "报表没到「不行」的地步，但有需要先解释清楚的地方"
+  },
+  "inst": {
+    "n": 2,
+    "total": 2,
+    "date": "2024-04-30",
+    "start": "2024-04-02",
+    "end": "2024-04-19",
+    "instCount": 9,
+    "instNames": [
+      "方正证券",
+      "广发证券",
+      "美银证券",
+      "民生证券",
+      "摩根士丹利",
+      "申万宏源",
+      "信达证券",
+      "兴业证券",
+      "中信证券"
+    ],
+    "title": "中国神华：2024年4月2日-2024年4月19日投资者关系活动记录表",
+    "contentLen": 5265,
+    "content": "为积极响应中国证监会“以投资者为本、坚定资本市场信心” 要求，做好 2023 年度业绩披露后的投资者交流工作，2024 年 4月，中国神华举办“汇报+回报”2024 年春季走访投资者活动，分别在北京、广州、深圳、上海与持股股东及投资者开展深入交流，汇报公司 2023 年度工作和业绩，倾听股东意见与建议。主要沟通内容如下： 1.公司 2023 年度取得优异业绩，公司 2023 年度经营业绩有哪些特点和亮点？ 2023 年公司积极应对煤价波动等影响，较好完成年度生产经营目标，经营业绩保持高位，资产质量持续提升，财务状况不断优化，以稳定业绩保障可持续回报股东。按照中国企业会计准则，公司 2023 年实现归母净利 597 亿元，基本每股收益 3.004 元，保持近三年较高水平。 公司经营业绩的实现，离不开全体股东的关爱，员工的努力、地方的支持、客户的信任以及各方的协作，成绩来之不易，总结起来主要有五方面的特点： 特点一是强化能源安全供给，巩固一体化运营优势。 2023 年中国神华积极落实能源保供稳价政策，全年商品煤产量为 3.245 亿吨，同比增长 3.5%；煤炭销售量为 4.5 亿吨，同比增"
+  },
+  "errors": {},
+  "quota": 73
+}

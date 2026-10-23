@@ -1,0 +1,454 @@
+{
+  "date": "2026-10-22",
+  "valuation": {
+    "date": "2026-10-22",
+    "name": "兴业银行",
+    "pe": 5.1856,
+    "pePct": 58.733333333333334,
+    "pb": 0.4666,
+    "pbPct": 13.066666666666665,
+    "ps": 1.8418,
+    "peDeducted": 5.2171,
+    "divYield": 0.0271,
+    "mcap": 391301367655.85,
+    "span": {
+      "from": "2020-08-12",
+      "to": "2026-10-22",
+      "n": 1500,
+      "all": 4788
+    }
+  },
+  "flow": {
+    "date": "2026-10-22",
+    "main1": 30826.3087,
+    "main5": 68609.1243,
+    "main20": 192107.0558,
+    "control": 0.4508,
+    "bidAsk": 155506.95,
+    "days": 20
+  },
+  "holders": {
+    "count": 329584,
+    "endDate": "2026-06-30",
+    "publishDate": "2026-08-28",
+    "source": "半年报",
+    "prevCount": 302857,
+    "prevEndDate": "2026-07-31",
+    "chgPct": 8.824956992904243
+  },
+  "reports": {
+    "n": 30,
+    "total": 90,
+    "institutions": 18,
+    "latest": {
+      "date": "2026-10-21",
+      "institution": "摩根大通",
+      "title": "Industrial Bank-A(601166.SS):Model Updat…",
+      "rating": "中性",
+      "ratingPrev": "增持",
+      "target": 18.4,
+      "targetPrev": 22,
+      "epsT1": 3.5271,
+      "epsT1Prev": null,
+      "epsCutPct": null,
+      "netProfitT1": 74643000000,
+      "peFwdT1": 5.1997,
+      "peFwdT2": 5.0737,
+      "peFwdT3": 4.9253
+    },
+    "targetMedian": 22.53985,
+    "targetMedianRecent": 22.802,
+    "targetLow": 15.91,
+    "targetHigh": 26.4,
+    "targetN": 30,
+    "ratings": {
+      "中性": 1,
+      "买入": 11,
+      "卖出": 4,
+      "推荐": 2,
+      "强烈推荐": 1,
+      "增持": 6,
+      "跑赢行业": 2,
+      "BUY": 1,
+      "Buy": 2
+    },
+    "bear": [
+      {
+        "date": "2026-09-07",
+        "institution": "Goldman Sachs",
+        "rating": "卖出",
+        "title": "Industrial Bank(601166.SS)Earnings revie…"
+      },
+      {
+        "date": "2026-08-27",
+        "institution": "Goldman Sachs",
+        "rating": "卖出",
+        "title": "Industrial Bank(601166.SS)First take:Pro…"
+      },
+      {
+        "date": "2026-06-25",
+        "institution": "Goldman Sachs",
+        "rating": "卖出",
+        "title": "Industrial Bank(601166.SS):Asia Financia…"
+      },
+      {
+        "date": "2026-04-30",
+        "institution": "Goldman Sachs",
+        "rating": "卖出",
+        "title": "Industrial Bank(601166.SS):1Q26 Results …"
+      }
+    ]
+  },
+  "announcements": {
+    "n": 20,
+    "total": 254,
+    "risks": [],
+    "recent": [
+      {
+        "date": "2026-10-23",
+        "title": "兴业银行:兴业银行关于召开2026年第三季度业绩说明会的公告"
+      },
+      {
+        "date": "2026-10-12",
+        "title": "兴业银行:兴业银行关于选举产生第十一届董事会职工董事的公告"
+      },
+      {
+        "date": "2026-10-09",
+        "title": "兴业银行:兴业银行关于可转债转股结果暨股份变动的公告"
+      },
+      {
+        "date": "2026-08-28",
+        "title": "兴业银行:第十一届董事会第十六次会议决议公告"
+      }
+    ],
+    "riskCount": 0,
+    "supply": [],
+    "support": []
+  },
+  "margin": {
+    "date": "2026-10-22",
+    "balance": 8221269493,
+    "net": -146682137,
+    "net5": -224841852,
+    "net20": -723861297,
+    "chg1": -1.7529037155184664,
+    "chg5": -2.662075384072749,
+    "chg20": -7.898151261800345,
+    "shortVol": 14007105,
+    "days": 21,
+    "from": "2026-09-16"
+  },
+  "dtBoard": {
+    "n": 2,
+    "days": 1,
+    "latest": {
+      "date": "2024-01-02",
+      "type": "日跌幅偏离值达7%",
+      "dev": -8.09,
+      "amount": 1531209521
+    },
+    "recent": [
+      {
+        "date": "2024-01-02",
+        "type": "日跌幅偏离值达7%",
+        "dev": -8.09
+      },
+      {
+        "date": "2024-01-02",
+        "type": "日跌幅偏离值达7%的前三只证券|前五只证券",
+        "dev": -8.09
+      }
+    ]
+  },
+  "sentiment": {
+    "n": 5,
+    "latest": {
+      "date": "2026-10-19",
+      "title": "股份行估值底部显现 2027年关注业绩修复与风险缓释",
+      "score": 3.2,
+      "sentiment": 5,
+      "keyReason": "股份行估值触底,不良生成率趋稳,拨备压力缓解,信贷结构优化,2026-2027盈利改善",
+      "opportunity": "估值底部修复，业绩底确立：股份行PB处于0.4-0.55倍低位，部分银行已完成资产重构，2026-2027年盈利改善趋势明确，关注兴业银行、招商银行等。 风险缓…",
+      "risk": "息差企稳低于预期：若资产定价持续承压，息差收窄幅度超预期将影响ROE修复进度。 实体需求持续低迷：经济修复节奏不及预期可能导致贷款需求不足，拖累规模增长与盈利表…",
+      "relevance": 5
+    },
+    "avgScore": 2.2400000000000007,
+    "pos": 4,
+    "neg": 1,
+    "scored": 5,
+    "from": "2026-10-14"
+  },
+  "diagnosis": {
+    "total": 72.5733,
+    "totalRef": 67.1653,
+    "items": [
+      {
+        "key": "fin",
+        "label": "财务面",
+        "score": 69.5635,
+        "ref": 59.5516,
+        "delta": 10.011900000000004
+      },
+      {
+        "key": "tech",
+        "label": "技术面",
+        "score": 84.7095,
+        "ref": 80.5519,
+        "delta": 4.157600000000002
+      },
+      {
+        "key": "emotion",
+        "label": "情绪面",
+        "score": 57.3303,
+        "ref": 63.2333,
+        "delta": -5.902999999999999
+      },
+      {
+        "key": "ind",
+        "label": "赛道",
+        "score": 64.6487,
+        "ref": 53.1033,
+        "delta": 11.545400000000008
+      }
+    ],
+    "best": {
+      "label": "赛道",
+      "delta": 11.545400000000008
+    },
+    "worst": {
+      "label": "情绪面",
+      "delta": -5.902999999999999
+    },
+    "industry": {
+      "lv1": "银行",
+      "lv2": "股份制银行Ⅱ",
+      "lv3": "股份制银行Ⅲ"
+    }
+  },
+  "basic": {
+    "name": "兴业银行",
+    "board": "主板",
+    "listDate": "2007-02-05",
+    "sizeType": "大盘股",
+    "style": "价值型",
+    "growthStage": 3,
+    "sharesTotal": 21162864665,
+    "sharesFloat": 21162864665,
+    "marketCap": 391301367655.85,
+    "marketCapFloat": 391301367655.85,
+    "business": "吸收公众存款;发放短期、中期和长期贷款;办理国内外结算;办理票据承兑与贴现;发行金融债券;代理发行、代理兑付、承销政府债券;买卖政府债券、金融债券;代理发行股票以外的有价证券;买卖",
+    "listStatus": "1"
+  },
+  "notices": {
+    "n": 2,
+    "hit": false,
+    "st": 1,
+    "listStatus": 1,
+    "lastChange": "2007-02-05",
+    "reason": "新上市",
+    "cancelDate": null
+  },
+  "fin": {
+    "valuation": {
+      "pe": 5.1856,
+      "peRk": 75,
+      "peForecast": 5.0298,
+      "peForecastRk": 75,
+      "peg": 12.2291,
+      "pegRk": 0,
+      "ps": 1.8418,
+      "psRk": 25,
+      "pb": 0.4666,
+      "pbRk": 62.5,
+      "peDeducted": 5.2171,
+      "peDeductedRk": 62.5,
+      "pcf": 5.8415,
+      "pcfRk": 75,
+      "evEbitda": 112.8873,
+      "evEbitdaRk": 62.5,
+      "evSales": 48.454,
+      "evSalesRk": 37.5,
+      "evEbit": 117.7352,
+      "evEbitRk": 62.5,
+      "ptbv": 0.4129,
+      "ptbvRk": 25,
+      "graham": 0.88584,
+      "grahamRk": 62.5,
+      "ncav": null,
+      "ncavRk": null,
+      "score": 52.9762
+    },
+    "profit": {
+      "gross": 41.31,
+      "grossRk": 75,
+      "opMargin": 41.31,
+      "opMarginRk": 87.5,
+      "netMargin": 35.68,
+      "netMarginRk": 87.5,
+      "roe": 8.24,
+      "roeRk": 75,
+      "roa": 0.66,
+      "roaRk": 62.5,
+      "roic": 0.62,
+      "roicRk": 62.5,
+      "grahamCap": null,
+      "icRoic": 0.66,
+      "score": 75
+    },
+    "growth": {
+      "rev3y": -6.26,
+      "rev3yRk": 25,
+      "epsGrowth": 4.92,
+      "epsGrowthRk": 75,
+      "revGrowth": 3.95,
+      "revGrowthRk": 87.5,
+      "dps3y": -5.31,
+      "epsDed3y": -5.97,
+      "epsDed3yRk": 12.5,
+      "fcf3y": -9.6,
+      "fcf3yRk": 37.5,
+      "bvps3y": 6.9,
+      "bvps3yRk": 62.5,
+      "score": 31.25
+    },
+    "strength": {
+      "cashDebt": 7.4,
+      "cashDebtRk": 100,
+      "equityRatio": 8.28,
+      "equityRatioRk": 37.5,
+      "intCover": 0.5725,
+      "intCoverRk": 62.5,
+      "fScore": null,
+      "zScore": 0.1148,
+      "mScore": -3.5847,
+      "score": 68.75
+    },
+    "tables": {
+      "income": {
+        "period": "2026-06-30",
+        "type": "I",
+        "fiscalPeriod": 6,
+        "revenue": 110177000000,
+        "costOfRevenue": 61862000000,
+        "operatingProfit": 48315000000,
+        "profitBeforeTax": 48372000000,
+        "netProfit": 41315000000,
+        "netProfitParent": 41131000000,
+        "netProfitMinority": 184000000,
+        "epsBasic": 1.88
+      },
+      "prev": {
+        "period": "2026-03-31",
+        "type": "Q1",
+        "revenue": 55090000000,
+        "netProfit": 23876000000
+      },
+      "singleQuarter": {
+        "period": "2026-06-30",
+        "revenue": 55087000000,
+        "netProfit": 17439000000,
+        "from": "2026-03-31"
+      },
+      "cash": {
+        "period": "2026-06-30",
+        "type": "I",
+        "cfo": -7309000000,
+        "cfi": 385761000000,
+        "cff": -7254000000,
+        "cashBegin": 787973000000,
+        "cashEnd": 1158216000000,
+        "netIncrease": 370243000000,
+        "cashPaidDividendInterest": 33730000000
+      },
+      "balance": {
+        "period": "2026-06-30",
+        "type": "I",
+        "totalAssets": 11460940000000,
+        "totalLiabilities": 10500117000000,
+        "totalEquity": 960823000000,
+        "equityParent": 948790000000,
+        "cash": 596887000000,
+        "inventory": null,
+        "accountsReceivable": null,
+        "notesPayable": null,
+        "goodwill": 532000000,
+        "retainedEarnings": 583545000000,
+        "shortTermBorrowing": null,
+        "longTermBorrowing": null
+      }
+    },
+    "peers": {
+      "f2030": {
+        "n": 9,
+        "value": 41.31,
+        "pos": 3,
+        "better": 2,
+        "worse": 6,
+        "ties": 0,
+        "dir": "越大越好",
+        "key": "f2030",
+        "label": "毛利率",
+        "industry": "股份制银行Ⅱ",
+        "industryCode": "480300"
+      }
+    }
+  },
+  "verdicts": [
+    {
+      "key": "roe",
+      "label": "净资产收益率",
+      "tone": "good",
+      "text": "8.2%，行业排名 75 分位（100 分是同行最好）"
+    },
+    {
+      "key": "netMargin",
+      "label": "净利率",
+      "tone": "good",
+      "text": "35.7%，行业 88 分位（每 100 元收入最后留下几元净利润）"
+    },
+    {
+      "key": "gross",
+      "label": "毛利率",
+      "tone": "neutral",
+      "text": "毛利率 41.3%，同行 9 家里排第 3"
+    },
+    {
+      "key": "growth",
+      "label": "增长",
+      "tone": "mid",
+      "text": "营收 4.0%、每股收益 4.9%"
+    },
+    {
+      "key": "cfo",
+      "label": "现金",
+      "tone": "bad",
+      "text": "经营现金流 -73.09 亿，而净利润是正的 413.15 亿 —— 账面赚钱但现金在流出"
+    },
+    {
+      "key": "leverage",
+      "label": "杠杆",
+      "tone": "neutral",
+      "text": "金融业——资产负债率、利息保障倍数、破产风险分数对它没有可比含义，这几项不判"
+    }
+  ],
+  "financial": true,
+  "buyGate": {
+    "verdict": "等一下",
+    "tone": "warn",
+    "codes": [
+      "profitNoCash"
+    ],
+    "hits": [
+      {
+        "code": "profitNoCash",
+        "id": "BUY.profitNoCash",
+        "text": "账面是赚的，经营现金流却是负的 —— 利润没有现金支撑"
+      }
+    ],
+    "hard": 0,
+    "note": "报表没到「不行」的地步，但有需要先解释清楚的地方"
+  },
+  "inst": null,
+  "errors": {},
+  "quota": 73
+}
