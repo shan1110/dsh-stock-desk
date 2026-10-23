@@ -65,6 +65,7 @@ const SUITES = [
   ['test-missing', '缺数据降级'],
   ['test-screen', '自选一屏'],
   ['test-screen-route', '一屏接口'],
+  ['test-config-merge', '配置写入合并'],
   ['test-doc', '文档一致'],
   ['test-e2e', '端到端'],
 ];
