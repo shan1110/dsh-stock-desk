@@ -281,6 +281,9 @@ check('标签带方向、价位与改成的动作', /改做「/.test(lb) && /元
     SYSTEM_PROMPT.includes('只回答「以今天的价开新仓值不值」') && SYSTEM_PROMPT.includes('只回答「已有仓要不要补'));
   check('两问不许把同一个理由说两遍', SYSTEM_PROMPT.includes('都不许把同一个理由说两遍'));
   check('字段形状里也写了分工', pr.includes('只答「以今天的价开新仓值不值」') && pr.includes('只答「已有仓要不要补'));
+  // 真跑抓到的：「按 这三个百分比是历史上同样距离被先碰到的频率 的读法只能当上限看」——
+  // 整句标签被塞进「按 X 的读法」这种结构，替换后语法散了。
+  check('编号不许当从句主干', SYSTEM_PROMPT.includes('编号不能当从句的「主干」用') && SYSTEM_PROMPT.includes('不要**用编号去修饰后面那个名词'));
   check('纪律线与改口线要分开叫', /叫「纪律线」或「止损线」/.test(SYSTEM_PROMPT) && /叫「改口线」/.test(SYSTEM_PROMPT));
   check('说缺哪一节要点名，且不和三档持有期并列', /缺【持有期研究】（只在低位或高位档印）/.test(SYSTEM_PROMPT));
   check('提示词禁止把编号摞在括号里当注脚', pr2.includes('不要把编号摞在括号里当注脚'));
