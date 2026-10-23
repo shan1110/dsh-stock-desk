@@ -210,6 +210,8 @@ window.__ModuleLoader__.load({
       anaNarratingWait: "数字已经算好了，正在让模型逐条解读…已等 {n} 秒（最大思考档通常一两分钟）",
       anaShowNumbersEarly: "先看数字（模型回来再补文字）",
       anaFail: "算不出来",
+      anaTimeoutHint: "付费档第一次取数实测要 19.5~23.5 秒（要 73 额度，十几个上游分块），所以这一屏单独放宽到 60 秒。"
+        + "等到这一步还没回，多半是上游卡住了：过一两分钟再点。免费档只用本站行情，一秒内就该回来",
       anaShort: "历史太短，算不出形态频率（至少要 30 根日线）",
       anaIndexNote: "指数不能买卖：这一屏只给位置与形态，不给买卖动作，也没有止损位",
       anaActExit: "今天：清仓（全部走）",
@@ -874,6 +876,8 @@ window.__ModuleLoader__.load({
       anaNarratingWait: "Numbers are ready; the model is reading this screen… {n}s elapsed (max thinking usually takes 1-2 minutes)",
       anaShowNumbersEarly: "Show the numbers now (model text follows)",
       anaFail: "Cannot compute",
+      anaTimeoutHint: "A cold paid run measured 19.5–23.5s (73 credits, a dozen upstream blocks), so this pane waits up to 60s. "
+        + "If it still times out the upstream is stuck — retry in a minute. The free pane only uses local market data and returns within a second",
       anaShort: "History too short for pattern frequencies (needs 30 daily bars)",
       anaIndexNote: "An index cannot be traded: this pane only gives position and pattern, no buy/sell action and no stop",
       anaActExit: "Today: exit all",
@@ -2015,6 +2019,22 @@ window.__ModuleLoader__.load({
      */
     /** 单个接口的等待上限。超过就当它没回，而不是一直转圈 */
     const REQUEST_TIMEOUT_MS = 15000;
+    /**
+     * 单股分析的上限。
+     *
+     * 15 秒对行情接口够（实测 1~3ms 就回），但**付费档第一次取数是 20 秒上下**：
+     * 文档里两次实测 23.5 秒 / 19.5 秒，都要 73 额度、十几个上游分块。
+     * 用 15 秒去等它，等于每只冷缓存的票都必然报「请求超时」——用户看到的就是
+     * 「算不出来：请求超时（15s）：/analysis」。
+     *
+     * 60 秒是「实测最慢 23.5 秒」的两倍多，又没长到让人以为界面卡死。
+     */
+    const ANALYSIS_TIMEOUT_MS = 60000;
+    /**
+     * 自选一屏的上限：一次扫十几只票，每只走一遍免费档分析（约 0.9 秒起）。
+     * 12 只要十来秒，撞上行情刷新还会更久，15 秒太紧。
+     */
+    const SCREEN_TIMEOUT_MS = 90000;
 
     /**
      * 调宿主接口。
@@ -4823,7 +4843,8 @@ window.__ModuleLoader__.load({
         // paid=0 走免费档：后端一行都不碰今日投资，0 额度
         // hz：用户选的那一档持有期。整份结论/仓位/金额都按它算，界面读的就是这一个数
         // （只在选了非默认档时才带；不带就是后端默认的 10 日）
-        api(`/analysis?code=${encodeURIComponent(code)}&paid=${paid ? 1 : 0}${Number.isFinite(scHz) ? `&hz=${scHz}` : ""}`)
+        api(`/analysis?code=${encodeURIComponent(code)}&paid=${paid ? 1 : 0}${Number.isFinite(scHz) ? `&hz=${scHz}` : ""}`,
+          undefined, ANALYSIS_TIMEOUT_MS)
           .then((d) => { if (alive) setSt({ loading: false, err: null, data: d }); })
           // 重算失败也把旧数留着：屏幕上有上一档的数 + 一行错误，比整屏空白强
           .catch((e) => { if (alive) setSt((prev) => ({ loading: false, err: e?.message ?? String(e), data: prev?.data ?? null })); });
@@ -5604,7 +5625,12 @@ window.__ModuleLoader__.load({
               }, T("anaShowNumbersEarly"))
               : null)
           : st.err
-            ? h("div", { className: "skd-meta" }, `${T("anaFail")}：${st.err}`)
+            ? h("div", null,
+              h("div", { className: "skd-meta" }, `${T("anaFail")}：${st.err}`),
+              // 只说「超时（60s）」等于没说：得讲清这个接口本来就慢、慢在哪、下一步怎么办
+              /超时|timed out/.test(String(st.err ?? ""))
+                ? h("div", { className: "skd-meta skd-dim", "data-ana-timeout": "1" }, T("anaTimeoutHint"))
+                : null)
             : !d
               ? h("div", { className: "skd-meta" }, T("anaShort"))
               : h("div", null,
@@ -6944,7 +6970,7 @@ window.__ModuleLoader__.load({
         setScr({ loading: true });
         try {
           // 默认免费档：一次扫十几只票，每只都取付费数据会让额度悄悄跑光
-          const out = await api(`/screen?limit=12`);
+          const out = await api(`/screen?limit=12`, undefined, SCREEN_TIMEOUT_MS);
           setScr({ rows: out?.rows ?? [], text: out?.text ?? "" });
         } catch (err) {
           setScr({ rows: [], text: "", error: String(err?.message ?? err) });

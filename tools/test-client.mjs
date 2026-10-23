@@ -4459,7 +4459,12 @@ process.exitCode = fail === 0 ? 0 : 1;
   check("扫一眼：按钮词条在语言包里", dict.scrBtn === "扫一眼今天", dict.scrBtn);
   check("扫一眼：说明里写明只用本站数据、0 额度", /0 额度/.test(dict.scrHint ?? ""), dict.scrHint);
   check("扫一眼：按钮带 data-screen 便于自检定位", /"data-screen": "1"/.test(SRC), "", "");
-  check("扫一眼：走 /screen 接口且默认免费档", /await api\(`\/screen\?limit=12`\)/.test(SRC), "", "");
+  check("扫一眼：走 /screen 接口且默认免费档", /await api\(`\/screen\?limit=12`, undefined, SCREEN_TIMEOUT_MS\)/.test(SRC), "", "");
+  // 慢接口各有各的上限：付费分析实测 19.5~23.5 秒，用 15 秒等它必然报超时
+  check("分析接口用 60 秒上限（不是默认的 15 秒）", /ANALYSIS_TIMEOUT_MS = 60000/.test(SRC)
+    && /undefined, ANALYSIS_TIMEOUT_MS\)/.test(SRC), "", "");
+  check("超时那一屏要解释慢在哪（付费档 19.5~23.5 秒）",
+    /anaTimeoutHint/.test(SRC) && /19\.5~23\.5 秒/.test(SRC), "", "");
   check("扫一眼：结果块带 data-scr-row", /"data-scr-row": r\.code/.test(SRC), "", "");
   check("扫一眼：点一行按免费档打开（扫描本身 0 额度）", /onPick: \(code\) => openAnalysis\(code, false\)/.test(SRC), "", "");
   check("扫一眼：每行带「为什么」（理由来自 stance.note，不是模型现编）",
