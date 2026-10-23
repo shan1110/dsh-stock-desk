@@ -3663,6 +3663,27 @@ console.log('\n【价格提醒】命中判定与交易时段门禁\n');
       check('决策块渲染出来，并带触发它的规则名', Boolean(decEl) && decEl.props['data-dec'] === 'wait-regime',
         decEl ? decEl.props['data-dec'] : '没找到 data-dec');
       check('决策块把动作写成中文，不是 build / wait 这种键', body.includes('暂时不动手'), '');
+      // 版面对齐原型：头条（动作大字 + T+1 + 一句话）→ 价位尺 → 五个数 → 折叠的算式
+      {
+        const hero = m.all((n) => n.props?.['data-hero'] !== undefined)[0];
+        check('头条渲染出来，带动作键', Boolean(hero) && hero.props['data-hero'] === 'wait', hero ? hero.props['data-hero'] : '没找到 data-hero');
+        const act = m.all((n) => n.props?.['data-act-word'] !== undefined)[0];
+        check('动作是头条里最大的一行，且写着人话', Boolean(act) && JSON.stringify(act).includes('暂时不动手'), '');
+        check('一句话理由也在头条里（不进折叠）', body.includes('这套赔率在历史上是正的') && m.all((n) => n.props?.['data-hero-note']).length === 1, '');
+        const ruler = m.all((n) => n.props?.['data-ruler'] !== undefined)[0];
+        check('价位尺画出来，且是 svg', Boolean(ruler) && JSON.stringify(ruler).includes('skd-ruler-svg'), '');
+        // 没填过持仓时不该有一条凭空的成本虚线：图例只有三条
+        check('没填成本时价位尺只有三个价（止损/现价/上沿）',
+          m.all((n) => n.props?.className === 'skd-ruler-k').length === 3,
+          String(m.all((n) => n.props?.className === 'skd-ruler-k').length));
+        const stats = m.all((n) => n.props?.['data-stats'] !== undefined)[0];
+        check('五个数并排成格子（五格都渲染出来）', Boolean(stats)
+          && m.all((n) => /^skd-stat(\s|$)/.test(String(n.props?.className ?? ''))).length === 5,
+          String(m.all((n) => /^skd-stat(\s|$)/.test(String(n.props?.className ?? ''))).length));
+        const more = m.all((n) => n.props?.['data-ana-more'] !== undefined)[0];
+        check('算式折进 details，默认收起', Boolean(more) && more.type === 'details', more ? more.type : '没找到');
+        check('折叠区的标题说明里面是什么', JSON.stringify(more ?? {}).includes('怎么来的'), '');
+      }
       check('决策块给出五个数：风险单位、赔率、盈亏平衡、期望值、仓位上限',
         body.includes('7.69') && body.includes('0.78') && body.includes('56.1') && body.includes('21.8'), '');
       // 「一个风险单位」原来写成「7.97 → 8.85（9.94%）」，用户问这是什么意思。

@@ -382,6 +382,16 @@ window.__ModuleLoader__.load({
       wcChanged: "改口：{a} → {b}，原因见右",
       wcSame: "没改口：仍是 {a}（{b} 也是这样）",
       decRisk: "一个风险单位",
+      decMore: "这五个数怎么来的（算式与出处）",
+      statRisk: "每股风险 1R",
+      statRatio: "赔率（赚÷亏）",
+      statBeWin: "不亏要的胜率",
+      statEv: "平均每笔",
+      statSize: "仓位上限",
+      rulerStop: "止损",
+      rulerCost: "你的成本",
+      rulerNow: "现价",
+      rulerUp: "上沿",
       decRiskNote: "这 {a} 就是「一个风险单位（1R）」：跌破 {b} 元按纪律离场，每股亏的就是它。下面「赚 0.97R / 期望 -0.02R」都以它为单位 —— 不同价位的票只有换成 R 才比得了",
       decRatio: "赔率",
       decBeWin: "盈亏平衡胜率（已扣掉两边都没碰那一档）",
@@ -1051,6 +1061,16 @@ window.__ModuleLoader__.load({
       wcChanged: "Changed: {a} → {b}",
       wcSame: "Unchanged: still {a} (also {b})",
       decRisk: "Risk unit",
+      decMore: "Where these five numbers come from",
+      statRisk: "Risk per share (1R)",
+      statRatio: "Odds (gain ÷ loss)",
+      statBeWin: "Break-even win rate",
+      statEv: "Average per trade",
+      statSize: "Max position",
+      rulerStop: "Stop",
+      rulerCost: "Your cost",
+      rulerNow: "Last",
+      rulerUp: "Target",
       decRiskNote: "This {a} is one risk unit (1R): if the stop at {b} is hit, that is the per-share loss. Every “0.97R / -0.02R” below is measured in it",
       decRatio: "Reward / risk",
       decBeWin: "Break-even win rate (net of the neither-barrier branch)",
@@ -1698,6 +1718,47 @@ window.__ModuleLoader__.load({
 .skd-bar-val { font-size: 10.5px; text-align: right; color: var(--dsw-alias-label-secondary); font-variant-numeric: tabular-nums; }
 /* 今日决策：动作那一行要比其它行显眼，它是整屏唯一的「结论」 */
 .skd-dec .skd-ana-kv { align-items: baseline; }
+/* 头条：动作是这一屏唯一需要一眼看到的东西，字号比正文大三倍
+   版面顺序照原型：动作 → 一句话 → T+1 → 价位尺 → 五个数 → 折叠的算式 */
+.skd-hero{position:relative;padding-left:10px;margin-bottom:8px}
+.skd-hero-tone{position:absolute;left:0;top:2px;bottom:2px;width:3px;border-radius:2px;background:var(--dsw-alias-border-l2)}
+.skd-hero-tone.skd-ana-yes{background:var(--skd-up)}
+.skd-hero-tone.skd-ana-no{background:var(--skd-down)}
+.skd-hero-tone.skd-ana-warn{background:var(--dsw-alias-state-warn-primary)}
+.skd-hero-k{font-size:11px;letter-spacing:.16em;color:var(--skd-dim)}
+.skd-hero-act{font-size:32px;line-height:1.1;margin:4px 0 6px;font-weight:600;display:flex;align-items:baseline;gap:10px}
+.skd-hero-act small{font-size:12px;font-weight:400;color:var(--skd-dim);letter-spacing:0}
+.skd-hero-note{margin:0;font-size:12.5px;color:var(--dsw-alias-label-secondary);line-height:1.55}
+.skd-hero-t1{display:inline-block;margin-top:7px;padding:1px 7px;border:1px solid var(--dsw-alias-state-warn-primary);
+  color:var(--dsw-alias-state-warn-primary);border-radius:3px;font-size:11px;cursor:help}
+/* 价位尺：图上不写字，号码在图例里 */
+.skd-ruler{margin:12px 0 2px}
+.skd-ruler-svg{width:100%;height:auto;display:block}
+.skd-ruler-axis{stroke:var(--dsw-alias-border-l2);stroke-width:1}
+.skd-ruler-down{fill:var(--skd-down);opacity:.16}
+.skd-ruler-up{fill:var(--skd-up);opacity:.16}
+.skd-ruler-stop{stroke:var(--skd-down);stroke-width:1.4}
+.skd-ruler-upmark{stroke:var(--skd-up);stroke-width:1.4}
+.skd-ruler-cost{stroke:var(--skd-dim);stroke-width:1;stroke-dasharray:3 3}
+.skd-ruler-now{fill:var(--dsw-alias-label-primary)}
+.skd-ruler-lg{display:flex;flex-wrap:wrap;gap:2px 12px;margin-top:4px;font-size:11px;color:var(--skd-dim)}
+.skd-ruler-k{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+.skd-ruler-k i{width:8px;height:8px;border-radius:1px;display:inline-block;flex:none}
+.skd-ruler-k i.u-stop{background:var(--skd-down)}
+.skd-ruler-k i.u-cost{width:0;height:10px;border-radius:0;border-left:2px dashed var(--skd-dim)}
+.skd-ruler-k i.u-now{background:var(--dsw-alias-label-primary);border-radius:50%}
+.skd-ruler-k i.u-up{background:var(--skd-up)}
+/* 五个数：一行五格，格线分开，扫一眼是一排数字而不是一段话 */
+.skd-stats{display:flex;margin:10px 0 2px;border-top:1px solid var(--dsw-alias-border-l1);border-bottom:1px solid var(--dsw-alias-border-l1)}
+.skd-stat{flex:1 1 0;min-width:0;padding:6px 8px;border-right:1px solid var(--dsw-alias-border-l1)}
+.skd-stat:last-child{border-right:none}
+.skd-stat b{display:block;font-size:15px;line-height:1.25;font-variant-numeric:tabular-nums}
+.skd-stat span{display:block;font-size:10px;color:var(--skd-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* 折叠区：算式与出处都在这里，默认收起 */
+.skd-ana-more{margin-top:10px;font-size:12px}
+.skd-ana-more>summary{cursor:pointer;color:var(--skd-dim);font-size:11px}
+.skd-ana-more[open]>summary{margin-bottom:4px}
+
 /* 改口行：与其它 skd-meta 同字号，次要信息只靠 skd-dim 区分 */
 .skd-wc { display: flex; flex-wrap: wrap; gap: 2px 6px; }
 .skd-wc[data-wc="1"] { color: var(--dsw-alias-label-primary); }
@@ -4641,6 +4702,57 @@ window.__ModuleLoader__.load({
         hd, rowsEl, detail, foot, regimeEl);
     }
 
+      /**
+       * 价位尺：止损、成本、现价、上沿画在同一条轴上。
+       *
+       * 为什么要有它：这四个数原来散在四处（结论卡两行、改口条件一句、事实表一段），
+       * 读者得自己在脑子里拼出「现价离止损多远、离上沿多远」。拼不出来的时候，
+       * 「1R = 0.88 元」「赔率 0.97」就只是两个没有实体的数字。
+       *
+       * 三条规矩：① 图上不写字（面板宽度只有四百多，四个价签必然互相压），
+       * 数字放在下面的图例里，色块只负责回答「哪一段是亏的」；
+       * ② 缺成本线就只画三条 —— 没填过持仓的人不该看到一条凭空的虚线；
+       * ③ 号码全从 decision 里取，不在这里算任何东西。
+       */
+      function PriceRuler({ d }) {
+        const x = d?.decision ?? null;
+        const f2 = (v) => (Number.isFinite(v) ? v.toFixed(2) : '—');
+        const close = Number.isFinite(x?.close) ? x.close : null;
+        const stop = Number.isFinite(x?.down?.price) ? x.down.price : null;
+        const up = Number.isFinite(x?.up?.price) ? x.up.price : null;
+        const cost = Number.isFinite(d?.position?.cost) ? d.position.cost : null;
+        if (close === null || stop === null || up === null) return null;
+        const extra = cost === null ? [] : [cost];
+        const lo = Math.min(stop, close, up, ...extra);
+        const hi = Math.max(stop, close, up, ...extra);
+        const span = hi - lo > 0 ? hi - lo : Math.max(0.01, close * 0.01);
+        const L = 8;
+        const R = 432;
+        const AX = 26;
+        const X = (v) => L + ((v - lo) / span) * (R - L);
+        const seg = (a, b) => Math.max(0, X(b) - X(a));
+        return h('div', { className: 'skd-ruler', 'data-ruler': '1' },
+          h('svg', {
+            viewBox: '0 0 440 48',
+            className: 'skd-ruler-svg',
+            role: 'img',
+            'aria-label': `${T("rulerStop")} ${f2(stop)}，${T("rulerNow")} ${f2(close)}，${T("rulerUp")} ${f2(up)}`,
+          },
+          h('rect', { x: X(stop), y: AX - 7, width: seg(stop, close), height: 14, className: 'skd-ruler-down' }),
+          h('rect', { x: X(close), y: AX - 7, width: seg(close, up), height: 14, className: 'skd-ruler-up' }),
+          h('line', { x1: L, y1: AX, x2: R, y2: AX, className: 'skd-ruler-axis' }),
+          h('line', { x1: X(stop), y1: AX - 15, x2: X(stop), y2: AX + 15, className: 'skd-ruler-stop' }),
+          h('line', { x1: X(up), y1: AX - 15, x2: X(up), y2: AX + 15, className: 'skd-ruler-upmark' }),
+          cost === null ? null : h('line', { x1: X(cost), y1: AX - 11, x2: X(cost), y2: AX + 11, className: 'skd-ruler-cost' }),
+          h('circle', { cx: X(close), cy: AX, r: 4.5, className: 'skd-ruler-now' })),
+          // 数字放在图例里而不是图上：四个价签挤在 440 宽里必然重叠
+          h('div', { className: 'skd-ruler-lg' },
+            h('span', { className: 'skd-ruler-k' }, h('i', { className: 'u-stop' }), `${T("rulerStop")} ${f2(stop)}`),
+            cost === null ? null : h('span', { className: 'skd-ruler-k' }, h('i', { className: 'u-cost' }), `${T("rulerCost")} ${f2(cost)}`),
+            h('span', { className: 'skd-ruler-k' }, h('i', { className: 'u-now' }), `${T("rulerNow")} ${f2(close)}`),
+            h('span', { className: 'skd-ruler-k' }, h('i', { className: 'u-up' }), `${T("rulerUp")} ${f2(up)}`)));
+      }
+
       function DecisionCard({ d, kv, px }) {
         if (!d?.decision) return null;
         return (() => {
@@ -4679,8 +4791,18 @@ window.__ModuleLoader__.load({
           return (Math.abs(v) < 10 ? v.toFixed(1) : Math.round(v).toString());
         };
         return h("div", { className: "skd-ana-sec skd-dec", "data-dec": x.stance?.key ?? "" },
-          h("div", { className: "skd-d-gt" }, T("decTitle")),
-          kv(T("decAction"), stanceWord(side), tone, "d1"),
+          // 头条只留三样：动作、份额、今天能不能做。原来这里是「今日结论」标题加一行
+          // 「今天该做的 | 减半」，字号一样大，读者要读文字才知道哪句是结论
+          h("div", { className: "skd-hero", "data-hero": side },
+            h("div", { className: "skd-hero-k" }, T("decTitle")),
+            h("h3", { className: "skd-hero-act", "data-act-word": side },
+              stanceWord(side),
+              sharesOf(d) === null ? null : h("small", null, `${sharesOf(d)} 股`)),
+            x.stance?.note ? h("p", { className: "skd-hero-note", "data-hero-note": "1" }, x.stance.note) : null,
+            x.t1?.blocked
+              ? h("div", { className: "skd-hero-t1", "data-hero-t1": "1", title: T("hintT1") }, T("anaT1Badge"))
+              : null,
+            h("span", { className: `skd-hero-tone ${tone}`, "aria-hidden": "true" })),
           // 改口对比：昨天什么结论、今天为什么变。数据来自宿主算好的 prevView，
           // 客户端不重算 —— 同一份结论不能在两个地方各算一次
           (() => {
@@ -4695,7 +4817,27 @@ window.__ModuleLoader__.load({
                 ? h("span", { className: "skd-dim" }, `　${dd.diffs.map((x) => x.text).join("；")}`)
                 : null);
           })(),
-          kv("", x.stance?.note ?? "", "skd-ana-rule", "d2"),
+          // 价位尺紧跟头条：动作说完，马上回答「这几个数在哪」
+          PriceRuler({ d }),
+          // 五个数只给值，算式折进下面那张表 —— 用户的原话是「看不懂这些数怎么来的」，
+          // 但把算式铺在正面上又会变成一屏文字
+          h("div", { className: "skd-stats", "data-stats": "1" },
+            h("div", { className: "skd-stat", key: "risk" },
+              h("b", null, `${rPerShare(x)} 元`), h("span", null, T("statRisk"))),
+            h("div", { className: "skd-stat", key: "ratio" },
+              h("b", null, `${x.ratio} : 1`), h("span", null, T("statRatio"))),
+            h("div", { className: "skd-stat", key: "be" },
+              h("b", null, `${x.ev?.beWin ?? "—"}%`), h("span", null, T("statBeWin"))),
+            h("div", { className: `skd-stat ${Number(x.ev?.point) > 0 ? "skd-up" : "skd-down"}`, key: "ev" },
+              h("b", null, `${r(x.ev?.point)} R`), h("span", null, T("statEv"))),
+            h("div", { className: "skd-stat", key: "size" },
+              h("b", null, Number.isFinite(x.sizing?.maxPositionPct) ? `${x.sizing.maxPositionPct}%` : "—"),
+              h("span", null, T("statSize")))),
+          // 算式、长期位置、流动性、否决一条条都在这里：想查的人点开，不想查的人看不见
+          h("details", { className: "skd-ana-more", "data-ana-more": "1" },
+            h("summary", null, T("decMore")),
+            kv(T("decAction"), stanceWord(side), tone, "d1"),
+            kv("", x.stance?.note ?? "", "skd-ana-rule", "d2"),
           // 长期位置与可执行性：这两条在事实表里已经有了，卡片上也给一行 ——
           // 同一件事只在一处说，等于没说（144 节同一条约束）
           d.hist?.day
@@ -4792,7 +4934,7 @@ window.__ModuleLoader__.load({
             if (same) return null;
             return h("div", { className: "skd-meta skd-hzdiff", "data-hzdiff": "1" },
               `${T("decHzDiff")}${rows.map((s) => `${s.horizon}${T("unitD")} ${stanceWord(s.stance?.side)}`).join("　")}`);
-          })());
+          })()));
         })();
       }
 
