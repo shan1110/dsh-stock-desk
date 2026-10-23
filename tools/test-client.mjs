@@ -3506,6 +3506,10 @@ console.log('\n【价格提醒】命中判定与交易时段门禁\n');
     !/"data-ana": q\.code/.test(SRC), '');
   check('这一栏插在表格之后、数据源之前',
     /\]\)\)\),\n          \/\/ 分析栏：表格下面独立一栏/.test(SRC.replace(/\r\n/g, '\n')), '');
+  // 在下拉框里选票只该换分析，不该顺手把右侧详情卡打开（用户报的就是这个：
+  // 「他怎么把股票的详情打开了」）
+  check('分析栏换票不碰 setSel（详情卡不跟着弹出来）',
+    /刻意不动 setSel/.test(SRC) && !/openAnalysis = \(code, paid\) => \{[\s\S]{0,120}setSel\(code\)/.test(SRC), '');
   check('选票或换票会把这一栏滚进视野（表格长时会落在屏幕外）',
     /scrollIntoView/.test(SRC), '');
   check('关掉这一栏只是收起，不影响别的操作',

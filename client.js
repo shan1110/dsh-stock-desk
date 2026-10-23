@@ -7229,7 +7229,10 @@ window.__ModuleLoader__.load({
        */
       const openAnalysis = (code, paid) => {
         if (!code) return;
-        setSel(code);
+        // 刻意不动 setSel：那一项决定的是「右侧详情卡显示哪一只」与「表格高亮哪一行」。
+        // 分析栏里换个票就顺手把详情卡弹出来，等于用户在下拉框里选一下就多开了一块面板
+        // （用户报的就是这个：他只想要分析，结果详情自己打开了）。
+        // 想让详情跟着走，就点表格里那一行 —— 那是两个不同的动作
         anaSeqRef.current += 1;
         const next = { code, paid: paid !== false, seq: anaSeqRef.current };
         setAnaPick(next);
