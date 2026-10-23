@@ -1362,14 +1362,22 @@ window.__ModuleLoader__.load({
    而不是让最右边那列「编辑」被挤出可视区、点不到 */
 .skd-tblwrap{overflow-x:auto}
     /* 自选表：固定高度的窗口，表格在里面上下滚 —— 不再「左右翻页」。
-       高度按 10 行算（行 28px × 10 + 表头 26px + 合计 30px），矮屏用 58vh 兜住：
+       高度按 8 行算（行 28px × 8 + 表头 26px + 合计 30px），矮屏用 48vh 兜住：
        既不会把整页撑长，也不会在笔记本上半屏就看不着合计。 */
-    .skd-htblwrap{max-height:min(340px,58vh);overflow:auto;overscroll-behavior:contain}
+    /* 高度取 8 行左右：10 行在笔记本上会把下面的按钮挤走，用户反馈「有点太长」 */
+    .skd-htblwrap{max-height:min(300px,48vh);overflow:auto;overscroll-behavior:contain}
     /* 表头吸顶、合计行贴底：滚动时这两个参照物不能跟着跑，否则滚到第 20 行
        就不知道自己在看哪一列、也算不了总账 */
     .skd-htblwrap thead th{position:sticky;top:0;z-index:2;background:var(--dsw-alias-bg-layer-1);
       box-shadow:inset 0 -1px 0 var(--dsw-alias-border-l2)}
     .skd-htblwrap tfoot td{position:sticky;bottom:0;z-index:2}
+    /* 行尾操作列（编辑 / 保存 / 清仓 / 移除）钉在右边：
+       表格比左栏宽是常态，横着滚到别处时这几个键也得点得到 ——
+       用户反馈「点击编辑后看不到操作栏」，根因就是它跟着横向滚动跑掉了 */
+    .skd-htbl thead th:last-child,.skd-htbl tbody td:last-child,.skd-htbl tfoot td:last-child{
+      position:sticky;right:0;z-index:3;background:var(--dsw-alias-bg-layer-1);
+      box-shadow:inset 1px 0 0 var(--dsw-alias-border-l2)}
+    .skd-htbl thead th:last-child{z-index:4}
 /* 表头可点排序。按钮长在 th 里，去掉边框背景只留文字，
    否则每个表头都会变成一个方框，比表头本身还显眼 */
 .skd-th-sort{appearance:none;border:0;background:none;padding:0;margin:0;font:inherit;
@@ -3217,6 +3225,31 @@ window.__ModuleLoader__.load({
       const rowEls = React.useRef({});
       /** 固定高度滚动窗口的容器：点表头排序后要把它滚回顶部 */
       const tblRef = React.useRef(null);
+      /**
+       * 把某一行滚进窗口 —— 只动竖向。
+       *
+       * 为什么不用 scrollIntoView：它会连带滚动**所有**可滚动祖先，包括横向。
+       * 自选表本身就比左栏宽（要横向滚才能看到行尾的「编辑」），所以点「编辑」时
+       * scrollIntoView 会把横向也滚过去，左半边（名称、持有那几列）就被推出去了。
+       * 用户的原话是「点击编辑后看不到左侧的操作栏」。
+       *
+       * 这里只改容器自己的 scrollTop，并且把吸顶表头与贴底合计行的高度让出来。
+       *
+       * @param {string} code 行对应的代码
+       */
+      const revealRow = (code) => {
+        const box = tblRef.current;
+        const el = rowEls.current[code];
+        if (!box || !el || typeof box.getBoundingClientRect !== "function") return;
+        const head = box.querySelector("thead")?.offsetHeight ?? 0;
+        const foot = box.querySelector("tfoot")?.offsetHeight ?? 0;
+        const br = box.getBoundingClientRect();
+        const r = el.getBoundingClientRect();
+        const top = r.top - br.top;
+        const bottom = r.bottom - br.top;
+        if (top < head) box.scrollTop += top - head;
+        else if (bottom > br.height - foot) box.scrollTop += bottom - (br.height - foot);
+      };
       React.useEffect(() => {
         if (!clearAsk) return undefined;
         const timer = setTimeout(() => setClearAsk(null), 4000);
@@ -3226,8 +3259,7 @@ window.__ModuleLoader__.load({
       // 就挂在这一行上 —— 看不见等于草稿没地方提交。
       React.useEffect(() => {
         if (!editingCode) return;
-        const el = rowEls.current[editingCode];
-        if (el && typeof el.scrollIntoView === "function") el.scrollIntoView({ block: "nearest" });
+        revealRow(editingCode);
       }, [editingCode]);
       // 排序与翻页也要接上：用户按涨幅排好、翻到第三页，切去会话再回来不该回到「持有优先第一页」
       React.useEffect(() => { viewMemo.sort = sort; }, [sort]);
@@ -3362,8 +3394,8 @@ window.__ModuleLoader__.load({
         const el = next ? rowEls.current[next] : null;
         if (el && typeof el.focus === "function") el.focus();
         // 整表都在窗口里滚：焦点移出视野时把它带回来，否则按方向键会「按了没反应」。
-        // block:"nearest" 只在真的要滚时才滚，不会每次都把表顶跳回第一行。
-        if (el && typeof el.scrollIntoView === "function") el.scrollIntoView({ block: "nearest" });
+        // 只滚竖向 —— 横向跟着动的话，行尾那几个按钮会把名称列挤出视野。
+        if (next) revealRow(next);
       };
 
       /** 点表头：同一列再点一次换方向；换列时按常识给初始方向 */

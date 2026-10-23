@@ -3248,7 +3248,15 @@ console.log('\n【价格提醒】命中判定与交易时段门禁\n');
     /tabIndex: q\.code === view\[0\]\?\.q\.code \? 0 : -1/.test(SRC), '');
   // 改成滚动窗口之后，方向键到边界不再翻页：接着在整表里移动，并把它滚进视野
   check('方向键移到边界时不翻页，改为滚进窗口',
-    !/viewPage \+ 1 < pageCount/.test(SRC) && /scrollIntoView\(\{ block: "nearest" \}\)/.test(SRC));
+    !/viewPage \+ 1 < pageCount/.test(SRC) && /if \(next\) revealRow\(next\);/.test(SRC));
+  // 真机上「点编辑后看不到左侧」的根因：scrollIntoView 会把横向也滚过去。
+  // 现在只改容器自己的 scrollTop，并且让出吸顶表头与贴底合计行。
+  // 行尾操作列要钉在右边：表格比左栏宽时，横向滚到别处也得点得到「保存 / 取消」
+  check('行尾操作列 sticky 在右边（横向滚动时也不跑掉）',
+    /\.skd-htbl thead th:last-child,\.skd-htbl tbody td:last-child,\.skd-htbl tfoot td:last-child\{[^}]*right:0/.test(css), '');
+  check('滚行只动竖向，不调用 scrollIntoView',
+    !/scrollIntoView\(/.test(SRC) && /box\.scrollTop \+= top - head/.test(SRC)
+    && /box\.scrollTop \+= bottom - \(br\.height - foot\)/.test(SRC));
 }
 
 // ---- 提醒扩展：涨跌幅 / 回本 / 行内触发标记 --------------------------------
