@@ -243,6 +243,20 @@ check('标签带方向、价位与改成的动作', /改做「/.test(lb) && /元
   // 替换层修不了,只能在提示词里禁:允许追加信息,不允许复述。
   // ID_RULE 只在「有编号可引」时附加，所以要拿拼好的提示词断言
   const pr2 = buildPrompt('【事实表】占位', { ids: new Set(['K.entry']) });
+  {
+    // 模型写「收盘跌破 INV.line」，替换前的正文以「跌破 」结尾（带空格）；
+    // 只判 $ 会漏掉，于是「跌破 跌破」照样出现。
+    const L4 = new Map([['INV.line', '跌破 76.28 元 → 改做「不建仓」']]);
+    const out4 = humanize('收盘跌破 INV.line，即改口。', L4);
+    {
+    // 真跑宿主抓到的：「本票近二十日却是跑赢的，跑赢 14.49 个百分点」
+    const L5 = new Map([['MKT.rs20', '跑赢 7.79 个百分点']]);
+    const out5 = humanize('本票近二十日反而是跑赢的，MKT.rs20', L5);
+    check('「跑赢的，」也要去重', !/跑赢的，\s*跑赢/.test(out5), out5);
+  }
+  check('动词后面有空格也要去重', !/跌破\s+跌破/.test(out4), out4);
+  }
+  check('提示词禁止把编号摞在括号里当注脚', pr2.includes('不要把编号摞在括号里当注脚'));
   check('提示词禁止引用后再复述',
     pr2.includes('不许再用白话说同一件事') && pr2.includes('不允许复述'),
     'ID_RULE 里那两条');
