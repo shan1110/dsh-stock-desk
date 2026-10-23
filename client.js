@@ -257,6 +257,7 @@ window.__ModuleLoader__.load({
       narrPathsT: "三种走法各怎么办",
       narrWhyT: "为什么",
       narrAdvT: "五问",
+      advWhy: "理由",
       narrGateHead: "报表层判定",
       narrDowngraded: "模型原本写得更乐观，已按报表层下调",
       // 卖点的脚注与买点分开：两者判的不是同一件事（「贵到不该买」不等于「公司变坏」）
@@ -948,6 +949,7 @@ window.__ModuleLoader__.load({
       narrPathsT: "What to do on each path",
       narrWhyT: "Why",
       narrAdvT: "Five questions",
+      advWhy: "Why",
       narrGateHead: "Statement-level gate",
       narrDowngraded: "model was more optimistic; lowered to match the statements",
       narrSellGateHead: "Business-level gate",
@@ -1656,6 +1658,18 @@ window.__ModuleLoader__.load({
 .skd-narr-sum { font-size: 13px; line-height: 1.6; margin-top: 2px; }
 .skd-narr-g { margin-top: 6px; }
 .skd-narr-gt { font-size: 11px; color: var(--dsw-alias-label-secondary); }
+/* 五问五格：答案占一行大字，理由折进 details（原型 440 行那一段的排法） */
+.skd-adv-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px 10px;margin:4px 0 6px}
+.skd-adv-cell{padding:6px 8px;border-radius:3px;background:var(--dsw-alias-bg-layer-1);
+  border:1px solid var(--dsw-alias-border-l1)}
+.skd-adv-cell .skd-adv-q{font-size:10.5px;letter-spacing:.06em;color:var(--skd-dim)}
+.skd-adv-cell .skd-adv-v{font-size:17px;line-height:1.25;margin:1px 0 2px}
+.skd-adv-why{font-size:11px}
+.skd-adv-why > summary{cursor:pointer;color:var(--skd-dim);list-style:none}
+.skd-adv-why > summary::-webkit-details-marker{display:none}
+.skd-adv-why > summary::before{content:"▸ ";font-size:9px}
+.skd-adv-why[open] > summary::before{content:"▾ "}
+.skd-adv-why p{margin:3px 0 0;line-height:1.5;color:var(--dsw-alias-label-primary)}
 .skd-narr-li { font-size: 11.5px; line-height: 1.55; color: var(--dsw-alias-label-primary); padding-left: 10px; position: relative; }
 .skd-narr-li::before { content: "·"; position: absolute; left: 2px; color: var(--dsw-alias-label-secondary); }
 /* 结论的代价那一段：它紧跟在摘要下面，是「同一件事的另一半」，所以加一条左边线把它压成附注 */
@@ -4542,11 +4556,14 @@ window.__ModuleLoader__.load({
                   // 让它看得出「这问没答」，比糊一句「综合来看」更像一个经理在回话
                   (n.advice ?? []).length ? h("div", { className: "skd-adv" },
                     h("div", { className: "skd-narr-gt" }, T("narrAdvT")),
-                    ...n.advice.map((a) => h("div", { className: "skd-adv-row", key: `a-${a.q}` },
-                      h("div", { className: "skd-adv-hd" },
-                        h("span", { className: "skd-adv-q" }, ADV_NAME(a.q)),
-                        h("span", { className: `skd-adv-v ${advTone(a.verdict)}` }, a.verdict)),
-                      h("div", { className: "skd-adv-t" }, a.text))),
+                    // 照原型改成格子：五个问题并排，答案一行够大，理由折进 details。
+                    // 原来每问是问 / 答 / 理由三段竖排，五问就是一屏文字 —— 结论反而不显眼
+                    h("div", { className: "skd-adv-grid", "data-adv-grid": String(n.advice.length) },
+                      ...n.advice.map((a) => h("div", { className: "skd-adv-cell", key: `a-${a.q}`, "data-adv-q": a.q },
+                        h("div", { className: "skd-adv-q" }, ADV_NAME(a.q)),
+                        h("div", { className: `skd-adv-v ${advTone(a.verdict)}` }, a.verdict),
+                        a.text ? h("details", { className: "skd-adv-why" },
+                          h("summary", null, T("advWhy")), h("p", null, a.text)) : null))),
                     // 「能不能买」的档位是代码按财报判的，不是模型说的 —— 用户看到「不行」时
                     // 需要知道这是谁判的。模型原写得更乐观时已被下调，也必须说出来，
                     // 否则读起来像是模型自己前后矛盾。

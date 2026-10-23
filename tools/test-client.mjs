@@ -3817,6 +3817,13 @@ console.log('\n【价格提醒】命中判定与交易时段门禁\n');
               const n5 = m5.all((n) => n.props?.['data-oc'] !== undefined).length;
               check('十次结果块渲染出来并带 5-3-2', n5 === 1 && body5.includes('5-3-2'), String(n5));
   // 四种做法与止损对照也照原型补了两张图（用户要求「照原型干」）
+  // 五问照原型改成五格：答案一行大字，理由折进 details
+  check('五问是格子，每格一问、答案与折叠理由分开',
+    /"data-adv-grid"/.test(SRC) && /skd-adv-cell/.test(SRC) && /skd-adv-why/.test(SRC), '');
+  check('五格是 auto-fit，窄了自动落一列',
+    /skd-adv-grid\{display:grid;grid-template-columns:repeat\(auto-fit/.test(SRC), '');
+  check('旧的竖排三段（skd-adv-row / skd-adv-t）已不再渲染',
+    !/className: "skd-adv-row"/.test(SRC) && !/className: "skd-adv-t"/.test(SRC), '');
   check('四种做法有双向柱：中线 + 左亏右赚 + 期望列',
     /"data-opt-x": t\.rows\.length/.test(SRC) && /skd-opt-x-zero/.test(SRC)
     && /skd-opt-x-up/.test(SRC) && /skd-opt-x-down/.test(SRC), '');

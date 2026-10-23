@@ -233,6 +233,18 @@ body{margin:0;padding:16px;background:var(--dsw-alias-bg-l2);font:13px/1.6 -appl
 .skd-narr-sum { font-size: 13px; line-height: 1.6; margin-top: 2px; }
 .skd-narr-g { margin-top: 6px; }
 .skd-narr-gt { font-size: 11px; color: var(--dsw-alias-label-secondary); }
+/* 五问五格：答案占一行大字，理由折进 details（原型 440 行那一段的排法） */
+.skd-adv-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px 10px;margin:4px 0 6px}
+.skd-adv-cell{padding:6px 8px;border-radius:3px;background:var(--dsw-alias-bg-layer-1);
+  border:1px solid var(--dsw-alias-border-l1)}
+.skd-adv-cell .skd-adv-q{font-size:10.5px;letter-spacing:.06em;color:var(--skd-dim)}
+.skd-adv-cell .skd-adv-v{font-size:17px;line-height:1.25;margin:1px 0 2px}
+.skd-adv-why{font-size:11px}
+.skd-adv-why > summary{cursor:pointer;color:var(--skd-dim);list-style:none}
+.skd-adv-why > summary::-webkit-details-marker{display:none}
+.skd-adv-why > summary::before{content:"▸ ";font-size:9px}
+.skd-adv-why[open] > summary::before{content:"▾ "}
+.skd-adv-why p{margin:3px 0 0;line-height:1.5;color:var(--dsw-alias-label-primary)}
 .skd-narr-li { font-size: 11.5px; line-height: 1.55; color: var(--dsw-alias-label-primary); padding-left: 10px; position: relative; }
 .skd-narr-li::before { content: "·"; position: absolute; left: 2px; color: var(--dsw-alias-label-secondary); }
 /* 结论的代价那一段：它紧跟在摘要下面，是「同一件事的另一半」，所以加一条左边线把它压成附注 */
