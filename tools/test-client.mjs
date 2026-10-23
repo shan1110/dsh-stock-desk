@@ -283,6 +283,7 @@ const { quoteDate, todayKey, nextRefreshSec, RefreshMeter, applyDraftEdit, Quote
   rowEditDraft, mergeEditDraft,
   pnlOf, sortQuotes, PAGE_SIZE, dir,
   alertHit, alertsAllowed,
+  alertWatch,
   BreadthBar, LimitGrid, BoardGrid, BoardDrill, Kline, klineChart, minuteChart, chartPick, chartYTicks, CH,
   DEFAULT_BARS, MIN_BARS, ZOOM_STEP, zoomWindow, panWindow,
   desk, DeskPage, DeskButton, Pill, SettingsTab, Settings, pillFlag, clampPillPos, sectorHint,
@@ -2874,6 +2875,66 @@ console.log('\n【价格提醒】命中判定与交易时段门禁\n');
   check('周末 / 节假日（服务器自报收盘）不弹', alertsAllowed({ id: 'closed', trading: false, origin: 'server' }) === false);
   check('session 缺失时按允许处理（宁可多提醒，也不静默关掉用户开着的功能）',
     alertsAllowed(undefined) === true && alertsAllowed(null) === true);
+
+  // 判定器本身：面板没打开也要判定。
+  // 用户的原话是「提醒只有我进入行情台才提醒吗？」—— 原来是，因为判定写在 DeskPage 的
+  // effect 里，那一页只有被打开时才挂载。现在判定在模块层，这里喂快照就够，不用挂组件。
+  {
+    const fired = [];
+    const had = globalThis.Notification;
+    const Fake = function (title, opts) { fired.push({ title, opts }); };
+    Fake.permission = "granted";
+    globalThis.Notification = Fake;
+    // 一份最小的 dashboard 快照
+    const snap = (at, price, trading = true) => ({
+      data: {
+        at,
+        session: { id: trading ? "morning" : "closed", trading },
+        config: { alerts: { sz000001: { low: 10 } }, positions: {} },
+        parts: { watchlist: { items: [
+          { code: "sz000001", name: "试样", fields: { price, prevClose: 10 } },
+        ] } },
+      },
+    });
+
+    alertWatch.reset();
+    alertWatch.feed(snap(1, 11));
+    check("没有穿越阈值时不弹", fired.length === 0, String(fired.length));
+    alertWatch.feed(snap(2, 9));
+    check("跌破低价时弹一条", fired.length === 1, String(fired.length));
+    check("通知标题带票名与「跌破低价」",
+      String(fired[0]?.title ?? "").includes("试样") && String(fired[0]?.title ?? "").includes("跌破低价"),
+      String(fired[0]?.title ?? ""));
+    check("通知带 tag，同一只票同一类穿越不会堆一屏",
+      String(fired[0]?.opts?.tag ?? "").includes("sz000001"), String(fired[0]?.opts?.tag ?? ""));
+    alertWatch.feed(snap(3, 9));
+    check("停在阈值下方不重复弹", fired.length === 1, String(fired.length));
+    alertWatch.feed(snap(3, 9));
+    check("同一份快照只判一次（at 没变就不再判）", fired.length === 1, String(fired.length));
+    alertWatch.reset();
+    alertWatch.feed(snap(4, 9, false));
+    check("收盘后不弹", fired.length === 1, String(fired.length));
+    alertWatch.feed(snap(5, 8));
+    check("收盘后跳过时也不写记忆：开盘第一次仍会弹", fired.length === 2, String(fired.length));
+
+    // 权限没给就一条都不弹
+    alertWatch.reset();
+    Fake.permission = "default";
+    alertWatch.feed(snap(6, 7));
+    check("通知权限没给时不弹", fired.length === 2, String(fired.length));
+
+    globalThis.Notification = had;
+    if (had === undefined) delete globalThis.Notification;
+    alertWatch.reset();
+  }
+
+  // 结构上的三条：判定不再住在行情台那一页里
+  check("判定器不在 DeskPage 里（没有 alertMemo 那个 ref）", !/alertMemo/.test(SRC), "");
+  check("药丸也挂了提醒 hook（面板关着也判定）",
+    /function Pill\(\) \{[\s\S]{0,300}?useAlertWatch\(\);/.test(SRC), "");
+  check("整页也挂同一个 hook，两个都挂时引用计数只订阅一次",
+    (SRC.match(/useAlertWatch\(\);/g) ?? []).length === 2
+    && /if \(refs === 1\) unsub = desk\.subscribe\(evaluate\)/.test(SRC), "");
 
   // 卡头上那句提示：用户得能在界面上看到「只在交易时段」，不然会以为提醒坏了
   const barText = texts(MonitorBar({ pollSec: 10, onPoll: () => {}, notify: 'granted', onEnableNotify: () => {} })).join('|');

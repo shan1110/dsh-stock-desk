@@ -2023,6 +2023,102 @@ window.__ModuleLoader__.load({
     const desk = createDesk();
 
     /**
+     * 价格提醒的判定器。
+     *
+     * 为什么不能留在行情台面板里：它原本是 `DeskPage` 里的一个 effect，而 `DeskPage`
+     * 注册在 `main` 槽位，只有「行情台」那一页被打开时才挂载。面板一关 effect 就没了，
+     * 用户看到的现象就是「提醒只有进入行情台才提醒」—— 而药丸是常驻的（`shell.overlay`），
+     * 它一直在轮询行情，数据本身是活的，只是没人在判定。
+     *
+     * 所以判定搬到模块层：订阅 desk 快照，谁挂载谁负责启动，用引用计数保证
+     * 药丸与整页同时挂载时只订阅一次、只弹一次。记忆（上次状态）也住在这里，
+     * 不再跟着组件卸载一起丢 —— 丢了的话，重开面板时会把「几小时前的旧穿越」当成新的。
+     */
+    const alertWatch = (() => {
+      /** 上次判定的快照时刻：同一份快照只判定一次 */
+      let lastAt = null;
+      /** 每只票上一次的状态（low / high / pctUp / pctDown / back / null） */
+      const memo = {};
+      let refs = 0;
+      let unsub = null;
+
+      /**
+       * 判定一份快照并弹通知。
+       *
+       * 整个函数包在 try 里：通知这条链路无论怎么坏都不该影响行情渲染。
+       *
+       * @param {{data?: object}} snap desk 快照
+       */
+      function evaluate(snap) {
+        try {
+          if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
+          const d = snap?.data;
+          if (!d) return;
+          if (d.at === lastAt) return;
+          lastAt = d.at;
+          // 非交易时段整段跳过：不弹、也不更新记忆。收盘后价格不再变，
+          // 但「刚打开页面 / 刚加进自选」时记忆是空的，于是收盘价相对阈值的那一刻
+          // 会被判成一次穿越，弹出几小时前的旧提醒。
+          if (!alertsAllowed(d.session)) return;
+          const alerts = d.config?.alerts ?? {};
+          const positions = d.config?.positions ?? {};
+          for (const q of d.parts?.watchlist?.items ?? []) {
+            const a = alerts[q.code];
+            if (!a) continue;
+            const price = nOr(F(q).price);
+            if (price === null) continue;
+            const was = memo[q.code] ?? null;
+            // 涨跌幅与回本要用到昨收和成本价：不从别处再读一遍，直接用同一条报价与持仓
+            const now = alertHit(a, price, nOr(F(q).prevClose), nOr(positions[q.code]?.cost));
+            if (now && now !== was) {
+              try {
+                // 写成字面量 T("…") 而不是拼字符串：自检的「用了没声明」扫描只认字面量
+                const titles = {
+                  low: T("notifyTitleLow"), high: T("notifyTitleHigh"),
+                  pctUp: T("notifyTitleUp"), pctDown: T("notifyTitleDown"), back: T("notifyTitleBack"),
+                };
+                const title = titles[now] ?? T("notifyTitleHigh");
+                new Notification(`${q.name ?? q.code} ${title}`, {
+                  body: `${T("price")} ${num(price)}`,
+                  // tag 带上状态：同一只票同一类穿越只留一条，不会堆一屏
+                  tag: `stock-desk-${q.code}-${now}`,
+                });
+              } catch { /* 通知弹不出来不该影响行情显示 */ }
+            }
+            memo[q.code] = now;
+          }
+        } catch { /* 通知这条链路无论怎么坏都不该影响行情渲染 */ }
+      }
+
+      return {
+        /** 启动判定并订阅快照。返回取消函数（引用计数，最后一个取消时才真正退订） */
+        start() {
+          refs += 1;
+          if (refs === 1) unsub = desk.subscribe(evaluate);
+          let done = false;
+          return () => {
+            if (done) return;
+            done = true;
+            refs -= 1;
+            if (refs === 0 && unsub) { unsub(); unsub = null; }
+          };
+        },
+        /** 自检用：直接喂一份快照，不依赖轮询与浏览器权限 */
+        feed: evaluate,
+        /** 自检用：清掉记忆，让同一份快照可以再判一次 */
+        reset() {
+          lastAt = null;
+          for (const k of Object.keys(memo)) delete memo[k];
+        },
+      };
+    })();
+
+    /** 任何常驻组件都可以挂这一下：提醒的判定不该依赖某一个页面是否打开 */
+    function useAlertWatch() {
+      React.useEffect(() => alertWatch.start(), []);
+    }
+
+    /**
      * 药丸的显示/隐藏。存在浏览器本地，不进配置文件（它属于「这台机器的界面状态」）。
      *
      * 做成一个能订阅的小 store，而不是让每个组件自己去读 localStorage：
@@ -6964,49 +7060,13 @@ window.__ModuleLoader__.load({
       };
 
       /**
-       * 价格监控：只在「跨过阈值的那一刻」弹通知。
+       * 价格监控的判定搬到了模块层（alertWatch）。
        *
-       * 为什么不每轮都弹：价格停在阈值下方时，10 秒一轮会一直弹，用户第一件事就是关掉通知。
-       * 所以记住每只票上一次的状态（low / high / null），只有状态变了才弹。
-       * 状态放 ref 而不是 state：它不该触发重渲染，也不该被快照覆盖。
+       * 为什么不在这一页里做：这一页只有「行情台」被打开时才挂载，关了就不判定 ——
+       * 用户看到的现象是「提醒只有进入行情台才提醒」。判定搬走后，这里只负责
+       * 让判定器活着（药丸也会挂同一下 hook，所以面板关着也在判定）。
        */
-      const alertMemo = React.useRef({});
-      React.useEffect(() => {
-        // 整个 effect 再包一层：effect 里抛出的异常会冒到错误边界，
-        // 在浏览器里表现为整块面板消失。行情显示绝不该因为通知失败而消失。
-        try {
-        if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
-        // 非交易时段整段跳过：不弹、也不更新记忆。
-        // 收盘后价格不再变，但「页面刚打开 / 刚加进自选」时记忆是空的，
-        // 于是收盘价相对阈值的那一刻会被判成一次穿越，弹出几小时前的旧提醒。
-        if (!alertsAllowed(session)) return;
-        const alerts = cur?.alerts ?? {};
-        for (const q of parts.watchlist?.items ?? []) {
-          const a = alerts[q.code];
-          if (!a) continue;
-          const price = nOr(F(q).price);
-          if (price === null) continue;
-          const was = alertMemo.current[q.code] ?? null;
-          // 涨跌幅与回本要用到昨收和成本价：不从别处再读一遍，直接用同一条报价与持仓
-          const now = alertHit(a, price, nOr(F(q).prevClose), nOr(cur?.positions?.[q.code]?.cost));
-          if (now && now !== was) {
-            try {
-              // 写成字面量 T("…") 而不是拼字符串：自检的「用了没声明」扫描只认字面量
-              const titles = {
-                low: T("notifyTitleLow"), high: T("notifyTitleHigh"),
-                pctUp: T("notifyTitleUp"), pctDown: T("notifyTitleDown"), back: T("notifyTitleBack"),
-              };
-              const title = titles[now] ?? T("notifyTitleHigh");
-              new Notification(`${q.name ?? q.code} ${title}`, {
-                body: `${T("price")} ${num(price)}`,
-                tag: `stock-desk-${q.code}-${now}`,
-              });
-            } catch { /* 通知弹不出来不该影响行情显示 */ }
-          }
-          alertMemo.current[q.code] = now;
-        }
-        } catch { /* 通知这条链路无论怎么坏都不该影响行情渲染 */ }
-      }, [data?.at]);
+      useAlertWatch();
       const scheme = cur?.ui?.colorScheme ?? "auto";
       const density = cur?.ui?.density ?? "comfortable";
 
@@ -7568,6 +7628,11 @@ window.__ModuleLoader__.load({
 
     function Pill() {
       const { data } = useDesk();
+      /**
+       * 药丸是常驻的（注册在 shell.overlay），所以提醒判定挂在这里 ——
+       * 面板关着、药丸被隐藏（返回 null）时组件仍然挂载，hook 照常生效。
+       */
+      useAlertWatch();
       const [pos, setPos] = React.useState(() => {
         try {
           const raw = window.localStorage.getItem("stock-desk.pill");
@@ -7812,6 +7877,9 @@ window.__ModuleLoader__.load({
         // 价格提醒的两个纯函数：命中判定与「这个交易阶段要不要弹」。
         // 后者是为了让「收盘后不再提醒」能机器判定 —— 它埋在 effect 里时只能靠等收盘去点。
         alertHit, alertsAllowed,
+        // 提醒判定器本身：喂一份假快照就能验「面板没打开时也判定」，
+        // 挂在组件里的话只能靠人开着两个界面去等
+        alertWatch,
         // 涨跌配色只有一个入口：颜色错必然是某个元素绕过了它
         dir,
         positionRows, rangeRatio, orderRatio, cashText, money,
