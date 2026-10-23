@@ -198,7 +198,23 @@ check('标签带方向、价位与改成的动作', /改做「/.test(lb) && /元
     check('多出来的右括号也去掉', fixParens(stray) === '这一档没有（样本够）多出来的括号', fixParens(stray));
     check('本来就配平的不动', fixParens('好（样本 5 次）') === '好（样本 5 次）');
   }
-  check('标签里嵌着别的编号时也能换干净', !/\b[A-Z][A-Z0-9]*\.[A-Za-z0-9]+\b/.test(out) && /135\.9 元/.test(out), out);
+  {
+    // 真跑宿主（重启后）抓到的两处：
+    // ① 标签「1363.35 元 · 买回触发价（收盘站上这条且放量；R.hi60）」在括号内的「；」被切开，
+    //    留下半个括号，修完变「买回触发价收盘站上这条且放量」；
+    // ② 模型写「收盘跌破 K.entry」，标签本身以「跌破」开头，替换后「跌破 跌破」。
+    const L3 = new Map([
+      ['K.entry', '1363.35 元 · 买回触发价（收盘站上这条且放量；R.hi60）'],
+      ['R.hi60', '1363.35 元 · 近六十个交易日的最高价'],
+      ['K.stop', '44.43 元 · 止损位'],
+    ]);
+    const out3 = humanize('收盘跌破 K.entry 就减，跌破 K.stop 就清', L3);
+    check('括注里嵌编号时整段去掉，不留半句', !out3.includes('收盘站上这条且放量') && !out3.includes('（'), out3);
+    check('不会出现「跌破 跌破」', !/跌破\s*跌破/.test(out3), out3);
+  }
+  // 现在的口径：嵌着编号的括注整段去掉（而不是再把里层编号换成短句），
+  // 所以这里断言「编号不漏、括注不留、价格还在」
+  check('标签里嵌着别的编号时也能换干净', !/\b[A-Z][A-Z0-9]*\.[A-Za-z0-9]+\b/.test(out) && /128\.88 元/.test(out) && !out.includes('（'), out);
   }
   check('humanize 能把它换掉', !/INV\.line/.test(humanize('看 INV.line', idLabels(A10))));
     check('没有改口条件时不放行', !allowedIds(A4).has('INV.line'));
