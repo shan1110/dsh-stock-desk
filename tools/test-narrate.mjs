@@ -106,9 +106,9 @@ check('提示词要求线与触发条件必须带数', SYSTEM_PROMPT.includes('K
     const withDisc = { ...A4, decision: { ...D, sizing: SZ } };
     check('有折扣时放行 DEC.sizeWhy', allowedIds(withDisc).has('DEC.sizeWhy'));
     const lb = idLabels(withDisc).get('DEC.sizeWhy') ?? '';
-    check('折扣标签写明比例、样本数、折后与折前', /0\.75 倍/.test(lb) && /17 次样本/.test(lb) && /15\.5%/.test(lb) && /20\.6%/.test(lb), lb);
+    check('折扣标签写明比例、样本数、折后与折前', /0\.75 倍/.test(lb) && /17 次/.test(lb) && /15\.5%/.test(lb) && /20\.6%/.test(lb), lb);
     const capped = idLabels({ ...A4, decision: { ...D, sizing: { ...SZ, regimeScale: 0.5, regimeRatio: 0.09, regimeCapped: true, maxPositionPct: 8, basePositionPct: 16 } } }).get('DEC.sizeWhy') ?? '';
-    check('撞下限时标签报实测比例', /0\.09 倍/.test(capped) && /按 0\.5 倍缩/.test(capped), capped);
+    check('撞下限时标签报实测比例与折后折前', /0\.09 倍/.test(capped) && /原 16%/.test(capped), capped);
     check('折扣为 1 时不放行 DEC.sizeWhy',
       !allowedIds({ ...A4, decision: { ...D, sizing: { ...SZ, regimeScale: 1, maxPositionPct: 20.6 } } }).has('DEC.sizeWhy'));
     check('没有 sizing 字段时不放行（老快照兼容）',
@@ -125,7 +125,7 @@ check('提示词要求线与触发条件必须带数', SYSTEM_PROMPT.includes('K
     check('有一致预期时放行 DEC.consensus', allowedIds(A7).has('DEC.consensus'));
     const lb = idLabels(A7).get('DEC.consensus') ?? '';
     check('标签写明基准与家数', /最近一次预期/.test(lb) && /29 家/.test(lb), lb.slice(0, 50));
-    check('负向时说明「降成试仓、不否决买入」', /降成试仓/.test(lb) && /不否决买入/.test(lb), lb.slice(40, 100));
+    check('负向时说明「降成试仓、不否决」', /降成试仓/.test(lb) && /不否决/.test(lb), lb);
     const C2 = { ...C, gapPct: 36 };
     const lb2 = idLabels({ ...A4, decision: { ...D, consensus: C2 } }).get('DEC.consensus') ?? '';
     check('正向时明说「不改结论」', /不改结论/.test(lb2), lb2.slice(40, 100));
@@ -180,7 +180,9 @@ check('提示词要求线与触发条件必须带数', SYSTEM_PROMPT.includes('K
     check('有改口条件时放行 INV.line', allowedIds(A10).has('INV.line'));
     const lb = idLabels(A10).get('INV.line') ?? '';
     check('标签带方向、价位与改成什么动作', /跌破 7\.69 元/.test(lb) && /不建仓/.test(lb), lb.slice(0, 60));
-    check('标签带上「为什么它能改动作」', /前提就不成立/.test(lb), lb.slice(60, 120));
+    // 标签改成「方向 + 价 + 改成什么动作」之后，那句理由留在事实表里（INV.line 那一行）；
+// 这里断言的是它在正文里能独立成句：有方向、有价、有动作
+check('标签带方向、价位与改成的动作', /改做「/.test(lb) && /元/.test(lb), lb);
     check('humanize 能把它换掉', !/INV\.line/.test(humanize('看 INV.line', idLabels(A10))));
     check('没有改口条件时不放行', !allowedIds(A4).has('INV.line'));
     check('提示词要求只说一条、不许当观察项', SYSTEM_PROMPT.includes('INV.line') && SYSTEM_PROMPT.includes('不许再加第二个条件'));
@@ -209,8 +211,9 @@ check('提示词要求线与触发条件必须带数', SYSTEM_PROMPT.includes('K
     check('四种做法各自放行（OP.hold / OP.add / OP.trim / OP.exit）',
       ['hold', 'add', 'trim', 'exit'].every((k3) => ids12.has('OP.' + k3)));
     const lb3 = idLabels(A12).get("OP.add") ?? "";
-    check('标签带「先到上方 / 先到下方 / 期望」三个数',
-      /先到上方 \+\d/.test(lb3) && /先到下方 -\d/.test(lb3) && /期望 /.test(lb3), lb3);
+    // 两边的金额在事实表里逐项印着（OP 那几行），标签只留「期望 + 股数」；
+    // 一行标签 113 字时，模型把它嵌进句子中间读不通
+    check('标签带期望与股数', /期望 -?\d/.test(lb3) && /\d+ 股/.test(lb3), lb3);
     check("没有对比表时不放行 OP.*", ![...allowedIds(A4)].some((x) => x.startsWith("OP.")));
     check("提示词禁止自己拿股数再乘一遍", SYSTEM_PROMPT.includes("OP.hold") && SYSTEM_PROMPT.includes("不许自己拿股数再乘一遍"));
   }
@@ -244,8 +247,8 @@ check('提示词要求线与触发条件必须带数', SYSTEM_PROMPT.includes('K
     const ids14 = allowedIds(A14);
     check("账本的编号都放行", bb.items.every((x) => ids14.has(x.key)), bb.items.map((x) => x.key).join(","));
     const lb4 = idLabels(A14);
-    check("标签写清这一条站哪边", /^支持：/.test(lb4.get("BB.edge")) && /^反对：/.test(lb4.get("BB.ev")), lb4.get("BB.ev"));
-    check("判不了的那条也照实标", /^判不了：/.test(lb4.get("BB.risk")), lb4.get("BB.risk"));
+    check("标签写清这一条站哪边", /（支持）$/.test(lb4.get("BB.edge") ?? '') && /（反对）$/.test(lb4.get("BB.ev") ?? ''), lb4.get("BB.ev"));
+    check("判不了的那条也照实标", /（判不了）$/.test(lb4.get("BB.risk") ?? ''), lb4.get("BB.risk"));
     check("没有账本时不放行 BB.*", ![...allowedIds(A4)].some((x) => x.startsWith("BB.")));
     check("提示词禁止只挑支持的那几条讲", SYSTEM_PROMPT.includes("BB.edge") && SYSTEM_PROMPT.includes("不许只挑支持那几条讲"));
   }
@@ -351,7 +354,7 @@ check('提示词要求线与触发条件必须带数', SYSTEM_PROMPT.includes('K
 
   const lbl = idLabels(A4);
   check('DEC.action 渲染成带引号的动作词', lbl.get('DEC.action') === '「暂时不动手」', lbl.get('DEC.action'));
-  check('DEC.ev 渲染成「平均几 R，区间多少」', /平均.*个风险单位.*区间/.test(lbl.get('DEC.ev') ?? ''), lbl.get('DEC.ev'));
+  check('DEC.ev 渲染成「期望几 R，区间多少」', /期望 .*个风险单位（.*~/ .test(lbl.get('DEC.ev') ?? ''), lbl.get('DEC.ev'));
   check('SC.up 的标签带样本量与区间', /样本 77 次/.test(lbl.get('SC.up') ?? '') && /38% 到 60%/.test(lbl.get('SC.up') ?? ''),
     lbl.get('SC.up'));
   check('W.stop 渲染成价位', lbl.get('W.stop') === '7.69 元', lbl.get('W.stop'));
@@ -362,9 +365,10 @@ check('提示词要求线与触发条件必须带数', SYSTEM_PROMPT.includes('K
   // 否则「DEC.down 7.65 元，跌破就走」会和【我的持仓】的「已跌破止损位」打架
   const lblSyn = idLabels({ ...A4, decision: { ...D, down: { ...D.down, id: 'D.atr', price: 7.65, synthetic: true, pct: 4.85, distPct: -4.85 } } });
   check('临时尺度的 DEC.down 标签写清「不是你原本的止损位」',
-    /临时尺度/.test(lblSyn.get('DEC.down') ?? '') && !/跌破就走/.test(lblSyn.get('DEC.down') ?? ''),
+    /兜底/.test(lblSyn.get('DEC.down') ?? '') && /不是你原本的止损位/.test(lblSyn.get('DEC.down') ?? '')
+    && !/跌破就走/.test(lblSyn.get('DEC.down') ?? ''),
     lblSyn.get('DEC.down'));
-  check('真止损时 DEC.down 还是「跌破就走」', /跌破就走/.test(lbl.get('DEC.down') ?? ''), lbl.get('DEC.down'));
+  check('真止损时 DEC.down 标明这是下方止损', /下方止损/.test(lbl.get('DEC.down') ?? ''), lbl.get('DEC.down'));
 
   // 两条走法的正文能写出编号且不触发裸数字
   check('走法正文可以只写编号', checkText('先到 SC.up 的机会有 SC.up', ids4).ok);
@@ -1059,7 +1063,7 @@ check('提示词要求线与触发条件必须带数', SYSTEM_PROMPT.includes('K
   check("编号：持有期结论句放行", ids.has("HZ.line"), "");
   check("编号：阶梯每一档放行", ids.has("LD.now") && (ids.has("LD.S.atr1") || ids.has("LD.S.lo20")), [...ids].filter((x) => x.startsWith("LD")).join(","));
   const labels = idLabels(A);
-  check("标签：持有期那一行带自己的样本与下沿", /五天这一档/.test(labels.get("HZ.5") ?? "") && /408/.test(labels.get("HZ.5") ?? ""), labels.get("HZ.5"));
+  check("标签：持有期那一行带自己的样本与下沿", /五天档/.test(labels.get("HZ.5") ?? "") && /408/.test(labels.get("HZ.5") ?? ""), labels.get("HZ.5"));
   check("标签：阶梯那一行带赔率与区间下沿", /8\.04/.test(labels.get("LD.now") ?? "") && /0\.89:1/.test(labels.get("LD.now") ?? ""), labels.get("LD.now"));
 }
 
