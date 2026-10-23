@@ -2132,20 +2132,14 @@ check('详情面板与卡片边框之间留了横向间距（.skd-card-b 横向 
     // children 里第一个 span 才是名字，退一步直接取整棵子树的文字
     const rowText = () => m.all((n) => n.props?.className === 'skd-name skd-name-btn')
       .map((n) => texts(n).join(''));
-    check('一页只画 10 行（12 只被切开）', rowText().length === 10, String(rowText().length));
-    const pageText = () => texts(m.tree).join('|');
-    check('分页器显示 1 / 2 页', pageText().includes('1 / 2 页'), pageText().slice(-120));
-    const btnByText = (label) => m.all((n) => n.props?.type === 'button'
-      && texts(n).join('') === label)[0];
-    check('第一页的「上一页」是禁用的', btnByText('上一页')?.props?.disabled === true, '');
-    check('第一页的「下一页」可点', btnByText('下一页')?.props?.disabled === false, '');
-
-    await m.click(btnByText('下一页'));
-    check('第二页只剩 2 行', rowText().length === 2, String(rowText().length));
-    check('第二页画的是第 11、12 只',
-      rowText().join('|').includes('股票11') && rowText().join('|').includes('股票12'),
-      rowText().join('|'));
-    check('第二页的「下一页」变成禁用', btnByText('下一页')?.props?.disabled === true, '');
+    // 用户原话：「自选翻页是不是不应该做成左右翻页？能不能做成上下滑动的？给一个固定的窗口大小」
+    // 所以判据从「一页几行」变成三件事：整表渲染、没有分页器、外层是固定高度的滚动窗口。
+    check('12 只全部渲染，不再按 10 条切页', rowText().length === 12, String(rowText().length));
+    check('自选表里没有分页器了', m.all((n) => n.props?.className === 'skd-pager').length === 0,
+      String(m.all((n) => n.props?.className === 'skd-pager').length));
+    const wrap = m.all((n) => String(n.props?.className ?? '').includes('skd-htblwrap'))[0];
+    check('外层是固定高度的滚动窗口（skd-htblwrap）', Boolean(wrap), String(wrap?.props?.className));
+    check('窗口上挂了 ref，点表头排序后能滚回顶部', Boolean(wrap?.props?.ref), String(wrap?.props?.ref));
 
     // 点表头排序：第一次点按常识给方向（数字列降序）
     const thOf = (key) => m.all((n) => n.props?.['data-key'] === key)[0];
@@ -2155,8 +2149,6 @@ check('详情面板与卡片边框之间留了横向间距（.skd-card-b 横向 
       (rowText()[0] ?? '').includes('股票12'), rowText()[0]);
     check('排序列的表头标出方向（▼）', texts(thOf('changePct')).join('').includes('▼'),
       texts(thOf('changePct')).join(''));
-    // 换排序要回第一页：第 2 页装的是另一批票，而此刻想看的是排最前的那几只
-    check('换排序后回到第一页，不会停在刚才那一页', rowText().length === 10, String(rowText().length));
     await m.click(thOf('changePct'));
     check('再点一次同一个表头：翻成升序',
       (rowText()[0] ?? '').includes('股票01'), rowText()[0]);
@@ -2165,12 +2157,11 @@ check('详情面板与卡片边框之间留了横向间距（.skd-card-b 横向 
     // 名称列的初次方向是升序：字符串列默认从 A 排到 Z 才符合直觉
     await m.click(thOf('name'));
     check('名称列第一次点按升序（股票01 在前）', (rowText()[0] ?? '').includes('股票01'), rowText()[0]);
-    check('排序与翻页同时生效：排序后仍是 10 行', rowText().length === 10, String(rowText().length));
+    check('排序后仍是 12 行（滚动窗口不切页）', rowText().length === 12, String(rowText().length));
     check('遍历没踩回边（attachRefs 的 ref.current 不会把 walk 带死）', m.cycleCount() === 0,
       String(m.cycleCount()));
 
-    // 编辑态：改到一半按了排序，那一行不能被翻到别的页去 ——
-    // 「保存 / 取消」跟着消失的话，草稿还在内存里却没有入口提交
+    // 编辑态：那一行必须在窗口里，因为「保存 / 取消」挂在它上面
     const m2 = await globalThis.__mountLive(entry, 'QuoteTable', {
       list: twelve, watch: true, onPick: () => {},
       config: { positions: {}, alerts: {} },
@@ -2180,12 +2171,10 @@ check('详情面板与卡片边框之间留了横向间距（.skd-card-b 横向 
     const rows2 = () => m2.all((n) => n.props?.className === 'skd-name skd-name-btn')
       .map((n) => texts(n).join(''));
     const p2 = () => texts(m2.tree).join('|');
-    check('编辑中的那一行自动翻到它所在的那一页', rows2().join('|').includes('股票11'), rows2().join('|'));
-    check('编辑态下页码跟着那一行走（2 / 2 页）', p2().includes('2 / 2 页'), p2().slice(-80));
-    check('编辑态下「上一页 / 下一页」都禁用（点了也不会动，别做成假按钮）',
+    check('编辑中的那一行整表里就有（不再被翻页藏起来）', rows2().join('|').includes('股票11'), rows2().join('|'));
+    check('编辑态下没有「上一页 / 下一页」这种假按钮',
       m2.all((n) => n.props?.type === 'button'
-        && ['上一页', '下一页'].includes(texts(n).join(''))).every((n) => n.props?.disabled === true),
-      '');
+        && ['上一页', '下一页'].includes(texts(n).join(''))).length === 0, '');
     check('编辑态下「保存 / 取消」就在视野里', p2().includes('保存') && p2().includes('取消'), '');
   } else {
     console.log('  SKIP  排序与翻页的交互用例（没有 mountLive 运行时）');
@@ -2838,8 +2827,8 @@ if (globalThis.__mountLive) {
     `viewMemo=${/const viewMemo = \{/.test(SRC)}`);
   const seeded = ['tab', 'sel', 'focusAna', 'idxPeek', 'sort', 'watchPage', 'klinePeriod']
     .filter((k) => new RegExp(`React\\.useState\\(viewMemo\\.${k}\\)`).test(SRC));
-  check('标签页/选中的票/分析展开/指数展开/排序/翻页/K线周期 七项都从 viewMemo 起步',
-    seeded.length === 7, `起步项：${seeded.join(',') || '无'}`);
+  check('标签页/选中的票/分析展开/指数展开/排序/K线周期 六项都从 viewMemo 起步',
+    seeded.length === 6, `起步项：${seeded.join(',') || '无'}`);
   check('滚动位置在 onScroll 里实时记（.skd-page 自己就是滚动容器，卸载时已经读不到它）',
     /onScroll: \(e\) => \{ viewMemo\.scrollTop = e\.currentTarget\.scrollTop; \}/.test(SRC));
   check('滚动还原连试几帧（只设一次会停在顶部）',
@@ -3257,7 +3246,9 @@ console.log('\n【价格提醒】命中判定与交易时段门禁\n');
   check('表格接了方向键处理', /onKeyDown: onTableKeyDown/.test(SRC) && /"data-kbd": "1"/.test(SRC));
   check('行是 roving tabindex：整表只有一个 Tab 停靠点',
     /tabIndex: q\.code === view\[0\]\?\.q\.code \? 0 : -1/.test(SRC), '');
-  check('只在页尾按 ↓ 才翻页，不是每次都翻', /viewPage \+ 1 < pageCount/.test(SRC));
+  // 改成滚动窗口之后，方向键到边界不再翻页：接着在整表里移动，并把它滚进视野
+  check('方向键移到边界时不翻页，改为滚进窗口',
+    !/viewPage \+ 1 < pageCount/.test(SRC) && /scrollIntoView\(\{ block: "nearest" \}\)/.test(SRC));
 }
 
 // ---- 提醒扩展：涨跌幅 / 回本 / 行内触发标记 --------------------------------

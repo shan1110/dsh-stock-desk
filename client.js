@@ -39,7 +39,7 @@ window.__ModuleLoader__.load({
      */
     const viewMemo = {
       tab: "board", sel: null, focusAna: null, idxPeek: null, scrollTop: 0,
-      sort: { key: "held", dir: "desc" }, watchPage: 0, klinePeriod: "min",
+      sort: { key: "held", dir: "desc" }, klinePeriod: "min",
     };
 
     //#region 语言包
@@ -1361,6 +1361,15 @@ window.__ModuleLoader__.load({
 /* 换手/成交额换成三条均价后自选表变宽了：窄窗口下横向滚动，
    而不是让最右边那列「编辑」被挤出可视区、点不到 */
 .skd-tblwrap{overflow-x:auto}
+    /* 自选表：固定高度的窗口，表格在里面上下滚 —— 不再「左右翻页」。
+       高度按 10 行算（行 28px × 10 + 表头 26px + 合计 30px），矮屏用 58vh 兜住：
+       既不会把整页撑长，也不会在笔记本上半屏就看不着合计。 */
+    .skd-htblwrap{max-height:min(340px,58vh);overflow:auto;overscroll-behavior:contain}
+    /* 表头吸顶、合计行贴底：滚动时这两个参照物不能跟着跑，否则滚到第 20 行
+       就不知道自己在看哪一列、也算不了总账 */
+    .skd-htblwrap thead th{position:sticky;top:0;z-index:2;background:var(--dsw-alias-bg-layer-1);
+      box-shadow:inset 0 -1px 0 var(--dsw-alias-border-l2)}
+    .skd-htblwrap tfoot td{position:sticky;bottom:0;z-index:2}
 /* 表头可点排序。按钮长在 th 里，去掉边框背景只留文字，
    否则每个表头都会变成一个方框，比表头本身还显眼 */
 .skd-th-sort{appearance:none;border:0;background:none;padding:0;margin:0;font:inherit;
@@ -3197,7 +3206,6 @@ window.__ModuleLoader__.load({
        * 所以这个默认值不会把表打乱成随机次序。
        */
       const [sort, setSort] = React.useState(viewMemo.sort);
-      const [page, setPage] = React.useState(viewMemo.watchPage);
       // 「已清仓」的二次确认状态：记着哪一行正在问，4 秒没确认就自己收回
       const [clearAsk, setClearAsk] = React.useState(null);
       /**
@@ -3207,13 +3215,22 @@ window.__ModuleLoader__.load({
        * 想从表格走到下面的按钮要按 10 次 Tab。
        */
       const rowEls = React.useRef({});
+      /** 固定高度滚动窗口的容器：点表头排序后要把它滚回顶部 */
+      const tblRef = React.useRef(null);
       React.useEffect(() => {
         if (!clearAsk) return undefined;
         const timer = setTimeout(() => setClearAsk(null), 4000);
         return () => clearTimeout(timer);
       }, [clearAsk]);
+      // 编辑中的那一行要滚进窗口：整表渲染后它可能在视口外，而「保存 / 取消」
+      // 就挂在这一行上 —— 看不见等于草稿没地方提交。
+      React.useEffect(() => {
+        if (!editingCode) return;
+        const el = rowEls.current[editingCode];
+        if (el && typeof el.scrollIntoView === "function") el.scrollIntoView({ block: "nearest" });
+      }, [editingCode]);
       // 排序与翻页也要接上：用户按涨幅排好、翻到第三页，切去会话再回来不该回到「持有优先第一页」
-      React.useEffect(() => { viewMemo.sort = sort; viewMemo.watchPage = page; }, [sort, page]);
+      React.useEffect(() => { viewMemo.sort = sort; }, [sort]);
       /**
        * 周/月均价是后补的：日均价在实时报价里现成，这两个得按日 K 算，
        * 一次请求最多 50 只，所以整张自选表一次取完，翻页不用重取。
@@ -3315,9 +3332,9 @@ window.__ModuleLoader__.load({
         ? totRows.reduce((a, r) => a + r[k], 0) : null);
       const tot = { todayPnl: sumOf("todayPnl"), holdPnl: sumOf("holdPnl"), mv: sumOf("mv") };
       const pnlCls = (v) => "skd-num" + (v === null ? "" : v > 0 ? " skd-up" : v < 0 ? " skd-down" : "");
-      const pageCount = Math.max(1, Math.ceil(sorted.length / PAGE_SIZE));
-      // 翻到第 2 页后又删掉几只，页码可能越界 —— 夹一下而不是报错
-      const safePage = Math.min(page, pageCount - 1);
+      // 不再分页：整张表一次画完，外层窗口固定高度、上下滚动（见 CSS 的 .skd-htblwrap）。
+      // 原来 10 条一页要左右翻，用户的原话是「不应该做成左右翻页」——
+      // 他比对的是表格本身该滚动，而不是像书一样翻页。
       /**
        * 编辑中的那一行必须留在视野里。
        *
@@ -3326,8 +3343,7 @@ window.__ModuleLoader__.load({
        * 用户只能刷新页面、白填一遍。
        */
       const editIdx = editingCode ? sorted.findIndex((it) => it.q.code === editingCode) : -1;
-      const viewPage = editIdx >= 0 ? Math.floor(editIdx / PAGE_SIZE) : safePage;
-      const view = sorted.slice(viewPage * PAGE_SIZE, viewPage * PAGE_SIZE + PAGE_SIZE);
+      const view = sorted;
       /**
        * 方向键在行间移动焦点，Home / End 跳到本页首尾；到页尾再按 ↓ 翻页。
        *
@@ -3342,17 +3358,12 @@ window.__ModuleLoader__.load({
         e.preventDefault?.();
         const cur = codes.find((c) => rowEls.current[c] === e.target
           || rowEls.current[c]?.contains?.(e.target)) ?? null;
-        if (e.key === "ArrowDown" && cur === codes[codes.length - 1] && viewPage + 1 < pageCount) {
-          setPage(viewPage + 1);
-          return;
-        }
-        if (e.key === "ArrowUp" && cur === codes[0] && viewPage > 0) {
-          setPage(viewPage - 1);
-          return;
-        }
         const next = nextRowCode(codes, cur, e.key);
         const el = next ? rowEls.current[next] : null;
         if (el && typeof el.focus === "function") el.focus();
+        // 整表都在窗口里滚：焦点移出视野时把它带回来，否则按方向键会「按了没反应」。
+        // block:"nearest" 只在真的要滚时才滚，不会每次都把表顶跳回第一行。
+        if (el && typeof el.scrollIntoView === "function") el.scrollIntoView({ block: "nearest" });
       };
 
       /** 点表头：同一列再点一次换方向；换列时按常识给初始方向 */
@@ -3360,9 +3371,9 @@ window.__ModuleLoader__.load({
         setSort((s) => (s.key === key
           ? { key, dir: s.dir === "asc" ? "desc" : "asc" }
           : { key, dir: key === "name" ? "asc" : "desc" }));
-        // 换了排序就回第一页：第 2 页原来装的是「第 11-20 只」，
-        // 排完序它装的是另一批票，而用户此刻想看的是排在最前面的那几只
-        setPage(0);
+        // 换了排序把窗口滚回顶部：用户点表头就是想看「排在最前面的是谁」，
+        // 停在刚才滚到的位置会让他以为排序没生效。
+        if (tblRef.current && typeof tblRef.current.scrollTo === "function") tblRef.current.scrollTo({ top: 0 });
       };
 
       /** 表头单元格。key 为空表示这列不参与排序（比如行尾的按钮列） */
@@ -3375,7 +3386,7 @@ window.__ModuleLoader__.load({
           }, label, sort.key === key ? (sort.dir === "asc" ? " ▲" : " ▼") : null)
           : label);
 
-      return h("div", { className: "skd-tblwrap" },
+      return h("div", { className: "skd-tblwrap skd-htblwrap", ref: tblRef },
         h("table", { className: "skd-tbl skd-htbl", onKeyDown: onTableKeyDown, "data-kbd": "1" },
           h("thead", null, h("tr", null,
             // 表头是「名称」不是「自选」：这一列列的是股票名字，而卡片本身已经叫自选了，
@@ -3579,23 +3590,8 @@ window.__ModuleLoader__.load({
             h("td", { className: pnlCls(tot.holdPnl) }, money(tot.holdPnl)),
             h("td", null), h("td", null), h("td", null)))
           : null),
-        // 分页：10 条一页。只在一页装不下时出现，不占无谓的版面
-        sorted.length > PAGE_SIZE
-          ? h("div", { className: "skd-pager" },
-            h("button", {
-              className: "skd-btn", "data-xs": "1", type: "button",
-              // 编辑态下翻页按钮一律禁用：页面被钉在编辑行所在那一页，
-              // 点了也不会动 —— 那种「点了没反应」的按钮比禁用的更让人困惑
-              disabled: editingCode !== null || viewPage <= 0,
-              onClick: () => setPage(Math.max(0, viewPage - 1)),
-            }, T("pagePrev")),
-            h("span", { className: "skd-meta" }, `${viewPage + 1} / ${pageCount} ${T("pages")}`),
-            h("button", {
-              className: "skd-btn", "data-xs": "1", type: "button",
-              disabled: editingCode !== null || viewPage + 1 >= pageCount,
-              onClick: () => setPage(viewPage + 1),
-            }, T("pageNext")))
-          : null);
+        // 不再有分页器：窗口固定高度、表格自己在里面上下滚（见 .skd-htblwrap）
+      );
     }
 
     /** 腾讯的 time 是 "20261019142003" 这种紧凑串，直接显示不好读 */
