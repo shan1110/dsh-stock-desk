@@ -2768,13 +2768,14 @@ if (globalThis.__mountLive) {
         const ti = JSON.stringify(mi.tree);
         check('盘中：给出「今天这根还没走完」的提醒', ti.includes('还没走完'));
         check('盘中：说清量比会偏低、结论以收盘为准', ti.includes('量比按已成交量算') && ti.includes('收盘后为准'));
-        check('盘中：提醒不改变「现在不该加」的结论', ti.includes('现在不该加'));
+        // 卡片标题从「能不能加仓」改成「今天该做什么」，徽标也改成动作 + 份量
+    check('盘中：提醒不改变「今天先不加」的结论', ti.includes('今天：先不加'));
       } finally { globalThis.fetch = realFetch2; }
     }
 
     const m1 = await globalThis.__mountLive(entry, 'CanAdd', { code: 'sz002739', autoOpen: false });
     const t1 = txt(m1);
-    check('能不能加仓：默认给结论（现在不该加）', t1.includes('现在不该加'));
+    check('今天该做什么：默认给动作（先不加）', t1.includes('今天：先不加'));
     check('能不能加仓：默认把「今天命中什么」翻成人话', t1.includes('缩量回踩') && t1.includes('贴着 20 日均线'));
     check('能不能加仓：默认给一句「为什么」，带样本数与对比',
       t1.includes('出现过') && t1.includes('83') && t1.includes('47%'));
@@ -3486,12 +3487,12 @@ console.log('\n【价格提醒】命中判定与交易时段门禁\n');
   check('分析栏是独立卡片，带 data-ana-pane', clsOf(pane).includes('skd-ana-pane')
     && pane.props?.['data-ana-pane'] === QUOTE_STOCK.code, clsOf(pane));
   const paneTxt = texts(pane).join('|');
-  check('分析栏标题写「能不能加仓」，并带上这只票的名字',
-    paneTxt.includes('能不能加仓') && paneTxt.includes('贵州茅台'), paneTxt.slice(0, 80));
+  check('分析栏标题写「今天该做什么」，并带上这只票的名字',
+    paneTxt.includes('今天该做什么') && paneTxt.includes('贵州茅台'), paneTxt.slice(0, 80));
   // BlockBoundary 是 class 组件，自检的 walk 不展开组件，这里直接看元素结构
   const paneJson = JSON.stringify(pane);
   check('分析栏里挂的是按票的分析块（带 code，且单独包了错误边界）',
-    paneJson.includes('"label":"能不能加仓"') && paneJson.includes('"autoOpen":true')
+    paneJson.includes('"label":"今天该做什么"') && paneJson.includes('"autoOpen":true')
     && paneJson.includes(QUOTE_STOCK.code), paneJson.slice(0, 160));
 
   check('DeskPage 用三栏：分析只在 focusAna 命中当前票时出现',
@@ -3816,7 +3817,9 @@ console.log('\n【价格提醒】命中判定与交易时段门禁\n');
               const rows8 = m8.all((n) => n.props?.["data-bb"] !== undefined).map((n) => n.props["data-bb"]);
               check("账本三行都渲染", rows8.join(",") === "BB.edge,BB.ev,BB.risk", rows8.join(","));
               const body8 = JSON.stringify(m8.tree);
-              check("三种标记都出现", body8.includes("支持") && body8.includes("反对") && body8.includes("判不了"), "");
+              // 「判不了」拆成两种说法：样本不够 / 这次没查
+  check("三种标记都出现（支持 / 反对 / 样本不够）",
+    body8.includes("支持") && body8.includes("反对") && body8.includes("样本不够"), body8.slice(0, 200));
               check("汇总句点破条数不代表结论", body8.includes("条数不代表结论") || body8.includes("分量不同"), "");
             } finally { globalThis.fetch = old8; }
           // 持有体验：三行都在

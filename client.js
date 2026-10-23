@@ -202,15 +202,24 @@ window.__ModuleLoader__.load({
       anaConfirmPaid: "付费分析要向今日投资取一次数：约 {n} 次额度（≈¥0.14）。这只票今天还没有缓存，取完当天再点就是 0。",
       anaConfirmYes: "继续（扣 {n} 次额度）",
       anaConfirmFree: "改用免费分析",
-      anaTitle: "能不能加仓",
+      // 用户原话：「能不能加仓感觉这个标题太局限，应该展示今天的操作」——
+      // 这张卡片给的是「今天做什么」（减仓 / 持有 / 加仓 + 多少），加仓只是其中一种
+      anaTitle: "今天该做什么",
       anaLoading: "正在算…",
       anaNarratingWait: "数字已经算好了，正在让模型逐条解读…已等 {n} 秒（最大思考档通常一两分钟）",
       anaShowNumbersEarly: "先看数字（模型回来再补文字）",
       anaFail: "算不出来",
       anaShort: "历史太短，算不出形态频率（至少要 30 根日线）",
       anaIndexNote: "指数不能买卖：这一屏只给位置与形态，不给买卖动作，也没有止损位",
-      anaYesAdd: "现在可以加",
-      anaNoAdd: "现在不该加",
+      anaActExit: "今天：清仓（全部走）",
+      anaActTrim: "今天：减一半（先卖 1/2）",
+      anaActHold: "今天：拿着不动",
+      anaActWait: "今天：先不动（等）",
+      anaActNoAdd: "今天：先不加（门槛没凑齐）",
+      anaActAdd: "今天：可加一档",
+      anaActBuild: "今天：可试仓",
+      anaT1Badge: "今天买的，明天才能卖",
+      hintT1: "A 股 T+1：今天买入的股份今天不能卖。这个动作要等明天开盘再做，不是取消",
       anaGates: "四条门槛",
       anaWhere: "位置",
       anaColWhat: "形态",
@@ -394,7 +403,8 @@ window.__ModuleLoader__.load({
       bbBull: "支持",
       bbFlat: "中性",
       bbBear: "反对",
-      bbUnk: "判不了",
+      bbUnk: "样本不够",
+      bbNoData: "这次没查",
       bbNote: "支持 {a} 条、反对 {b} 条 —— 条数不代表结论，分量不同：公告与财务是门，其余是参考",
       opTitle: "四种做法放在一起",
       opOdds: "概率",
@@ -855,13 +865,22 @@ window.__ModuleLoader__.load({
       anaConfirmPaid: "Paid analysis fetches from Investoday once: about {n} credits (≈¥0.14). Nothing cached for this stock today; later clicks that day are 0.",
       anaConfirmYes: "Continue ({n} credits)",
       anaConfirmFree: "Switch to free analysis",
-      anaTitle: "Can I add here",
+      anaTitle: "What to do today",
       anaLoading: "Calculating…",
       anaNarratingWait: "Numbers are ready; the model is reading this screen… {n}s elapsed (max thinking usually takes 1-2 minutes)",
       anaShowNumbersEarly: "Show the numbers now (model text follows)",
       anaFail: "Cannot compute",
       anaShort: "History too short for pattern frequencies (needs 30 daily bars)",
       anaIndexNote: "An index cannot be traded: this pane only gives position and pattern, no buy/sell action and no stop",
+      anaActExit: "Today: exit all",
+      anaActTrim: "Today: trim half",
+      anaActHold: "Today: hold",
+      anaActWait: "Today: wait",
+      anaActNoAdd: "Today: do not add (gates not met)",
+      anaActAdd: "Today: can add one step",
+      anaActBuild: "Today: can open a trial",
+      anaT1Badge: "Bought today — sellable tomorrow",
+      hintT1: "A-share T+1: shares bought today cannot be sold today. Do this at tomorrow's open; it is not cancelled",
       anaYesAdd: "You can add now",
       anaNoAdd: "Do not add now",
       anaGates: "Four gates",
@@ -1046,7 +1065,8 @@ window.__ModuleLoader__.load({
       bbBull: "For",
       bbFlat: "Neutral",
       bbBear: "Against",
-      bbUnk: "Unknown",
+      bbUnk: "Not enough samples",
+      bbNoData: "Not checked",
       bbNote: "{a} for, {b} against — counts do not decide anything: the filing and financials are gates, the rest is context",
       opTitle: "Four ways side by side",
       opOdds: "Odds",
@@ -1609,6 +1629,23 @@ window.__ModuleLoader__.load({
 /* 「不行」「清仓」是答案里最重的一档，不能和「数据不够」一样只是一块淡灰 —— 以前就这样，越重的结论越看不见 */
 .skd-adv-v-no { color: var(--dsw-alias-state-error-primary); border-color: var(--dsw-alias-state-error-primary); }
 .skd-adv-v-muted { opacity: .75; }
+/* 一句话：整屏的入口，用户原话「应该更加清晰，可以加点边框呀、颜色」。
+   它原来只是几行灰字，和下面的明细混在一起 —— 加了左边一道竖条与浅底，
+   扫一眼就能认出「这是结论」，不必先读字 */
+.skd-brief { border: 1px solid var(--dsw-alias-border-l1); border-left: 3px solid var(--dsw-alias-brand-primary);
+  border-radius: 6px; background: var(--dsw-alias-bg-layer-2); padding: 8px 10px; margin-bottom: 10px; }
+.skd-brief .skd-d-gt { font-size: 12px; font-weight: 600; color: var(--dsw-alias-label-primary); }
+/* 每句一行，句前一个小圆点：句子之间是并列的，不是段落 */
+.skd-brief-l { position: relative; padding-left: 10px; line-height: 1.55; }
+.skd-brief-l::before { content: ""; position: absolute; left: 2px; top: .62em; width: 4px; height: 4px;
+  border-radius: 50%; background: var(--dsw-alias-label-secondary); }
+/* T+1 那一句要能一眼撞上：它是「这条动作今天做不了」的提醒 */
+.skd-brief-l[data-br="BR.t1"] { color: var(--dsw-alias-state-warn-primary); font-weight: 600; }
+.skd-brief-l[data-br="BR.t1"]::before { background: var(--dsw-alias-state-warn-primary); }
+/* 动作徽标：减 / 清仓用红，可买可加用绿，持有等用默认色 */
+.skd-ana-bear { color: var(--dsw-alias-state-error-primary); border-color: var(--dsw-alias-state-error-primary); }
+.skd-ana-t1 { margin-left: 6px; font-size: 10px; font-weight: 400; padding: 0 4px; border-radius: 3px;
+  border: 1px solid var(--dsw-alias-state-warn-primary); color: var(--dsw-alias-state-warn-primary); }
 /* 个股诊断：四条「本股得分 vs 参照值」对照条。参照是一条竖线，填色条比它长就是高于参照 */
 .skd-dg-row { display: grid; grid-template-columns: 56px 1fr 84px 62px; gap: 6px; align-items: center; padding: 2px 0; }
 .skd-dg-k { font-size: 11px; color: var(--dsw-alias-label-secondary); }
@@ -4802,10 +4839,33 @@ window.__ModuleLoader__.load({
       const px = (v) => (Number.isFinite(v) ? v.toFixed(2) : "—");
 
       // ---- 第 1 层：结论 -----------------------------------------------------------------
-      const verdict = !d ? null
-        : ok
-          ? h("span", { className: "skd-ana-verdict skd-ana-pass" }, T("anaYesAdd"))
-          : h("span", { className: "skd-ana-verdict" }, T("anaNoAdd"));
+      /**
+       * 结论徽标：写「今天的动作 + 多少」。
+       *
+       * 原来只答一句「现在可以加 / 现在不该加」—— 用户原话是「太局限，应该展示今天的操作，
+       * 比如减仓、持有、加仓，减仓 x 层这种信息」。所以这里读 decision 的 side 分档给字。
+       *
+       * T+1 也在这里露一句：今天买的今天卖不了，徽标上不写就永远看不见。
+       */
+      const actWord = (() => {
+        const side = d?.decision?.stance?.side;
+        const key = d?.decision?.stance?.key;
+        // 没有结论（老接口 / 指数 / 样本不够）时退回「四条门槛」那一套：
+        // 这张卡片本来就叫「能不能加仓」，门槛没凑齐时说一句「先不加」也不矛盾
+        if (!side) return ok ? { text: T("anaActAdd"), cls: "skd-ana-pass" } : { text: T("anaActNoAdd"), cls: "" };
+        if (side === "exit") return { text: T("anaActExit"), cls: "skd-ana-bear" };
+        if (side === "trim") return { text: T("anaActTrim"), cls: "skd-ana-bear" };
+        if (side === "add") return { text: T("anaActAdd"), cls: "skd-ana-pass" };
+        if (side === "build" || side === "build-trial") return { text: T("anaActBuild"), cls: "skd-ana-pass" };
+        if (side === "wait" || key === "wait-sample") return { text: T("anaActWait"), cls: "" };
+        return { text: T("anaActHold"), cls: "" };
+      })();
+      const verdict = !d || !actWord ? null
+        : h("span", { className: `skd-ana-verdict ${actWord.cls}`, "data-verdict-act": d.decision?.stance?.side },
+          actWord.text,
+          d.decision?.t1?.blocked
+            ? h("span", { className: "skd-ana-t1", title: T("hintT1") }, T("anaT1Badge"))
+            : null);
 
       /** 一行「标签 + 值」。整块统一用它对栅格，比一堆散文好扫 —— 用户就是提这个 */
       const kv = (label, value, cls, key) => h("div", { className: "skd-ana-kv", key: key ?? label },
@@ -5095,8 +5155,12 @@ window.__ModuleLoader__.load({
         const bb = d?.balance;
         if (!bb?.items?.length) return null;
         const line = (it) => h("div", { className: "skd-meta skd-bb-row", "data-bb": it.key },
+          // 「判不了」拆成两种：样本不够（算不了）、这次没查（没数据）。
+          // 用户问过「什么东西判不了？」—— 一屏三个「判不了」，其实原因各不相同
           h("span", { className: "skd-bb-mark " + (it.state !== "ok" || it.side === "flat" ? "skd-dim" : it.side === "bull" ? "skd-up" : "skd-down") },
-            it.state === "ok" ? (it.side === "bull" ? T("bbBull") : it.side === "flat" ? T("bbFlat") : T("bbBear")) : T("bbUnk")),
+            it.state === "ok"
+              ? (it.side === "bull" ? T("bbBull") : it.side === "flat" ? T("bbFlat") : T("bbBear"))
+              : (it.unk === "data" ? T("bbNoData") : T("bbUnk"))),
           h("span", { className: "skd-bb-txt" }, it.text));
         return h("div", { className: "skd-ana-sec skd-bb", "data-bb-n": `${bb.bull}-${bb.bear}` },
           h("div", { className: "skd-d-gt" }, T("bbTitle")),

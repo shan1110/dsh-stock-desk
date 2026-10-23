@@ -315,6 +315,43 @@ console.log('\n【11】总装：规则顺序与大盘分档只降不升');
   check('K 线太少时直接返回 null', buildDecision({ candles: trend(10, 1), close: 10, atr: 0.1, levels, exit: {}, hold: {}, plan: {} }) === null);
 }
 
+
+console.log('\n【10.5】T+1：今天买的今天卖不了，结论里必须写出来');
+{
+  const candles = trend(300, 0.3);
+  const close = candles.at(-1).close;
+  const levels = {
+    close, items: [{ id: "R.ma20", price: close * 1.04, personal: false }],
+    resistance: [{ id: "R.ma20", price: close * 1.04, personal: false }], support: [],
+  };
+  /** 造一份「持有 + 该减」的输入：hold.state=trim 直接命中移动止盈那条规则 */
+  const mk = (position, today) => buildDecision({
+    candles, close, atr: close * 0.01, levels,
+    exit: { stop: close * 0.96, stopId: "S.lo20" },
+    hold: { state: "trim" }, plan: { ok: false }, position, limit: {}, today,
+  });
+  const notToday = mk({ held: true, todayBuy: "2020-01-02" }, "2026-10-22");
+  check("不是今天买的：t1 为 null（不拦）", notToday.stance.side === "trim" && notToday.t1 === null,
+    `${notToday.stance.side}/${notToday.t1?.blocked}`);
+  const today = mk({ held: true, todayBuy: "2026-10-22" }, "2026-10-22");
+  check("今天买的：t1.blocked 标出来", today.t1?.blocked === true && today.t1.boughtAt === "2026-10-22",
+    JSON.stringify(today.t1));
+  check("动作不变：该减还是减（不是改成持有）", today.stance.side === "trim" && today.stance.key === "trim-trail",
+    `${today.stance.side}/${today.stance.key}`);
+  check("备注里写清今天卖不了、明天做", /T\+1/.test(today.stance.note) && /明天/.test(today.stance.note),
+    today.stance.note);
+  const legacy = mk({ held: true, todayBuy: true }, "2026-10-22");
+  check("老数据里 todayBuy=true 也认（否则老配置的今天就漏掉了）", legacy.t1?.blocked === true,
+    JSON.stringify(legacy.t1));
+  const noBuy = mk({ held: true }, "2026-10-22");
+  check("没标今天买：t1 为 null", noBuy.t1 === null, String(noBuy.t1));
+  const buyingToday = buildDecision({
+    candles, close, atr: close * 0.01, levels,
+    exit: { stop: close * 0.96, stopId: "S.lo20" }, hold: { state: "hold" }, plan: { ok: false },
+    position: { held: false }, limit: {}, today: "2026-10-22",
+  });
+  check("空仓时 T+1 不参与（没有可卖的东西）", buyingToday.t1 === null, String(buyingToday.t1));
+}
 console.log('\n【11】总装：大盘分档不足 MIN_REGIME_N 时不参与结论');
 {
   const candles = trend(300, 0.3);

@@ -25,6 +25,7 @@ const NEEDS_NET = new Set(['test-tools', 'test-baserates', 'test-indicators', 't
 const SUITES = [
   ['test-decision', '决策层'],
   ['test-narrate', '解读层'],
+  ['test-briefing', '一句话总起'],
   ['test-facts', '事实表'],
   ['test-analysis', '单股分析'],
   ['test-client', '界面'],
