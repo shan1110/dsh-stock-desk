@@ -214,6 +214,15 @@ check('标签带方向、价位与改成的动作', /改做「/.test(lb) && /元
   }
   // 现在的口径：嵌着编号的括注整段去掉（而不是再把里层编号换成短句），
   // 所以这里断言「编号不漏、括注不留、价格还在」
+  // 用户最初的抱怨之一是「分析没参考大盘」。原来大盘只以「弱档/中性档」这种历史分档出现,
+  // 今天涨跌多少、本票相对强弱一个数字都没进正文 —— 那三个编号算了却从没被引用过。
+  check('提示词要求把今天的大盘三个数写进正文',
+    SYSTEM_PROMPT.includes('MKT.chg') && SYSTEM_PROMPT.includes('MKT.rs20') && /没参考大盘/.test(SYSTEM_PROMPT),
+    (SYSTEM_PROMPT.match(/MKT\.(chg|pos60|rs20)/g) ?? []).join(','));
+  // 这两条写在 OUTPUT_SHAPE 里（按字段要求的形状），所以要拿拼好的提示词断言
+  const pr = buildPrompt('【事实表】占位', { ids: new Set(['MKT.chg', 'MKT.rs20']) });
+  check('五问的风险那一问要求引大盘的数', /写「趋势面」时必须引 MKT\.chg/.test(pr));
+  check('理由里要求分档与今天的数都要有', /分档（MS 组）与今天的数/.test(pr));
   check('标签里嵌着别的编号时也能换干净', !/\b[A-Z][A-Z0-9]*\.[A-Za-z0-9]+\b/.test(out) && /128\.88 元/.test(out) && !out.includes('（'), out);
   }
   check('humanize 能把它换掉', !/INV\.line/.test(humanize('看 INV.line', idLabels(A10))));
