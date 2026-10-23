@@ -4209,6 +4209,36 @@ console.log('\n【价格提醒】命中判定与交易时段门禁\n');
       const t3 = JSON.stringify(m3.tree);
       check('仓位行用的是折后数字（不是折前）', t3.includes('15.5%') && !t3.includes('20.6%'), '');
       check('仓位行标出「已按大盘缩」', t3.includes('已按大盘缩') && t3.includes('0.75'), '');
+      // 换持有期会不会整屏白一下：用户问过「切换这个会导致全白重新计算吗」。
+      // 服务端确实要按新档重算，但界面不该把已经看过的内容先撕掉 —— 保留旧数 + 一条提示
+      {
+        const realFetch = globalThis.fetch;
+        let release = null;
+        const gate = new Promise((r) => { release = r; });
+        let seen = 0; // 只数 /analysis 的调用次数：/iv-cost 也走 fetch，把它算进来会让第一次取数就挂住
+        globalThis.fetch = async (url) => {
+          if (String(url).includes('/analysis')) seen += 1;
+          if (seen > 1) await gate;
+          const payload = String(url).includes('/narrate')
+            ? { narration: { summary: '测试摘要' } }
+            : { ...MIN_ANA, decision: { ...DEC, sizing: { riskBudgetPct: 1, riskPct: 4.85, maxPositionPct: 15.5 } } };
+          return { ok: true, status: 200, json: async () => ({ ok: true, data: payload }) };
+        };
+        const mH = await globalThis.__mountLive(entry, 'CanAdd', { code: 'sz002739', autoOpen: true });
+        const hasDec = () => mH.all((n) => n.props?.['data-dec'] !== undefined).length;
+        check('换档前决策块在', hasDec() === 1, String(hasDec()));
+        await mH.click(mH.all((n) => n.props?.['data-hz'] === '20')[0]);
+        check('换档重算时不清屏（决策块还在）', hasDec() === 1, String(hasDec()));
+        check('换档时挂一条「正在重算」提示',
+          mH.all((n) => n.props?.['data-recalc'] === '1').length === 1, '');
+        check('提示里点名是哪一档', texts(mH.tree).join('|').includes('20 日这一档'), '');
+        release();
+        await new Promise((r) => setTimeout(r, 10));
+        await mH.flush();
+        check('重算回来后提示消失',
+          mH.all((n) => n.props?.['data-recalc'] === '1').length === 0, '');
+        globalThis.fetch = realFetch;
+      }
 
       // 三档持有期结论不一致时点出来；一致时不画（三个一样的词只是噪音）
       const HZ = [

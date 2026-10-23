@@ -206,6 +206,7 @@ window.__ModuleLoader__.load({
       // 这张卡片给的是「今天做什么」（减仓 / 持有 / 加仓 + 多少），加仓只是其中一种
       anaTitle: "今天该做什么",
       anaLoading: "正在算…",
+      anaRecalc: "正在按 {a} 日这一档重算，下面显示的还是上一档的数 —— 等它换过来再动手",
       anaNarratingWait: "数字已经算好了，正在让模型逐条解读…已等 {n} 秒（最大思考档通常一两分钟）",
       anaShowNumbersEarly: "先看数字（模型回来再补文字）",
       anaFail: "算不出来",
@@ -869,6 +870,7 @@ window.__ModuleLoader__.load({
       anaConfirmFree: "Switch to free analysis",
       anaTitle: "What to do today",
       anaLoading: "Calculating…",
+      anaRecalc: "Recomputing for the {a}-day window; the numbers below are still the previous window — wait for them to swap",
       anaNarratingWait: "Numbers are ready; the model is reading this screen… {n}s elapsed (max thinking usually takes 1-2 minutes)",
       anaShowNumbersEarly: "Show the numbers now (model text follows)",
       anaFail: "Cannot compute",
@@ -1569,6 +1571,8 @@ window.__ModuleLoader__.load({
 .skd-ana-confirm{border:1px solid var(--dsw-alias-brand-primary);border-radius:6px;
   padding:8px 10px;margin:8px 0;background:var(--dsw-alias-bg-layer-2)}
 .skd-ana-confirm-t{font-size:12px;line-height:1.6;margin-bottom:6px}
+/* 换档重算的提示：一条，不占一块，也不挡下面的数 */
+.skd-recalc{color:var(--dsw-alias-state-warn-primary)}
 .skd-ana-confirm-b{display:flex;gap:8px;flex-wrap:wrap}
 .skd-ana-t { font-weight: 600; }
 .skd-ana-verdict { font-size: 12px; color: var(--dsw-alias-state-error-primary); }
@@ -4763,6 +4767,8 @@ window.__ModuleLoader__.load({
 
     function CanAdd({ code, autoOpen, paid = true, onSwitchFree, narrKey = 0, onNarrConsumed }) {
       const [st, setSt] = React.useState({ loading: true, err: null, data: null });
+      /** 上一次取数算的是「哪只票 + 哪个付费档」：只有它没变，换持有期才可以沿用旧数 */
+      const lastTargetRef = React.useRef(null);
       // 三种走法那张图的两处交互状态放在这里而不是图内部：图是普通函数，
       // 好让测试直接调用它拿渲染结果（详见 scenarioChart 的注释）
       const [scHz, setScHz] = React.useState(null);
@@ -4798,13 +4804,26 @@ window.__ModuleLoader__.load({
         if (paid && cost === null) { setSt({ loading: true, err: null, data: null }); return undefined; }
         if (needConfirm) { setSt({ loading: false, err: null, data: null, needConfirm: true }); return undefined; }
         let alive = true;
-        setSt({ loading: true, err: null, data: null });
+        /**
+         * 换持有期（5 / 10 / 20 日）时保留上一档的数据。
+         *
+         * 原来这里无条件把 data 清成 null，于是点一下档位整屏变成「正在算…」——
+         * 用户原话「切换这个会导致全白重新计算吗」，他看到的就是这一下白屏。
+         * 服务端确实要按新档重算一遍（结论本身跟着档位变），但界面没必要把已经看过的
+         * 内容先撕掉：保留旧数 + 一条「正在按 20 日档重算」，重算回来再整体换掉。
+         *
+         * 只在「同一只票、同一档付费方式」时才保留 —— 换票还留着上一只的数是错的。
+         */
+        const sameTarget = lastTargetRef.current === `${code}|${paid}`;
+        lastTargetRef.current = `${code}|${paid}`;
+        setSt((prev) => ({ loading: true, err: null, data: sameTarget ? prev?.data ?? null : null }));
         // paid=0 走免费档：后端一行都不碰今日投资，0 额度
         // hz：用户选的那一档持有期。整份结论/仓位/金额都按它算，界面读的就是这一个数
         // （只在选了非默认档时才带；不带就是后端默认的 10 日）
         api(`/analysis?code=${encodeURIComponent(code)}&paid=${paid ? 1 : 0}${Number.isFinite(scHz) ? `&hz=${scHz}` : ""}`)
           .then((d) => { if (alive) setSt({ loading: false, err: null, data: d }); })
-          .catch((e) => { if (alive) setSt({ loading: false, err: e?.message ?? String(e), data: null }); });
+          // 重算失败也把旧数留着：屏幕上有上一档的数 + 一行错误，比整屏空白强
+          .catch((e) => { if (alive) setSt((prev) => ({ loading: false, err: e?.message ?? String(e), data: prev?.data ?? null })); });
         return () => { alive = false; };
       }, [code, paid, cost, needConfirm, scHz]);
       /**
@@ -5570,7 +5589,8 @@ window.__ModuleLoader__.load({
       const waitingModel = narr.phase === "loading" && !showEarly;
       const body = st.needConfirm
         ? confirmBar
-        : st.loading || waitingModel
+        // 有旧数时不再进加载态：换档重算期间继续显示上一档，顶上挂一条提示
+        : (st.loading && !d) || waitingModel
           ? h("div", null,
             h("div", { className: "skd-meta" },
               st.loading ? T("anaLoading") : fill(T("anaNarratingWait"), waited)),
@@ -5585,6 +5605,11 @@ window.__ModuleLoader__.load({
             : !d
               ? h("div", { className: "skd-meta" }, T("anaShort"))
               : h("div", null,
+                // 「正在重算」摆在最上面：下面的数还是上一档的，不说清就会被当成这一档的
+                st.loading
+                  ? h("div", { className: "skd-meta skd-recalc", "data-recalc": "1" },
+                    fill(T("anaRecalc"), String(scHz ?? "")))
+                  : null,
                 // 指数：没有买卖动作，先把这句说在最前面，否则下面的位置与形态
                 // 会被当成「能不能加仓」的依据（它们确实不是）
                 d.isIndex ? h("div", { className: "skd-meta skd-ana-idx", "data-idx": "1" }, T("anaIndexNote")) : null,
