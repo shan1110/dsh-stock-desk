@@ -3502,8 +3502,12 @@ console.log('\n【价格提醒】命中判定与交易时段门禁\n');
     !/selQ && focusAna === selQ\.code \? h\(AnalysisPane/.test(SRC), '');
   check('模态框挂在 overlay 槽位（那一层在侧边栏与输入框之上）',
     /id: NS, order: 30 \}, OverlayHost\)/.test(SRC), '');
-  check('模态框能按 Esc 关掉，也能点空白遮罩关',
-    /e\.key === 'Escape'/.test(SRC) && /skd-modal-bd['"], onClick/.test(SRC), '');
+  check('模态框能按 Esc 关掉', /e\.key === 'Escape'/.test(SRC), '');
+  // 蒙层点了不能关：这一屏要读完，手一抖点到空白就整块没了，重开还要重跑分析
+  check('点蒙层不关（蒙层上没有 onClick）',
+    /className: 'skd-modal-bd', 'data-modal-bd': '1'/.test(SRC) && !/skd-modal-bd['"], onClick/.test(SRC), '');
+  check('关闭仍有两个有意出口：右上角关闭键 + Esc',
+    /'data-modal-close': '1'/.test(SRC) && /e\.key === 'Escape'/.test(SRC), '');
   check('点另一只票会换掉模态框里的结论（不留上一只的）',
     /anaModal\.open\(code, paid !== false, nm\)/.test(SRC), '');
 

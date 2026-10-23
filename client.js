@@ -8243,7 +8243,10 @@ window.__ModuleLoader__.load({
       if (!st.open || !st.code) return null;
       const q = { code: st.code, name: st.name };
       return h('div', { className: 'skd-modal', 'data-ana-modal': st.code },
-        h('div', { className: 'skd-modal-bd', onClick: () => anaModal.close() }),
+        // 蒙层不接点击：这一屏要等你把结论读完，手一抖点到空白处就整块没了，
+        // 重开一次又要重跑一遍分析（付费档还要再花一次额度）。出口只留两个有意的动作：
+        // 右上角「关闭」与 Esc
+        h('div', { className: 'skd-modal-bd', 'data-modal-bd': '1' }),
         h('div', { className: 'skd-modal-panel', role: 'dialog', 'aria-modal': 'true' },
           h('div', { className: 'skd-modal-hd' },
             h('span', { className: 'skd-modal-t' }, `${st.name ?? ''} ${st.code}`.trim()),
