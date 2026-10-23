@@ -30,6 +30,8 @@ const argOf = (n, d) => {
 };
 const CODE = argOf('code', 'sz002739');
 const AS_JSON = args.includes('--json');
+// 可选：临时用一份刚抓下来的付费快照（行情仍从 lite 夹具取）
+const SNAPSHOT = argOf('snapshot', null);
 
 /** 找夹具：lite 里没有就找 tools/fixtures/<code>.json（带 paid 的那几份） */
 function fixtureOf(code) {
@@ -43,7 +45,9 @@ async function run(code, raw, { paid, held }) {
   const day = raw.day?.candles ?? raw.day ?? [];
   const week = raw.week?.candles ?? raw.week ?? [];
   const index = raw.index?.candles ?? raw.index ?? [];
-  const snap = raw.paid?.data ?? raw.paid ?? null;
+  const snap = SNAPSHOT
+    ? JSON.parse(readFileSync(SNAPSHOT, 'utf8'))
+    : (raw.paid?.data ?? raw.paid ?? null);
   const last = day.at(-1)?.close;
   const market = {
     async kline(c, o = {}) {
@@ -105,7 +109,7 @@ const verdictOf = (A) => {
 
 const raw = fixtureOf(CODE);
 if (!raw) { console.log(`没有 ${CODE} 的夹具。`); process.exit(2); }
-const hasPaid = Boolean(raw.paid?.data ?? raw.paid);
+const hasPaid = Boolean(SNAPSHOT ?? raw.paid?.data ?? raw.paid);
 if (!hasPaid) {
   console.log(`${CODE} 的夹具里没有付费快照，没法做免费/付费对照。`);
   console.log('带付费快照的夹具：sz002739（完整录制）、paid/sh601127（单日快照）。');

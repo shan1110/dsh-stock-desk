@@ -1,0 +1,431 @@
+{
+  "date": "2026-10-22",
+  "valuation": {
+    "date": "2026-10-22",
+    "name": "贵州茅台",
+    "pe": 20.24,
+    "pePct": 15.266666666666667,
+    "pb": 6.56,
+    "pbPct": 7.933333333333334,
+    "ps": 9.5142,
+    "peDeducted": 20.2566,
+    "divYield": 0.0395,
+    "mcap": 1648220090102.49,
+    "span": {
+      "from": "2020-08-12",
+      "to": "2026-10-22",
+      "n": 1500,
+      "all": 6100
+    }
+  },
+  "flow": {
+    "date": "2026-10-22",
+    "main1": 118113.7117,
+    "main5": 403160.8696,
+    "main20": 694003.2396999997,
+    "control": 0.5492,
+    "bidAsk": 8827.27,
+    "days": 20
+  },
+  "holders": {
+    "count": 296404,
+    "endDate": "2026-06-30",
+    "publishDate": "2026-08-15",
+    "source": "半年报",
+    "prevCount": 243159,
+    "prevEndDate": "2026-03-31",
+    "chgPct": 21.897194839590554
+  },
+  "reports": {
+    "n": 30,
+    "total": 313,
+    "institutions": 28,
+    "latest": {
+      "date": "2026-09-30",
+      "institution": "Jefferies",
+      "title": "Kweichow Moutai(600519.CH)3Q26 Preview:H…",
+      "rating": "BUY",
+      "ratingPrev": "BUY",
+      "target": 1780,
+      "targetPrev": 2100,
+      "epsT1": 66.3909,
+      "epsT1Prev": 72.6913,
+      "epsCutPct": -8.667337081603984,
+      "netProfitT1": 82994000000,
+      "peFwdT1": 18.9577,
+      "peFwdT2": 16.8065,
+      "peFwdT3": 15.4566
+    },
+    "targetMedian": 1654.679,
+    "targetMedianRecent": 1647.05,
+    "targetLow": 1422.399,
+    "targetHigh": 1780,
+    "targetN": 30,
+    "ratings": {
+      "BUY": 3,
+      "强烈推荐": 1,
+      "买入": 18,
+      "增持": 3,
+      "Buy": 3,
+      "中性（区间操作）": 1,
+      "优于大市": 1
+    },
+    "bear": []
+  },
+  "announcements": {
+    "n": 20,
+    "total": 594,
+    "risks": [],
+    "recent": [
+      {
+        "date": "2026-10-15",
+        "title": "大宗交易信息(沪)"
+      },
+      {
+        "date": "2026-10-15",
+        "title": "大宗交易信息(沪)"
+      },
+      {
+        "date": "2026-10-14",
+        "title": "大宗交易信息(沪)"
+      },
+      {
+        "date": "2026-10-14",
+        "title": "大宗交易信息(沪)"
+      }
+    ],
+    "riskCount": 0,
+    "supply": [],
+    "support": []
+  },
+  "margin": {
+    "date": "2026-10-22",
+    "balance": 16354584142,
+    "net": -273105517,
+    "net5": -252765056,
+    "net20": -770391131,
+    "chg1": -1.6424742258295477,
+    "chg5": -1.522007238910952,
+    "chg20": -4.49465707917133,
+    "shortVol": 208948,
+    "days": 21,
+    "from": "2026-09-16"
+  },
+  "dtBoard": {
+    "n": 2,
+    "days": 1,
+    "latest": {
+      "date": "2013-01-28",
+      "type": "日跌幅偏离值达7%",
+      "dev": -7.99,
+      "amount": 2857093000
+    },
+    "recent": [
+      {
+        "date": "2013-01-28",
+        "type": "日跌幅偏离值达7%",
+        "dev": -7.99
+      },
+      {
+        "date": "2013-01-28",
+        "type": "日跌幅偏离值达7%的前三只证券|前五只证券",
+        "dev": -7.99
+      }
+    ]
+  },
+  "sentiment": {
+    "n": 5,
+    "latest": {
+      "date": "2026-10-21",
+      "title": "食品饮料白酒板块出清见底 政策提振消费预期",
+      "score": 2.8,
+      "sentiment": 4,
+      "keyReason": "白酒中报出清，茅台价格稳定，发改委扩内需政策，中秋动销平淡，相对收益显现",
+      "opportunity": "业绩底清晰，确定性高：关注贵州茅台、迎驾贡酒、今世缘等基本面企稳品种，因中报风险释放集中，业绩底相对清晰。 政策催化，需求扩张：关注食品饮料板块，因发改委提出扩…",
+      "risk": "宏观经济不及预期：若宏观经济复苏乏力，可能影响消费信心，导致白酒动销持续低迷。 食品安全风险：食品行业面临潜在的食品安全问题，可能引发监管处罚或消费者信任危机。",
+      "relevance": 5
+    },
+    "avgScore": 2,
+    "pos": 4,
+    "neg": 1,
+    "scored": 5,
+    "from": "2026-10-19"
+  },
+  "diagnosis": {
+    "total": 83.6546,
+    "totalRef": 60.2753,
+    "items": [
+      {
+        "key": "fin",
+        "label": "财务面",
+        "score": 88.9211,
+        "ref": 60.0228,
+        "delta": 28.8983
+      },
+      {
+        "key": "tech",
+        "label": "技术面",
+        "score": 81.2861,
+        "ref": 58.3013,
+        "delta": 22.984800000000007
+      },
+      {
+        "key": "emotion",
+        "label": "情绪面",
+        "score": 72.5921,
+        "ref": 64.9811,
+        "delta": 7.611000000000004
+      },
+      {
+        "key": "ind",
+        "label": "赛道",
+        "score": 63.215,
+        "ref": 53.1033,
+        "delta": 10.111700000000006
+      }
+    ],
+    "best": {
+      "label": "财务面",
+      "delta": 28.8983
+    },
+    "worst": {
+      "label": "情绪面",
+      "delta": 7.611000000000004
+    },
+    "industry": {
+      "lv1": "食品饮料",
+      "lv2": "白酒Ⅱ",
+      "lv3": "白酒Ⅲ"
+    }
+  },
+  "basic": {
+    "name": "贵州茅台",
+    "board": "主板",
+    "listDate": "2001-08-27",
+    "sizeType": "大盘股",
+    "style": "混合型",
+    "growthStage": 3,
+    "sharesTotal": 1250081601,
+    "sharesFloat": 1250081601,
+    "marketCap": 1648220090102.49,
+    "marketCapFloat": 1648220090102.49,
+    "business": "茅台酒及系列酒的生产与销售;饮料、食品、包装材料的生产、销售;防伪技术开发、信息产业相关产品的研制、开发;酒店经营管理、住宿、餐饮、娱乐、洗浴及停车场管理服务;车辆运输、维修保养;",
+    "listStatus": "1"
+  },
+  "notices": {
+    "n": 2,
+    "hit": false,
+    "st": 1,
+    "listStatus": 1,
+    "lastChange": "2001-08-27",
+    "reason": "新上市",
+    "cancelDate": null
+  },
+  "fin": {
+    "valuation": {
+      "pe": 20.24,
+      "peRk": 50,
+      "peForecast": 18.5743,
+      "peForecastRk": 50,
+      "peg": 2.5968,
+      "pegRk": 22.2222,
+      "ps": 9.5142,
+      "psRk": 11.1111,
+      "pb": 6.56,
+      "pbRk": 94.4444,
+      "peDeducted": 20.2566,
+      "peDeductedRk": 50,
+      "pcf": 22.6064,
+      "pcfRk": 27.7778,
+      "evEbitda": 14.632,
+      "evEbitdaRk": 61.1111,
+      "evSales": 9.4763,
+      "evSalesRk": 16.6667,
+      "evEbit": 14.9349,
+      "evEbitRk": 44.4444,
+      "ptbv": 6.7919,
+      "ptbvRk": 5.5556,
+      "graham": 6.83434,
+      "grahamRk": 66.6667,
+      "ncav": 7.7102,
+      "ncavRk": 11.1111,
+      "score": 39.1304
+    },
+    "profit": {
+      "gross": 90.25,
+      "grossRk": 100,
+      "opMargin": 73.74,
+      "opMarginRk": 100,
+      "netMargin": 49.58,
+      "netMarginRk": 100,
+      "roe": 33.25,
+      "roeRk": 100,
+      "roa": 26.35,
+      "roaRk": 100,
+      "roic": 30.13,
+      "roicRk": 100,
+      "grahamCap": 56.53,
+      "icRoic": 31.03,
+      "score": 100
+    },
+    "growth": {
+      "rev3y": 9.56,
+      "rev3yRk": 94.4444,
+      "epsGrowth": 6,
+      "epsGrowthRk": 88.2353,
+      "revGrowth": 5.57,
+      "revGrowthRk": 82.3529,
+      "dps3y": 10.01,
+      "epsDed3y": 9.55,
+      "epsDed3yRk": 88.8889,
+      "fcf3y": 12.45,
+      "fcf3yRk": 83.3333,
+      "bvps3y": 7.51,
+      "bvps3yRk": 77.7778,
+      "score": 88.8889
+    },
+    "strength": {
+      "cashDebt": 89.29,
+      "cashDebtRk": 100,
+      "equityRatio": 81.3,
+      "equityRatioRk": 83.3333,
+      "intCover": 2485.5517,
+      "intCoverRk": 94.4444,
+      "fScore": 5,
+      "zScore": 21.6248,
+      "mScore": -3.7428,
+      "score": 94.4444
+    },
+    "tables": {
+      "income": {
+        "period": "2026-06-30",
+        "type": "I",
+        "fiscalPeriod": 6,
+        "revenue": 90703260964.48,
+        "costOfRevenue": 30946044878.08,
+        "operatingProfit": 61411291686.27,
+        "profitBeforeTax": 61438419177.29,
+        "netProfit": 46033330566.78,
+        "netProfitParent": 44516880421.86,
+        "netProfitMinority": 1516450144.92,
+        "epsBasic": 35.57
+      },
+      "prev": {
+        "period": "2026-03-31",
+        "type": "Q1",
+        "revenue": 53909252220.51,
+        "netProfit": 28153831489.89
+      },
+      "singleQuarter": {
+        "period": "2026-06-30",
+        "revenue": 36794008743.96999,
+        "netProfit": 17879499076.89,
+        "from": "2026-03-31"
+      },
+      "cash": {
+        "period": "2026-06-30",
+        "type": "I",
+        "cfo": 70690750119.06,
+        "cfi": 25640543520.6,
+        "cff": -37944297802.12,
+        "cashBegin": 126425609447.72,
+        "cashEnd": 184811095482.62,
+        "netIncrease": 58385486034.9,
+        "cashPaidDividendInterest": 35044145842.75
+      },
+      "balance": {
+        "period": "2026-06-30",
+        "type": "I",
+        "totalAssets": 309050784569.31,
+        "totalLiabilities": 46954432394.95,
+        "totalEquity": 262096352174.36,
+        "equityParent": 251253594419.5,
+        "cash": 53518798979.08,
+        "inventory": 61317208371.3,
+        "accountsReceivable": 570895.04,
+        "notesPayable": null,
+        "goodwill": null,
+        "retainedEarnings": 199683216816.2,
+        "shortTermBorrowing": null,
+        "longTermBorrowing": null
+      }
+    },
+    "peers": {
+      "f2030": {
+        "n": 19,
+        "value": 90.25,
+        "pos": 1,
+        "better": 0,
+        "worse": 18,
+        "ties": 0,
+        "dir": "越大越好",
+        "key": "f2030",
+        "label": "毛利率",
+        "industry": "白酒Ⅱ",
+        "industryCode": "340500"
+      }
+    }
+  },
+  "verdicts": [
+    {
+      "key": "roe",
+      "label": "净资产收益率",
+      "tone": "good",
+      "text": "33.3%，行业排名 100 分位（100 分是同行最好）"
+    },
+    {
+      "key": "netMargin",
+      "label": "净利率",
+      "tone": "good",
+      "text": "49.6%，行业 100 分位（每 100 元收入最后留下几元净利润）"
+    },
+    {
+      "key": "gross",
+      "label": "毛利率",
+      "tone": "neutral",
+      "text": "毛利率 90.3%，同行 19 家里排第 1"
+    },
+    {
+      "key": "growth",
+      "label": "增长",
+      "tone": "mid",
+      "text": "营收 5.6%、每股收益 6.0%"
+    },
+    {
+      "key": "cfo",
+      "label": "现金",
+      "tone": "good",
+      "text": "经营现金流 706.91 亿"
+    },
+    {
+      "key": "intCover",
+      "label": "利息保障",
+      "tone": "good",
+      "text": "利息保障倍数 2485.55（利润是利息的几倍；小于 2 说明还利息都吃力）"
+    },
+    {
+      "key": "z",
+      "label": "破产风险",
+      "tone": "good",
+      "text": "Z 分数 21.62（低于 1.81 属高风险区，高于 2.99 属安全区）"
+    },
+    {
+      "key": "debt",
+      "label": "负债率",
+      "tone": "good",
+      "text": "15.2%（总负债 ÷ 总资产；高于 70% 算杠杆偏高）"
+    }
+  ],
+  "financial": false,
+  "buyGate": {
+    "verdict": "可以",
+    "tone": "ok",
+    "codes": [],
+    "hits": [],
+    "hard": 0,
+    "note": "报表这一层没有拦住它的理由（这不等于价格会涨，技术面与位置另说）"
+  },
+  "inst": null,
+  "errors": {},
+  "quota": 73
+}

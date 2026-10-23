@@ -19,7 +19,7 @@
 
 import { readFileSync } from 'node:fs';
 import { collectAnalysis, INDEX_CODE } from '../lib/analysis.js';
-import { SYSTEM_PROMPT, allowedIds, idMenu } from '../lib/narrate.js';
+import { SYSTEM_PROMPT, allowedIds, idMenu, idLabels } from '../lib/narrate.js';
 
 const fixtures = ['sz002739', 'sh600519'];
 const JUDGMENT = ['DEC', 'SC', 'OP', 'BR', 'HZ', 'WT', 'RG', 'LD', 'PV', 'SD', 'PN', 'DIST', 'PB', 'AN', 'INV', 'OC', 'BB', 'SS', 'MS', 'HC'];
@@ -40,6 +40,8 @@ const storeFor = (positions) => ({
 
 let total = 0;
 const missingMenu = new Map();
+// 编进菜单却没有标签的编号：模型引用它时换不成文字，界面上会露出 `PD.note` 这种键名
+const noLabel = new Map();
 const seenGroups = new Set();
 
 for (const code of fixtures) {
@@ -54,6 +56,8 @@ for (const code of fixtures) {
     if (!r.ok) { console.log(`${code}/${label} 算不出来：${r.error}`); continue; }
     const all = allowedIds(r.data);
     const menu = idMenu(all).join('\n');
+    const labels = idLabels(r.data);
+    for (const id of all) if (!labels.has(id)) noLabel.set(id, (noLabel.get(id) ?? 0) + 1);
     for (const id of [...all].filter((x) => JUDGMENT.includes(x.split('.')[0]))) {
       total += 1;
       seenGroups.add(id.split('.')[0]);
@@ -70,6 +74,9 @@ console.log(`\n结论类编号共出现 ${total} 次，涉及 ${groups.length} �
 console.log(`  可用性（菜单）：${exampleIds.length ? `${exampleIds.length} 条没进菜单` : '全部进菜单'}`);
 if (exampleIds.length) for (const id of exampleIds) console.log(`    缺：${id}`);
 console.log(`  用法（规则）：${groups.length - noUsage.length} / ${groups.length} 类在提示词里有说明`);
+// 第三级：菜单里有、但换不成文字 —— 模型引用它，界面上就露出 `PD.note` 这种键名
+console.log(`  标签（idLabels 覆盖）：${noLabel.size ? `${noLabel.size} 个编号没有标签` : '菜单里每个编号都能换成文字'}`);
+if (noLabel.size) for (const id of [...noLabel.keys()].sort()) console.log(`    无标签：${id}`);
 if (noUsage.length) {
   console.log('    没有任何用法的类：');
   for (const g of noUsage) console.log(`      ${g}`);

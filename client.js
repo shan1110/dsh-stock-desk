@@ -3813,6 +3813,7 @@ window.__ModuleLoader__.load({
       等一下: "skd-adv-v-warn", 等回踩: "skd-adv-v-warn", 等放量确认: "skd-adv-v-warn",
       该卖: "skd-adv-v-warn", 分批减: "skd-adv-v-warn", 先减一半: "skd-adv-v-warn",
       资金面: "skd-adv-v-warn", 公告面: "skd-adv-v-warn", 估值面: "skd-adv-v-warn", 财务面: "skd-adv-v-warn",
+  趋势面: "skd-adv-v-warn",
       // 最重的一档单独一个色：它说的是「别做」或「走掉」，不是「再等等」。
       // 以前这两个词不在表里，于是落到默认的淡灰上 —— 越重的结论越看不见
       不行: "skd-adv-v-no", 清仓: "skd-adv-v-no",
