@@ -240,6 +240,8 @@ window.__ModuleLoader__.load({
       narrRetry: "重新生成",
       narrRefetch: "重新取数",
       narrRefetchHint: "忽略今日已经缓存的取数结果，重新向数据商取一次（约 73 次额度，≈¥0.21），并重新生成解读。数据看着不对时再用。",
+      narrPaidNote: "下面这段不是付费数据，是你本机的模型写的解读：它读的事实表里有付费那几节，但这段文字本身不扣今日投资的额度"
+        + "（额度只花在取数上，一次 73 次）。程序算的结论在上面，模型只负责把它讲成人话。",
       narrFreeNote: "这一档是免费分析：只用了本站行情与历史统计，没有买估值、机构预期、资金、公告、财务体检，也没有那只票相对参照的四维得分。所以「贵不贵」「机构怎么看」「有没有雷」这类问题会答「数据不够」—— 想要答案，点「付费分析」。",
       narrLoading: "正在生成…（十几秒）",
       narrNoModel: "当前 profile 没有配置默认模型，无法生成",
@@ -908,6 +910,8 @@ window.__ModuleLoader__.load({
       narrRetry: "Regenerate",
       narrRefetch: "Refetch data",
       narrRefetchHint: "Ignore today's cached data, fetch once more from the vendor (about 49 quota, ≈¥0.14), and regenerate the note. Use it only when the numbers look wrong.",
+      narrPaidNote: "The text below is not paid data — it is written by your local model. It reads the paid sections in the facts table, "
+        + "but this text does not consume investoday credits (only data fetching does, 73 per run). The code-computed verdict is above.",
       narrFreeNote: "Free mode: only local quotes and historical statistics. Valuation, consensus, flows, filings and financial checks were not purchased, so questions like \"is it expensive\", \"what do institutions think\" or \"any accounting red flags\" will answer \"not enough data\". Use Paid analysis for those.",
       narrLoading: "Generating… (about ten seconds)",
       narrNoModel: "No default model is configured in this profile",
@@ -4479,6 +4483,10 @@ window.__ModuleLoader__.load({
           btn),
         // 免费档在按钮旁边直说一句：这一屏为什么这么多「数据不够」
         !paid ? h("div", { className: "skd-meta skd-narr-free" }, T("narrFreeNote")) : null,
+        // 付费档里为什么要说这一句：用户看到「付费档」旁边挂着一块「模型解读」，
+        // 第一反应是「我不是付过钱了吗，怎么还是模型的话」。说清两笔账是分开的：
+        // 额度只花在取数据（73 次），这段文字花的是本机模型的 token，不扣额度
+        paid ? h("div", { className: "skd-meta skd-narr-paid", "data-narr-paid-note": "1" }, T("narrPaidNote")) : null,
         body);
     }
 

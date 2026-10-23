@@ -4543,5 +4543,12 @@ process.exitCode = fail === 0 ? 0 : 1;
   check("窄段不印百分比（放不下就留白）", /Number\.isFinite\(p\) && p >= 10/.test(SRC), "", "");
 }
 
+// 付费档里那句「模型解读不扣额度」：只能说在付费档，免费档另有一句
+{
+  check('付费档有一句「这段不扣额度」的词条', /narrPaidNote/.test(SRC) && /不扣/.test(SRC), '');
+  check('那句只在付费档出现（免费档有它自己的一句）',
+    /paid \? h\("div", \{ className: "skd-meta skd-narr-paid"/.test(SRC)
+    && /!paid \? h\("div", \{ className: "skd-meta skd-narr-free"/.test(SRC), '');
+}
 console.log(`\n合计 ${pass} 通过 / ${fail} 失败`);
 process.exitCode = fail === 0 ? 0 : 1;
