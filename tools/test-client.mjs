@@ -3818,6 +3818,14 @@ console.log('\n【价格提醒】命中判定与交易时段门禁\n');
               check('十次结果块渲染出来并带 5-3-2', n5 === 1 && body5.includes('5-3-2'), String(n5));
   // 四种做法与止损对照也照原型补了两张图（用户要求「照原型干」）
   // 五问照原型改成五格：答案一行大字，理由折进 details
+  // 付费档的 Key 在设置页里能填（以前只能手改 config.json）
+  check('设置页有「今日投资 API Key」一栏，且只写不回显',
+    /"data-iv-input": "1"/.test(SRC) && /type: "password"/.test(SRC)
+    && /value: ivDraft/.test(SRC), '');
+  check('保存时把草稿里的 key 并进 investoday（空即不变由宿主保证）',
+    /investoday: \{ \.\.\.\(draft\.investoday \?\? \{\}\), apiKey: String\(ivDraft\)\.trim\(\) \}/.test(SRC), '');
+  check('界面上的注册入口不带邀请码（邀请码只在 README，且有披露）',
+    /const IV_REG_URL = "https:\/\/data-api\.investoday\.net";/.test(SRC), '');
   check('五问是格子，每格一问、答案与折叠理由分开',
     /"data-adv-grid"/.test(SRC) && /skd-adv-cell/.test(SRC) && /skd-adv-why/.test(SRC), '');
   check('五格是 auto-fit，窄了自动落一列',

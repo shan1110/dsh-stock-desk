@@ -21,6 +21,15 @@ window.__ModuleLoader__.load({
 
     const NS = "stock-desk";
     const API = "/api/stock-desk";
+
+    /**
+     * 今日投资的注册入口（官网首页，**不带**邀请码）。
+     *
+     * 带邀请码的那个链接只放在 README 里，并在免责声明里写明「作者可能拿到邀请奖励」——
+     * 软件界面里塞推广码会让用户分不清这是功能还是广告。
+     */
+    const IV_REG_URL = "https://data-api.investoday.net";
+
     /** 旧插件把自选股存在这个 localStorage 键下，迁移时读它 */
     const LEGACY_KEY = "stocking.config.v1";
 
@@ -666,6 +675,13 @@ window.__ModuleLoader__.load({
       clearPosHint: "清空这只票的成本、份额、今日盈亏、持仓盈亏与低价/高价提醒；股票仍留在自选里。再点一次确认。",
       migrate: "从旧插件迁移自选股",
       configPath: "配置文件",
+      ivKey: "今日投资 API Key（付费档，可选）",
+      hintIvKey: "付费分析要用它。留空就只走免费分析（0 额度）；钥匙只存在本机配置里，界面不回显",
+      ivKeySet: "已配置",
+      ivKeyUnset: "未配置",
+      ivKeyPh: "粘贴 Key（只写不读）",
+      ivKeySave: "保存 Key",
+      ivKeyReg: "没有 Key？去注册 ↗",
       newGroup: "新建分组",
       delGroup: "删除分组",
       delGroupConfirm: "确认删除？",
@@ -1354,6 +1370,13 @@ window.__ModuleLoader__.load({
       clearPosHint: "Clear cost, shares, today's and holding P&L, and the low/high price alerts for this stock; it stays in the watchlist. Click again to confirm.",
       migrate: "Import watchlist from the old plugin",
       configPath: "Config file",
+      ivKey: "Investoday API key (paid tier, optional)",
+      hintIvKey: "Needed for paid analysis. Leave empty to stay free (0 credits). The key lives in your local config and is never echoed back",
+      ivKeySet: "set",
+      ivKeyUnset: "not set",
+      ivKeyPh: "Paste key (write-only)",
+      ivKeySave: "Save key",
+      ivKeyReg: "No key? Sign up ↗",
       newGroup: "New group",
       delGroup: "Delete group",
       delGroupConfirm: "Confirm delete?",
@@ -2081,6 +2104,11 @@ window.__ModuleLoader__.load({
 .skd-tab[data-on="1"]{color:var(--dsw-alias-label-primary);border-bottom-color:var(--dsw-alias-brand-primary)}
 .skd-set{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;padding:12px}
 .skd-f{display:flex;flex-direction:column;gap:5px}
+/* 付费档 Key：一行放下状态标签、输入框、保存与注册入口 */
+.skd-iv{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.skd-iv-in{flex:1 1 160px;min-width:120px;height:26px;font-size:12px}
+.skd-link{font-size:11.5px;color:var(--dsw-alias-brand-primary);text-decoration:none}
+.skd-link:hover{text-decoration:underline}
 .skd-f-l{font-size:12px;color:var(--dsw-alias-label-secondary)}
 /* 勾选框那一行：默认是竖排的表单行，这一行要竖排标签 + 并排的勾选框 */
 .skd-f-chk{flex-direction:row;flex-wrap:wrap;align-items:center;gap:6px}
@@ -7174,6 +7202,8 @@ window.__ModuleLoader__.load({
       const setUi = (k, v) => setDraft((d) => ({ ...d, ui: { ...d.ui, [k]: v } }));
       const setAna = (k, v) => setDraft((d) => ({ ...d, analysis: { ...d.analysis, [k]: v } }));
       const setPill = (k, v) => setDraft((d) => ({ ...d, pill: { ...d.pill, [k]: v } }));
+      // 付费档的 Key 是「只写不回显」的：草稿单独放，保存后清空
+      const [ivDraft, setIvDraft] = React.useState("");
       return h("div", { className: "skd-set" },
         h("label", { className: "skd-f" }, h("span", { className: "skd-f-l" }, T("colorScheme")),
           h("select", { className: "skd-select", value: draft.ui?.colorScheme ?? "auto",
@@ -7219,6 +7249,38 @@ window.__ModuleLoader__.load({
             },
           }, T("pillResetPos")),
           h(Hint, { text: T("hintPillReset") })),
+        /**
+         * 今日投资（付费档）的 Key。
+         *
+         * 以前只能手改 config.json —— 用户找不到入口，就会以为「付费档坏了」。
+         * 三条约束：① 输入框永远不回显明文（宿主只给 hasKey 布尔），所以它是「只写」的；
+         * ② 保存走整份草稿 + 覆盖 investoday.apiKey，靠宿主那边的「空即不变」保住原有 key；
+         * ③ 注册入口指向官网首页，不带邀请码 —— 邀请链接只在 README 里，且有披露。
+         */
+        h("div", { className: "skd-f" },
+          h("span", { className: "skd-f-l" }, T("ivKey"), h(Hint, { text: T("hintIvKey") })),
+          h("div", { className: "skd-iv" },
+            h("span", {
+              className: "skd-tag", "data-iv-key": draft.investoday?.hasKey ? "1" : "0",
+            }, draft.investoday?.hasKey ? T("ivKeySet") : T("ivKeyUnset")),
+            h("input", {
+              className: "skd-input skd-iv-in", type: "password", "data-iv-input": "1",
+              placeholder: T("ivKeyPh"), value: ivDraft, maxLength: 128,
+              autoComplete: "off",
+              onChange: (e) => setIvDraft(e.target.value),
+            }),
+            h("button", {
+              className: "skd-btn", "data-xs": "1", type: "button", "data-iv-save": "1",
+              disabled: !String(ivDraft ?? "").trim(),
+              onClick: () => {
+                save({ ...draft, investoday: { ...(draft.investoday ?? {}), apiKey: String(ivDraft).trim() } });
+                setIvDraft("");
+              },
+            }, T("ivKeySave")),
+            h("a", {
+              className: "skd-link", "data-iv-reg": "1", href: IV_REG_URL,
+              target: "_blank", rel: "noreferrer noopener",
+            }, T("ivKeyReg")))),
         h("div", { className: "skd-f" }, h("span", { className: "skd-f-l" }, T("configPath")),
           h("code", { className: "skd-path" }, info?.store?.path ?? "—")),
         // 数据源状态：哪个源挂了、挂了几次、上次成功是什么时候

@@ -48,6 +48,15 @@ for (const ln of doc.split(/\r?\n/)) {
 }
 
 console.log('\n【文档与代码一致】分析方法论.md ↔ lib/decision.js');
+// README 里的付费开通说明与免责披露：这两条是发版要求，不能只写在对话里
+const README = readFileSync(resolve(root, 'README.md'), 'utf8');
+check('README 给出今日投资的注册链接（带邀请码）',
+  README.includes('https://data-api.investoday.net/user/login?inviteCode=10122778'));
+check('README 披露了邀请码与作者利益关系',
+  /邀请码披露/.test(README) && /可能.*邀请奖励/.test(README));
+check('README 写明付费数据属第三方、作者不负责其计费与可用性',
+  /付费数据属于第三方服务/.test(README));
+
 check('代码里的规则数与文档一致', docRules.size === codeRules.size, `代码 ${codeRules.size} 条 / 文档 ${docRules.size} 条`);
 
 const missing = [...codeRules.keys()].filter((k) => !docRules.has(k));
